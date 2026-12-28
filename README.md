@@ -94,7 +94,7 @@ path are dropped, and those of its parent path: `PATCH /users/7` drops `/users/7
 ### On a server: one user's answer must never reach another
 
 A client on a server serves many users from one cache. So outside a browser, a request that has an
-`authorization` or `cookie` header is **not cached** unless you say whose it is with `scope`:
+`authorization`, `cookie` or API key header is **not cached** unless you say whose it is with `scope`:
 
 ```ts
 await api('/orders', {

@@ -1,0 +1,27 @@
+/** The AI SDK with torioki under it. */
+import assert from 'node:assert/strict'
+import { createOpenAI } from '@ai-sdk/openai'
+import { generateText, streamText } from 'ai'
+import { createClient } from 'torioki'
+import { fakeModel } from '../model/model.ts'
+
+const model = fakeModel()
+const api = createClient({ fetch: model.request, invalidates: false })
+const openai = createOpenAI({
+  apiKey: 'test',
+  baseURL: 'https://model.test/v1',
+  fetch: (input, init) => api.fetch(input, { ...init, cache: { staleTime: 3_600_000, scope: 'service' } }),
+})
+
+const ask = (prompt: string) => generateText({ model: openai.chat('fake'), prompt, maxRetries: 0 })
+
+assert.equal((await ask('Hello there')).text, 'You said: Hello there')
+assert.equal((await ask('Hello there')).text, 'You said: Hello there')
+assert.equal(model.calls.length, 1)
+
+const stream = streamText({ model: openai.chat('fake'), prompt: 'Tell me', maxRetries: 0 })
+let text = ''
+for await (const part of stream.textStream) text += part
+assert.equal(text, 'You said: Tell me')
+assert.equal(model.calls.length, 2)
+console.log('sdk ai: ok')

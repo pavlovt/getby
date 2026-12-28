@@ -14,6 +14,7 @@ pnpm --filter example-api build
 | [`node`](node) | Small scripts: calls, errors, the cache, dropping, hooks, retries, signing in again, files, a shared cache on a server, stores | `pnpm --filter example-node test` |
 | [`hino`](hino) | Hino's typed client with torioki under it | `pnpm --filter example-hino test` |
 | [`workers`](workers) | A client shared between requests on Cloudflare Workers | `pnpm --filter example-workers test` |
+| [`ai`](ai) | A model that is made up, calls to it, the SDKs over torioki, and the tools of an agent | `pnpm --filter example-ai test` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |
 
 The apps serve the same pages and pass the same browser test, in [`shared`](shared). The test needs

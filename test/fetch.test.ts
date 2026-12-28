@@ -359,17 +359,32 @@ describe('step 3: can this request be cached', () => {
       expect(calls()).toBe(1)
     })
 
-    it.each(['authorization', 'cookie', 'proxy-authorization'])(
-      'shared: a request with %s is not cached',
-      async (name) => {
-        const { api, calls, kept } = client()
-        await api.fetch('/me', { headers: { [name]: 'ada' } })
-        await api.fetch('/me', { headers: { [name]: 'bob' } })
-        expect(calls()).toBe(2)
-        expect(await kept('/me')).toBe(false)
-        expect(await kept('/me', { headers: { [name]: 'ada' } })).toBe(false)
-      },
-    )
+    const credentials = [
+      'authorization',
+      'cookie',
+      'proxy-authorization',
+      'x-api-key',
+      'api-key',
+      'x-goog-api-key',
+    ]
+
+    it.each(credentials)('shared: a request with %s is cached with a scope', async (name) => {
+      const { api, calls } = client()
+      const ask = (who: string) => api.fetch('/me', { headers: { [name]: who }, cache: { scope: who } })
+      expect(await n(ask('ada'))).toBe(1)
+      expect(await n(ask('ada'))).toBe(1)
+      expect(await n(ask('bob'))).toBe(2)
+      expect(calls()).toBe(2)
+    })
+
+    it.each(credentials)('shared: a request with %s is not cached', async (name) => {
+      const { api, calls, kept } = client()
+      await api.fetch('/me', { headers: { [name]: 'ada' } })
+      await api.fetch('/me', { headers: { [name]: 'bob' } })
+      expect(calls()).toBe(2)
+      expect(await kept('/me')).toBe(false)
+      expect(await kept('/me', { headers: { [name]: 'ada' } })).toBe(false)
+    })
 
     it('shared: also when the header comes from the client, a Request or a hook', async () => {
       const { api, calls } = client({ headers: () => ({ authorization: 'ada' }) })

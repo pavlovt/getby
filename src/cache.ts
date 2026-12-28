@@ -295,7 +295,15 @@ export function keyOf(parts: {
   return `${namespace}:${JSON.stringify([scope, method, keyUrl(url), varied, hash])}`
 }
 
-const CREDENTIALS = ['authorization', 'cookie', 'proxy-authorization']
+// With the keys of model providers: Anthropic's `x-api-key`, Azure's `api-key`, Google's `x-goog-api-key`.
+const CREDENTIALS = [
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+  'x-api-key',
+  'api-key',
+  'x-goog-api-key',
+]
 
 /** Whether the request says who is asking: its answer may be for that one alone. */
 export function hasCredentials(headers: Headers): boolean {

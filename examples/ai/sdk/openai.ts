@@ -1,0 +1,48 @@
+/** OpenAI's SDK with torioki under it: its `fetch` is a wrapper of one line. */
+import assert from 'node:assert/strict'
+import OpenAI from 'openai'
+import { createClient } from 'torioki'
+import { fakeModel } from '../model/model.ts'
+
+const model = fakeModel()
+const api = createClient({
+  fetch: model.request,
+  invalidates: false,
+  retry: { attempts: 3, methods: ['POST'], statuses: [429, 500, 502, 503, 504] },
+})
+const openai = new OpenAI({
+  apiKey: 'test',
+  baseURL: 'https://model.test/v1',
+  // One side retries, not both: torioki does.
+  maxRetries: 0,
+  fetch: (input, init) => api.fetch(input, { ...init, cache: { staleTime: 3_600_000, scope: 'service' } }),
+})
+
+const ask = (content: string) =>
+  openai.chat.completions.create({ model: 'fake', messages: [{ role: 'user', content }] })
+
+const answer = await ask('Hello there')
+assert.equal(answer.choices[0]?.message.content, 'You said: Hello there')
+assert.deepEqual(await ask('Hello there'), answer)
+assert.equal(model.calls.length, 1)
+
+const embeddings = await openai.embeddings.create({ model: 'fake', input: 'one two' })
+assert.deepEqual(embeddings.data[0]?.embedding, [7, 2, 1])
+
+// A stream passes through untouched, and is never kept.
+for (const _ of [1, 2]) {
+  const stream = await openai.chat.completions.create({
+    model: 'fake',
+    messages: [{ role: 'user', content: 'Tell me' }],
+    stream: true,
+  })
+  let text = ''
+  for await (const chunk of stream) text += chunk.choices[0]?.delta.content ?? ''
+  assert.equal(text, 'You said: Tell me')
+}
+assert.equal(model.calls.length, 4)
+
+// Busy twice: tried again by torioki alone, so three requests and not nine.
+await ask('Busy [429 x2]')
+assert.equal(model.calls.length, 7)
+console.log('sdk openai: ok')

@@ -1,6 +1,7 @@
 /**
  * The API of the examples: a list of todos for each visitor, one todo, writes, a sign-in with a
- * cookie, and a stream of events that says when the list changed. It is kept in memory.
+ * cookie, and a stream of events that says when the list changed. It is kept in memory. The todo
+ * routes are also tools for an AI agent, at `/api/mcp`.
  */
 import {
   type AppOptions,
@@ -19,6 +20,7 @@ import {
   Sse,
 } from 'hinojs'
 import { auth, callerKey, SignedIn } from 'hinojs/auth'
+import { mcp, Tool } from 'hinojs/mcp'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
@@ -108,17 +110,20 @@ export class TodoController {
   private lists = inject(Lists)
 
   @Get('', listInput)
+  @Tool({ description: 'Lists your todos. Use it to find the id of one.' })
   list({ query }: Input<typeof listInput>, c: Context): Todo[] {
     const all = this.lists.of(Caller.get(c))
     return query.status === 'open' ? all.filter((todo) => !todo.done) : all
   }
 
   @Get(':id', idInput)
+  @Tool({ description: 'One of your todos, by its id.' })
   get({ params }: Input<typeof idInput>, c: Context): Todo {
     return this.find(Caller.get(c), params.id)
   }
 
   @Post('', addInput)
+  @Tool({ description: 'Adds a todo to your list.' })
   add({ body }: Input<typeof addInput>, c: Context): Todo {
     const user = Caller.get(c)
     const list = this.lists.of(user)
@@ -129,6 +134,7 @@ export class TodoController {
   }
 
   @Patch(':id', patchInput)
+  @Tool({ description: 'Marks one of your todos as done or open.' })
   patch({ params, body }: Input<typeof patchInput>, c: Context): Todo {
     const user = Caller.get(c)
     const todo = this.find(user, params.id)
@@ -159,6 +165,8 @@ export const options = (): AppOptions => ({
   prefix: '/api',
   controllers: [SessionController, TodoController, ChangesController],
   plugins: [
+    // The cookie says whose todos a tool call sees, as it does over HTTP.
+    mcp({ name: 'todos', version: '1.0.0', forward: ['cookie'] }),
     auth<string>({
       authenticator: () => {
         const sessions = inject(Sessions)
