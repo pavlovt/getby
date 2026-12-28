@@ -1354,6 +1354,21 @@ The user also said on 2026-12-28: the downloads of step 37 are allowed (Firefox 
   `'auto'`, but `false` for a `POST` that asks for the cache (the audit, A3). The row here and in
   `docs/api.md` says it now. Nothing was changed: "Settled with the user" has these.
 
+### Found in step 37
+
+The browser tests run in Chromium, Firefox and WebKit, and `examples/node` under Bun and under Deno, each a
+job of CI. `node scripts/e2e.mjs <app> --project=chromium` runs one browser.
+
+On the author's Windows (build 26300) Playwright's Firefox does not start: Windows answers "side-by-side
+configuration is incorrect", also after a reinstall. Chromium and WebKit pass there in all four apps, and
+Firefox is tested by CI only.
+
+Coverage of `src/`, `pnpm exec vitest run --coverage --coverage.include='src/**'`, on 2026-12-28: 97% of
+statements, 95% of branches, 99% of lines. Every line of `src/fetch.ts`, `src/cache.ts` and `src/memory.ts`
+runs under a test (`test/coverage.test.ts` has those that were new). Some branches do not. `src/sveltekit.ts`
+is at 45%: `pageClient` and `useClient` want the context of a Svelte render, and the browser test of
+`examples/sveltekit` runs them.
+
 ### The apps of step 39
 
 Chosen by the user on 2026-12-28, from a look at their projects that day.

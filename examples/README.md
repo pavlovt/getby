@@ -21,5 +21,7 @@ pnpm --filter example-api build
 | [`next`](next) | Next.js with server rendering: Server Components fetch with `torioki/next`, Client Components read with `torioki/react` | `pnpm e2e next` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |
 
-The apps serve the same pages and pass the same browser test, in [`shared`](shared). The test needs
-Chromium once: `pnpm --filter example-shared exec playwright install chromium`.
+The apps serve the same pages and pass the same browser test, in [`shared`](shared).
+The tests run in Chromium, Firefox and WebKit. Get them once:
+`pnpm --filter example-shared exec playwright install chromium firefox webkit`. One browser only:
+`pnpm e2e react --project=chromium`.

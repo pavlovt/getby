@@ -14,7 +14,11 @@ export default defineConfig({
   reporter: 'line',
   outputDir: join(import.meta.dirname, '..', '..', '.tmp', 'playwright', name),
   use: { baseURL: `http://localhost:${app.port}`, trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: {
     command: app.command,
     cwd: join(import.meta.dirname, '..', name),
