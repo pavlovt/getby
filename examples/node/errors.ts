@@ -21,6 +21,11 @@ try {
 
 await assert.rejects(api('/slow', { timeout: 20 }), (error: ToriokiError) => error.kind === 'timeout')
 
+// Or ask for the status instead of an error, as with ofetch.
+const found = await api.raw('/users/9', { ignoreResponseError: true })
+assert.equal(found.ok, false)
+assert.deepEqual(found.data, { message: 'No such user' })
+
 // `api.fetch` is like `fetch`: any status is a `Response`.
 assert.equal((await api.fetch('/users/9')).status, 404)
 console.log('errors: ok')

@@ -10,6 +10,16 @@ export interface RetryOptions {
   statuses?: readonly number[]
   /** The methods that may be sent again. */
   methods?: readonly string[]
+  /**
+   * The longest wait the server's `Retry-After` (or `retry-after-ms`) may ask for, in milliseconds.
+   * A longer one is cut to this. 60 000.
+   */
+  maxRetryAfter?: number
+  /**
+   * Adds an `Idempotency-Key` header to a `POST` or `PATCH`, the same for every attempt, and lets
+   * them be sent again. Only for a server that knows the header, such as Hino's `@Idempotent()`.
+   */
+  idempotencyKey?: boolean
 }
 
 /** A number is the number of retries. */
@@ -22,6 +32,8 @@ export interface NetworkOptions {
   retry?: Retry
   /** False when the body can be read only once, as a stream. */
   replayable?: boolean
+  /** Fields that are not of `RequestInit`, such as Node's `dispatcher`, given to `fetch` as they are. */
+  extras?: Record<string, unknown>
 }
 
 const STATUSES = [408, 425, 429, 500, 502, 503, 504]
@@ -30,6 +42,25 @@ const METHODS = ['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS']
 const STREAMS = /^\s*(text\/event-stream|application\/(x-ndjson|jsonl))\b/i
 
 const backoff = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000)
+
+/** How long the server asks to wait, in milliseconds, or nothing when it does not say. */
+function retryAfter(headers: Headers): number | undefined {
+  // OpenAI and Anthropic send this one, more exact than the seconds of `Retry-After`.
+  const ms = headers.get('retry-after-ms')?.trim()
+  if (ms && /^\d+(\.\d+)?$/.test(ms)) return Number(ms)
+  const value = headers.get('retry-after')?.trim()
+  if (!value) return undefined
+  if (/^\d+$/.test(value)) return Number(value) * 1000
+  // Or an HTTP date.
+  const at = Date.parse(value)
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now())
+}
+
+/** A random key. `randomUUID` is only there on a page served securely. */
+function randomKey(): string {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
 
 /** Waits, and rejects with the caller's reason when the caller aborts first. */
 function wait(ms: number, signal: AbortSignal): Promise<void> {
@@ -47,7 +78,12 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-async function once(request: Request, fetcher: Fetch | undefined, timeout: number | undefined) {
+async function once(
+  request: Request,
+  fetcher: Fetch | undefined,
+  timeout: number | undefined,
+  extras: Record<string, unknown> | undefined,
+) {
   const caller = request.signal
   if (caller.aborted) throw caller.reason
   let limit: AbortController | undefined
@@ -61,7 +97,8 @@ async function once(request: Request, fetcher: Fetch | undefined, timeout: numbe
     // The limit also covers reading the body, so the timer stays. It must not keep Node running.
     ;(timer as { unref?: () => void }).unref?.()
   }
-  const init = limit && { signal: AbortSignal.any([caller, limit.signal]) }
+  const signal = limit && AbortSignal.any([caller, limit.signal])
+  const init = signal || extras ? ({ ...extras, ...(signal && { signal }) } as RequestInit) : undefined
   try {
     // Called on its own: the browser's `fetch` refuses to be called as a method of another object.
     const response = await (fetcher ? fetcher(request, init) : fetch(request, init))
@@ -86,25 +123,36 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     delay = backoff,
     statuses = STATUSES,
     methods = METHODS,
+    maxRetryAfter = 60_000,
+    idempotencyKey = false,
   } = typeof retry === 'number' ? ({ attempts: retry } as RetryOptions) : retry
   if (!Number.isInteger(attempts) || attempts < 0) {
     throw new Error(`torioki: \`retry\` is ${attempts}. It is a number of retries, 0 or more.`)
   }
+  const method = request.method.toUpperCase()
+  const keyed = idempotencyKey && attempts > 0 && (method === 'POST' || method === 'PATCH')
   const again =
-    methods.some((method) => method.toUpperCase() === request.method.toUpperCase()) &&
-    (replayable || request.body === null)
+    (keyed || methods.some((one) => one.toUpperCase() === method)) && (replayable || request.body === null)
   const tries = again ? attempts : 0
+  // Set once, before the request is copied for the attempts, so that they all have the same.
+  if (keyed && again && !request.headers.has('idempotency-key')) {
+    request.headers.set('idempotency-key', randomKey())
+  }
 
   for (let attempt = 0; ; attempt++) {
     const last = attempt >= tries
+    let asked: number | undefined
     try {
-      const response = await once(last ? request : request.clone(), fetcher, timeout)
+      const response = await once(last ? request : request.clone(), fetcher, timeout, options.extras)
       if (last || !statuses.includes(response.status)) return response
+      asked = retryAfter(response.headers)
       // Not read, so it must be let go or its connection stays taken.
       response.body?.cancel().catch(() => {})
     } catch (error) {
       if (last || request.signal.aborted) throw error
     }
-    await wait(typeof delay === 'function' ? delay(attempt) : delay, request.signal)
+    // What the server says is over the delay of its own.
+    const own = () => (typeof delay === 'function' ? delay(attempt) : delay)
+    await wait(asked === undefined ? own() : Math.min(asked, maxRetryAfter), request.signal)
   }
 }

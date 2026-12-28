@@ -1,11 +1,14 @@
-import { failureOf, type ParseOptions, parseAnswer } from './body.js'
+import { failureOf, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
 import { cacheInfo, type Entry, type Invalidation } from './cache.js'
 import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
 
 /** The options of a client and of a call. */
-export interface ClientOptions extends FetchOptions, ParseOptions {}
+export interface ClientOptions extends FetchOptions, ParseOptions {
+  /** A status outside 200 to 299 is given as any answer, not thrown. As in ofetch. */
+  ignoreResponseError?: boolean
+}
 
 /** An answer with what surrounds it. */
 export interface RawResponse<T = unknown> {
@@ -14,6 +17,7 @@ export interface RawResponse<T = unknown> {
   statusText: string
   headers: Headers
   url: string
+  /** False only with `ignoreResponseError`. */
   ok: boolean
   /** True when no new body came over the network for it. */
   cached: boolean
@@ -23,22 +27,57 @@ export interface RawResponse<T = unknown> {
   response: Response
 }
 
+type Bytes = ReadableStream<Uint8Array> | undefined
+type As<R extends ResponseType> = ClientOptions & { responseType: R }
+
+/**
+ * `api(url, options)` and the shortcuts that take only options. The type of the data follows
+ * `responseType`; a type that is named, as in `api<User>(url)`, is taken as it is said.
+ */
+interface Call {
+  (url: FetchInput, options: As<'blob'>): Promise<Blob>
+  (url: FetchInput, options: As<'arrayBuffer'>): Promise<ArrayBuffer>
+  (url: FetchInput, options: As<'text'>): Promise<string>
+  (url: FetchInput, options: As<'stream'>): Promise<Bytes>
+  <T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
+}
+
+/** The shortcuts that take a body before the options. */
+interface Send {
+  (url: FetchInput, body: ClientOptions['body'], options: As<'blob'>): Promise<Blob>
+  (url: FetchInput, body: ClientOptions['body'], options: As<'arrayBuffer'>): Promise<ArrayBuffer>
+  (url: FetchInput, body: ClientOptions['body'], options: As<'text'>): Promise<string>
+  (url: FetchInput, body: ClientOptions['body'], options: As<'stream'>): Promise<Bytes>
+  <T = unknown>(url: FetchInput, body?: ClientOptions['body'], options?: ClientOptions): Promise<T>
+}
+
+/** `api.raw`. */
+interface Raw {
+  (url: FetchInput, options: As<'blob'>): Promise<RawResponse<Blob>>
+  (url: FetchInput, options: As<'arrayBuffer'>): Promise<RawResponse<ArrayBuffer>>
+  (url: FetchInput, options: As<'text'>): Promise<RawResponse<string>>
+  (url: FetchInput, options: As<'stream'>): Promise<RawResponse<Bytes>>
+  <T = unknown>(url: FetchInput, options?: ClientOptions): Promise<RawResponse<T>>
+}
+
 export interface Kept<T = unknown> {
   data: T
   stale: boolean
   storedAt: number
 }
 
-export interface Client {
-  /** The parsed body. Rejects with a `ToriokiError` outside 200 to 299. */
-  <T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
-  get<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
+/**
+ * Called, it gives the parsed body, and rejects with a `ToriokiError` outside 200 to 299, or
+ * gives the body of the failure with `ignoreResponseError`.
+ */
+export interface Client extends Call {
+  get: Call
   head(url: FetchInput, options?: ClientOptions): Promise<void>
-  delete<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
-  post<T = unknown>(url: FetchInput, body?: ClientOptions['body'], options?: ClientOptions): Promise<T>
-  put<T = unknown>(url: FetchInput, body?: ClientOptions['body'], options?: ClientOptions): Promise<T>
-  patch<T = unknown>(url: FetchInput, body?: ClientOptions['body'], options?: ClientOptions): Promise<T>
-  raw<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<RawResponse<T>>
+  delete: Call
+  post: Send
+  put: Send
+  patch: Send
+  raw: Raw
   /** The caching fetch: a `Response`, whatever its status. */
   fetch: Fetcher['fetch']
   /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
@@ -65,6 +104,9 @@ export function createClient(options: ClientOptions = {}): Client {
 }
 
 function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
+  const ignores = (call: ClientOptions) =>
+    [...layers, call].reduce((value, layer) => layer.ignoreResponseError ?? value, false)
+
   const parsing = (call: ClientOptions): ParseOptions => {
     const all = [...layers, call]
     return {
@@ -78,6 +120,17 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     // Every response of the caching fetch has these.
     const { cached, stale, url: asked, request } = cacheInfo(response)!
     const parse = parsing(call)
+    const answer = (data: T, ok: boolean): RawResponse<T> => ({
+      data,
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+      url: response.url || asked,
+      ok,
+      cached,
+      stale,
+      response,
+    })
     try {
       if (!response.ok) {
         let data: unknown
@@ -88,19 +141,10 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
           // The status is what matters: a body that cannot be parsed is given as it came.
           data = (error as ToriokiError).data
         }
-        throw new ToriokiError('http', request, { response, data })
+        if (!ignores(call)) throw new ToriokiError('http', request, { response, data })
+        return answer(data as T, false)
       }
-      return {
-        data: (await parseAnswer(response, request, parse)) as T,
-        status: response.status,
-        statusText: response.statusText,
-        headers: response.headers,
-        url: response.url || asked,
-        ok: true,
-        cached,
-        stale,
-        response,
-      }
+      return answer((await parseAnswer(response, request, parse)) as T, true)
     } catch (error) {
       if (!request.signal.aborted) await fetcher.report(request, error, call)
       throw error
@@ -116,10 +160,10 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       call<T>(url, { ...options, method, body: body ?? options?.body })
   }
 
-  const members: Omit<Client, never> & object = Object.assign(call, {
-    get: read('GET') as Client['get'],
-    head: read('HEAD') as Client['head'],
-    delete: read('DELETE') as Client['delete'],
+  const members: object = Object.assign(call, {
+    get: read('GET'),
+    head: read('HEAD'),
+    delete: read('DELETE'),
     post: write('POST'),
     put: write('PUT'),
     patch: write('PATCH'),

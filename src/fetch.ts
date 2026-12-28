@@ -63,12 +63,17 @@ export type ErrorHook = (context: {
 }) => void | PromiseLike<void>
 
 /** The options of a client and of a call. Every other field of `RequestInit` goes to `fetch`. */
-export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'cache'> {
+export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'cache' | 'dispatcher'> {
+  /** Node's (undici's) way to say how to connect: a proxy, a keep-alive agent. It goes to `fetch`. */
+  dispatcher?: unknown
   /** Relative URLs are joined to it. In a browser, the page's origin otherwise. */
   baseURL?: string | URL
   headers?: HeadersSource
   query?: Query
-  /** A plain object or an array is sent as JSON. Anything `fetch` takes passes through. */
+  /**
+   * A plain object or an array is sent as JSON, and a plain object with a `File` or a `Blob` in it
+   * as `multipart/form-data`. Anything `fetch` takes passes through.
+   */
   body?: BodyInit | object | null
   /** The function that makes the request. */
   fetch?: Fetch
@@ -174,6 +179,25 @@ const OWN = [
   'onResponse',
   'onError',
   'mapError',
+  // Of the parsed client, above this layer.
+  'responseType',
+  'parseJson',
+  'ignoreResponseError',
+]
+
+/** The fields of `RequestInit` that a `Request` keeps. Any other one is given to `fetch` beside it. */
+const KEPT = [
+  'method',
+  'mode',
+  'credentials',
+  'redirect',
+  'referrer',
+  'referrerPolicy',
+  'integrity',
+  'keepalive',
+  'signal',
+  'window',
+  'duplex',
 ]
 
 /** What the client and those made from it share. */
@@ -335,6 +359,37 @@ function addQuery(url: URL, query: Query | undefined): void {
   }
 }
 
+const isBlob = (value: unknown): value is Blob => typeof Blob !== 'undefined' && value instanceof Blob
+
+/**
+ * A plain object with a file in it, as a form: the field names are the object's, a list is one
+ * field several times, a date is its ISO text, and a nested object is JSON in its field. The same
+ * as Hino's client makes. Nothing, when there is no file in it.
+ */
+function formOf(body: object): FormData | undefined {
+  if (Array.isArray(body) || !isPlain(body)) return undefined
+  const entries = Object.entries(body)
+  if (!entries.some(([, value]) => isBlob(value) || (Array.isArray(value) && value.some(isBlob)))) {
+    return undefined
+  }
+  const form = new FormData()
+  for (const [name, value] of entries) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item === undefined || item === null) continue
+      if (isBlob(item)) form.append(name, item)
+      else if (item instanceof Date) form.append(name, item.toISOString())
+      else form.append(name, typeof item === 'object' ? JSON.stringify(item) : String(item))
+    }
+  }
+  return form
+}
+
+/** The fields of the options that a `Request` would drop, such as `dispatcher`, or nothing. */
+function extrasOf(options: FetchOptions): Record<string, unknown> | undefined {
+  const extras = Object.entries(options).filter(([name]) => !OWN.includes(name) && !KEPT.includes(name))
+  return extras.length > 0 ? Object.fromEntries(extras) : undefined
+}
+
 /** Step 1 without the hooks: the `Request` of a call. */
 async function build(input: FetchInput, resolved: Resolved): Promise<{ request: Request; body: Body }> {
   const { options } = resolved
@@ -357,7 +412,12 @@ async function build(input: FetchInput, resolved: Resolved): Promise<{ request: 
 
   const body: Body = { text: undefined, replayable: true }
   const given = options.body
-  if (given !== undefined && given !== null) {
+  const form = typeof given === 'object' && given !== null ? formOf(given) : undefined
+  if (form) {
+    // `fetch` writes the content type, with the boundary between the fields.
+    headers.delete('content-type')
+    init.body = form
+  } else if (given !== undefined && given !== null) {
     if (typeof given === 'string') body.text = given
     else if (given instanceof URLSearchParams) body.text = given.toString()
     else if (isPlain(given) || typeof (given as { toJSON?: unknown }).toJSON === 'function') {
@@ -457,6 +517,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       timeout: resolved.options.timeout,
       retry: resolved.options.retry,
       replayable: body.replayable,
+      extras: extrasOf(resolved.options),
     })
 
   /** Steps 3 and 4: the key of a request, or nothing when it is not one that is cached. */

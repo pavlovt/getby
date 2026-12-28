@@ -334,7 +334,9 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             // A query reads, whatever its method: were its POST taken for a write, it would drop itself and
             // load again without end.
             const cache = cacheOf(rest.cache, shared, reload)
-            const raw = await api.raw<T>(url, { ...rest, cache, invalidates: false, signal })
+            // A bad status is a failure of a query, whatever the client says.
+            const call = { ...rest, cache, invalidates: false, signal, ignoreResponseError: false } as const
+            const raw = await api.raw<T>(url, call)
             value = raw.data
             from = cacheInfo(raw.response)?.entry
           } catch (thrown) {
