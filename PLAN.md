@@ -4,7 +4,8 @@ torioki is an HTTP client built on `fetch`, for the browser and the server, with
 "Torioki" (取り置き) is Japanese for something taken off the shelf and held for you.
 
 This file is the architecture and the steps of version 0.1.0. Each step names the model that does it. The
-project was called zapas until 0.2.0, which changed only the name.
+project was called zapas until 0.2.0, which changed only the name. What comes after 0.2 is at the end:
+[every framework, and the server](#after-02-every-framework-and-the-server).
 
 ## Settled with the user
 
@@ -432,8 +433,9 @@ Where the text above was silent. Each takes the side that cannot show a wrong or
 ## With re-runes
 
 - **Now:** torioki is the fetcher inside `resource`.
-- **After 0.1:** `torioki/react`, `torioki/vue` and `torioki/angular`, each
-  `createQuery(createSubscriber)` with the function of `@re-runes/<framework>/reactivity`.
+- **After 0.1:** `torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular`, each
+  `createQuery(createSubscriber)` with the function of `@re-runes/<framework>/reactivity`. The names
+  `torioki/react`, `torioki/vue` and `torioki/angular` are for the frameworks by themselves (see the end).
 - **To check first:** the getter runs the source while a component renders. `resource` of re-runes follows
   its source in an effect of its own (`packages/core/src/resource.ts`). If re-runes does not follow state
   that is read in a getter during a render, `createQuery` gets a second function to be given, an effect.
@@ -496,3 +498,130 @@ Every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing, and 
 | 9 | **Write-up.** `README.md` (what it is, install, the call, the cache, Svelte, Hino, re-runes, limits) and `CHANGELOG.md`. Every sample in the README is type-checked or run in a test. | Sonnet | The files are there and the samples compile. |
 | 10 | **Release 0.1.0.** Annotated tag `v0.1.0`, push `main` and the tag, `gh release create v0.1.0 --verify-tag` with the changelog section. | Sonnet | The release is on GitHub. `npm publish` is the user's: it needs their npm login. |
 | 11 | **Documentation site.** A docs site in the layout of Hino's, a page and a card on `pavlovt.github.io`, and torioki in `SITES` of `search.js`. | Sonnet | The live pages show it. Ask the user before starting: it changes another repository. |
+
+## After 0.2: every framework, and the server
+
+Asked by the user on 2026-12-28, after 0.2.1: fill what is missing against ofetch, axios and TanStack
+Query; support React, Vue and Angular by themselves, without re-runes; and support Next.js, SvelteKit
+and Nuxt, with server rendering.
+
+Versions on that day, to read the docs of before a step: Svelte 5.63, SvelteKit 3.7, React 19.3,
+Next.js 16.5, Vue 3.5, Nuxt 4.7, Angular 22.3.
+
+### What is written once
+
+Three things, and every framework uses them.
+
+1. **The reactive core.** `createQuery(createSubscriber)` of `src/reactive.ts` stays the only place where
+   a query is worked out. The entry of a framework gives it one function, and is a few lines.
+2. **The server part.** One way for all of them: a client for each request, the answers awaited before
+   the page is rendered, `api.dehydrate()` on the server and `api.hydrate(data)` in the browser. The
+   entry of a framework only carries that data in the framework's own way.
+3. **The tests and the example.** One list of cases for a query, `test/contract.ts`, run against every
+   entry. One small Hino API in `examples/api`, and an app for each framework with the same pages and
+   the same browser test.
+
+What differs, and nothing else does:
+
+| | Follows state with | Stops when | Waits on the server by | Carries the answers in | The request's client from |
+|---|---|---|---|---|---|
+| Svelte, SvelteKit | `createSubscriber` of `svelte/reactivity` | the last reader goes | `load` | the `data` of the page | the event of `load` |
+| React, Next.js | `useSyncExternalStore` | the component goes | a Server Component that awaits | the props of `<Hydrate>` | React's `cache()`, and a provider |
+| Vue, Nuxt | a `shallowRef` | the component or the scope goes | `onServerPrefetch` | Nuxt's `payload` | a plugin and `provide` |
+| Angular | a `signal` | `DestroyRef` | `PendingTasks` | `TransferState` | a provider |
+
+### The entries
+
+```
+torioki/reactive          createQuery and createAction, for a framework that is not here
+torioki/svelte            query, action                                         (query is there)
+torioki/react             useQuery, useAction, ToriokiProvider, useClient, Hydrate
+torioki/vue               query, action, the plugin, useClient
+torioki/angular           query, action, provideTorioki, injectClient           (with server rendering)
+torioki/sveltekit         the client of an event, the hand-over to the browser
+torioki/next              the client of a request, for Server Components
+torioki/nuxt              a Nuxt module: the client, the payload, auto-imports
+torioki/re-runes/react    query for rune files, with `@re-runes/react/reactivity`
+torioki/re-runes/vue
+torioki/re-runes/angular
+```
+
+One package and one version, each framework an optional peer dependency, as settled for the glue. If an
+entry cannot be built with plain `tsc` (the Nuxt module and Angular are the ones to try), it becomes a
+package of its own in `packages/`, with the same version.
+
+**The API is the same everywhere:** `current`, `loading`, `error`, `refetch`, `invalidate`, `set`.
+
+- Svelte, Vue and Angular: `query(api, source, options)`. The source is a function that reads state
+  (runes, refs, signals), and is followed where the query is read.
+- React has no state to follow, so there it is a hook: `useQuery(api, source, options)`. The source is a
+  value given at each render. Equal values are one source, which `identityOf` works out already, so an
+  object written in the component needs no `useMemo`.
+- Angular needs an injection context where the query is made (or an `injector` option). Vue counts the
+  components and scopes that read a query; a read outside any of them gives what is known and starts
+  nothing, as in Svelte.
+- Which client: in a browser, one that a module exports. On a server that renders pages, the request's
+  own, from the framework's context (`useClient()`, `injectClient()`, the `data` of a page). A module's
+  client must never render a page on a server: the next visitor would read it.
+
+Not the same as SvelteKit's remote functions: those call functions of the SvelteKit server, and torioki
+calls an HTTP API. A remote function may use a torioki client to call the API.
+
+### What the core gets first
+
+Step 16. Everything after it depends on these.
+
+- **The client remembers the parsed answers, not each query.** Today a query keeps the answers of its
+  own sources (`remembered`). They move to the client, so a query that is made later, in another
+  component or page, shows a known answer at its first read, with no `initial` in between. The rules of
+  today stay: an answer that is not cached is shown only while it is read, and what is shown is dropped
+  when its key or scope turns out to be another.
+- **Why:** the first read has to give the data at once, or the page in the browser differs from the
+  HTML of the server. The store may be asynchronous, and so are the key (a hash, a scope) and the
+  hooks. Only a memory of what was already parsed can answer at once.
+- **`api.dehydrate()` and `api.hydrate(data)`.** What that memory holds, as plain data, and back. An
+  answer that was hydrated counts as fresh at its first read, whatever the `staleTime`: the server
+  fetched it a moment ago, and the page makes no request while it hydrates. After that the usual rules.
+- **`load()` of a query.** Fetches now for the present source, also on a server, and gives the data. It
+  never rejects. This is what `onServerPrefetch` and `PendingTasks` wait for.
+- **The rule of the server.** A read on a server never starts a request. It shows what the request's
+  client knows, or `initial`.
+- **The same object** for `current` when a refetch brings the same text.
+- **`torioki/reactive`** exports `createQuery`, and `test/contract.ts` holds the cases that every entry
+  has to pass.
+
+### Steps
+
+As before: every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing, and a commit on
+`main`. A step that adds something a user can call also ends with its page in `docs/`, a line in the
+changelog, a minor version with its tag and release, and the website (`pnpm website`). Each framework
+step adds an app in `examples/` that runs the shared browser test.
+
+A step marked Fable: switch the chat to Fable for it, or start a subagent with that model. Opus: the
+`opus` agent. The rest is Sonnet.
+
+| # | Step | Model | Done when |
+|---|---|---|---|
+| 12 | **The example.** `examples/api`: a small Hino API with a list that has a filter, one record, a write, a sign-in with a cookie, and an event stream that says "changed". `examples/sveltekit`: an app on it with what torioki has today, and a Playwright test of its pages in `examples/shared`. Move `hinojs` to the present version. Test a client shared between requests on Cloudflare Workers. | Sonnet | The app and the test run. What was awkward or broke is listed under "Found in the example" here, and the steps below are changed where it says so. |
+| 13 | **The client's gaps.** `ignoreResponseError`, as in ofetch: a bad status is given, not thrown. The type of the answer follows `responseType`. `Retry-After` sets the wait before a retry, with a cap. Fields that are not of `RequestInit`, such as Node's `dispatcher`, reach `fetch`. A plain object with a `File` or a `Blob` in it is sent as `multipart/form-data`, as Hino's client does. `retry: { idempotencyKey: true }` adds an `Idempotency-Key` and lets a `POST` be sent again. | Sonnet | A test for each, and the pages of the docs. |
+| 14 | **Signing in again.** A hook for a `401`: it runs once for all the calls that wait, then each request is built again, so that `headers` runs again, and is sent once more. A second `401` is given as it is. Not for a body that cannot be sent again. Nothing of the `401` is stored. | Sonnet | Tests: ten calls and one refresh, a refresh that fails, a shared request, a cached call. |
+| 15 | **Typed Hino calls in a query.** In Hino: a function that gives the URL, the method and the body of a typed call at once, without sending it. In torioki: a source may give that. | Sonnet | `query(api, () => client.users.get.request({ params }))`, or the name Hino gives it, works and is typed. Ask the user before starting: it changes Hino. |
+| 16 | **The core for every framework.** Everything under "What the core gets first". | Fable | The Svelte entry passes `test/contract.ts`. Tests: a second query shows a known answer at its first read, a hydrated answer makes no request, a read on a server starts nothing, `load()` on a server, an answer that is not cached is not carried. |
+| 17 | **SvelteKit.** `torioki/sveltekit`: the client of an event in one call (its `fetch`, the origin, `shared: false`), and the hand-over. Check first: what SvelteKit 3 replays of `event.fetch` in the browser, Svelte's `hydratable`, and remote functions. This proves the server part with the entry that exists, before three more are built on it. | Sonnet | In `examples/sveltekit` the HTML has the data, the page makes no request while it hydrates, and a write loads the list again. |
+| 18 | **More of a query.** `refetchInterval`. `select`. `set` with a function of the old value. `stale` and `storedAt`. The state of a write: `action(api, fn)` gives `run`, `pending` and `error`, from `createAction(createSubscriber)`; `change(value, write)` of a query shows the value now and puts the old one back when the write fails. | Sonnet | A case for each in `test/contract.ts`. |
+| 19 | **React.** `torioki/react`. Try first, and write down what was found: `StrictMode`, a render that is thrown away, a source that changes in a render, a snapshot that stays the same object. If a read in a render must change nothing, the core gets a way to ask what a source would show without going over to it, and goes over in an effect. Then `useQuery`, `useAction`, `ToriokiProvider`, `useClient` and `Hydrate`. `examples/react` is a Vite app. | Fable | The contract and the browser test pass, also in `StrictMode`. |
+| 20 | **Next.js.** `torioki/next`: the client of a request for Server Components, one for each request through React's `cache()`, with the visitor's cookies. The page awaits its calls and gives `api.dehydrate()` to `<Hydrate>`, which fills the client of the Client Components on the server and in the browser. Check first what Next.js 16 does to `fetch` and to caching. | Fable | In `examples/next` the HTML has the data, no request while it hydrates, a write loads the list again, and two visitors at once never see each other's data. |
+| 21 | **Review.** An independent read of steps 14, 16, 19 and 20: one visitor's answer reaching another through the memory or `dehydrate`, a module's client used on a server, races between a refresh and a shared request, listeners that stay. | Opus | A list of real problems, or none. Sonnet fixes the small ones; a problem of design goes back to Fable. |
+| 22 | **Vue.** `torioki/vue`: `query` and `action` on a `shallowRef`, the readers counted by component and scope, the plugin and `useClient`. On a server a query in `setup` waits with `onServerPrefetch`. `examples/vue` is a Vite app. | Sonnet | The contract and the browser test pass. If counting the readers does not hold, it goes to Fable. |
+| 23 | **Nuxt.** `torioki/nuxt`: a module that makes the client of the request (`useRequestFetch`, the origin), puts `api.dehydrate()` in the `payload`, hydrates in the browser, and imports `useClient` and `query` by itself. | Sonnet | In `examples/nuxt`, as for Next.js. If the module cannot be built with `tsc`, it is a package of its own. |
+| 24 | **Angular.** `torioki/angular`: `query` and `action` on a `signal`, ended by `DestroyRef`; `provideTorioki` and `injectClient`. On a server: the origin and the cookies from the request, `PendingTasks` while a query loads, and the answers in `TransferState`. | Sonnet | The contract passes. In `examples/angular`, with server rendering, as for Next.js. |
+| 25 | **re-runes.** The three entries, each one line. Settle the open question: is state that is read in a getter during a render followed. Then re-runes' docs point to torioki where they point to TanStack Query. | Sonnet | The contract passes with each. Ask the user before changing re-runes' docs. |
+| 26 | **Review of the server part.** Steps 17, 23 and 24 against the same questions as step 21, and the docs of all the frameworks read as one. | Opus | A list of real problems, or none. |
+| 27 | **The server's word, and the browser's memory.** An option that follows `Cache-Control: max-age`. A store in the browser that survives a reload, emptied when the user signs out. Events between tabs. | Sonnet | Tests, and the pages of the docs. |
+| 28 | **Streams.** A reader for event streams and for lines of JSON, and a helper that drops a path when an event says "changed". | Sonnet | The example's pages follow a change made in another tab. |
+
+### Still later
+
+Infinite and paged queries. Devtools. Suspense and `use()` in React, and streaming from the server.
+The Pages Router of Next.js beyond `<Hydrate>`, which it can use as it is. Upload and download progress.
+Record and replay.
