@@ -1528,9 +1528,12 @@ What the move found, at 0.18.0 (`test/real-use.test.ts`, `test/reactive.test.ts`
 Version 0.18.0 and not 0.17.1: three calls that worked give something else (an old answer is no longer
 shown, a query without a cache no longer shows what it left, a `fetch` given to `eventClient` is called).
 
-Still open for step 39: the two weeks of use of both apps, brace-cms on a release with 0.18.0 (its move is
-not committed there, and its client by hand can become `eventClient(event, { fetch })`), and the line of
-`docs/limits.md` that says torioki has had little use.
+Both apps are on 0.18.0, and brace-cms 0.57.3, released on 2026-12-29, carries it. qa-gard is committed and
+not pushed. brace-cms builds its client of a request with `eventClient(event, { fetch })`, and its 295
+browser tests pass.
+
+Still open for step 39: the two weeks of use of both apps, which begins when each runs where it is used, and
+the line of `docs/limits.md` that says torioki has had little use.
 
 ## Asked for by Hino's trackers
 
