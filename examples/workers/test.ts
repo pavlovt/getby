@@ -11,12 +11,14 @@ const { outputFiles } = await build({
 })
 
 let n = 0
+const hosts = new Set<string>()
 const worker = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
     script: outputFiles[0]!.text,
     compatibilityDate: '2026-12-01',
-    outboundService: async () => {
+    outboundService: async (request) => {
+      hosts.add(new URL(request.url).host)
       await new Promise((resolve) => setTimeout(resolve, 100))
       return new Response(JSON.stringify({ n: ++n }), { headers: { 'content-type': 'application/json' } })
     },
@@ -40,6 +42,9 @@ try {
   assert.equal(later.error, undefined)
   // And another URL after that.
   assert.equal((await ask('/b')).error, undefined)
+  // A path that a visitor wrote does not lead to another host.
+  assert.equal((await ask('//attacker.example/x')).error, undefined)
+  assert.deepEqual([...hosts], ['api.example.com'])
   console.log('workers: ok', together, later)
 } finally {
   await worker.dispose()

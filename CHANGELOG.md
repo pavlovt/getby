@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking:** `//host/x` is a path, joined to `baseURL` (and to the origin of a page) as any other. It led to another host, with the headers of the client: a server that passed a visitor's path on was an open proxy. Write another host with its scheme.
+- A `POST` whose call asks for the cache (`cache: true` or cache options) no longer drops its path and its parent when it could not be kept: the cache switched off, no `scope` on a server, or no SHA-256. It drops what `invalidates` names.
+- The safety rule of a server also sees `x-auth-token`, `x-access-token` and `x-session-token`.
+- An entry of a shared store that is damaged (a status that is none, headers that are not pairs) is a miss, where it made the call throw.
+
 ## 0.11.0 (2026-12-28)
 
 - `torioki/react`: `useQuery(api, source, options)` and `useAction(api, write)`, with everything that `query()` and `action()` have. The source is a value given at each render, and equal values are one source. A render changes nothing, so `StrictMode` and a render that React throws away start and stop no request. React 18 or later is an optional peer dependency.

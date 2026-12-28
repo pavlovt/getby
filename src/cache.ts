@@ -103,6 +103,9 @@ export function hasTags(entry: Entry, names: readonly string[]): boolean {
   return names.every((name) => entry.tags?.includes(name))
 }
 
+const isPair = (header: unknown) =>
+  Array.isArray(header) && header.length === 2 && header.every((text) => typeof text === 'string')
+
 /** The entry of a stored text, or nothing when it is not one of ours: that counts as a miss. */
 export function parseEntry(text: string | undefined | null): Entry | undefined {
   if (typeof text !== 'string') return undefined
@@ -111,10 +114,14 @@ export function parseEntry(text: string | undefined | null): Entry | undefined {
     const ours =
       entry?.v === 1 &&
       typeof entry.url === 'string' &&
-      typeof entry.status === 'number' &&
+      Number.isInteger(entry.status) &&
+      entry.status >= 200 &&
+      entry.status <= 599 &&
+      typeof entry.statusText === 'string' &&
       typeof entry.body === 'string' &&
       typeof entry.storedAt === 'number' &&
       Array.isArray(entry.headers) &&
+      entry.headers.every(isPair) &&
       (entry.tags === undefined || Array.isArray(entry.tags))
     return ours ? entry : undefined
   } catch {
@@ -305,6 +312,9 @@ const CREDENTIALS = [
   'x-api-key',
   'api-key',
   'x-goog-api-key',
+  'x-auth-token',
+  'x-access-token',
+  'x-session-token',
 ]
 
 /** Whether the request says who is asking: its answer may be for that one alone. */

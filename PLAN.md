@@ -283,6 +283,19 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
 - A `cache` string in the source of a query keeps the cache options of the query.
 - The query of a URL is sorted as it is written, not decoded. A custom `key` is joined with the method.
 
+### Choices made after the audit
+
+The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
+
+- `//host/x` is a path, with or without a `baseURL`: a path from a visitor cannot lead to another host.
+  Credential headers are not taken off a call to another origin: no list of names is complete.
+- A `POST` (or another write) whose call asks for the cache is a read also when it cannot be kept. It
+  drops only what `invalidates` names.
+- The safety rule also sees `x-auth-token`, `x-access-token` and `x-session-token`. There is no option
+  to add names: `scope` is that option.
+- An entry of a store with a status outside 200 to 599, no `statusText` or a header that is not a pair
+  of text counts as a miss.
+
 ## The store
 
 The same shape as `CacheStore` in `D:\work\hino\src\cache\store.ts`. Values are JSON text.

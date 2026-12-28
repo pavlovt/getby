@@ -38,7 +38,9 @@ Every option that is not torioki's own goes to `fetch`: `signal`, `credentials`,
 
 ## The URL
 
-A path is joined to `baseURL`, so `/users` on `https://host/api` is `https://host/api/users`. A full URL is used as it is.
+A path is joined to `baseURL`, so `/users` on `https://host/api` is `https://host/api/users`. `//other/x` is a path as any other: a URL of another host is written with its scheme.
+
+A full URL, one with a scheme, is used as it is, and it gets the headers of the client too. A client that has a credential in its headers is therefore for one API.
 
 `query` is added to the URL. `undefined` and `null` are left out, and an array repeats the name:
 

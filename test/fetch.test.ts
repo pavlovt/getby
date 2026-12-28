@@ -366,6 +366,9 @@ describe('step 3: can this request be cached', () => {
       'x-api-key',
       'api-key',
       'x-goog-api-key',
+      'x-auth-token',
+      'x-access-token',
+      'x-session-token',
     ]
 
     it.each(credentials)('shared: a request with %s is cached with a scope', async (name) => {
@@ -1467,5 +1470,95 @@ describe('tags and dropping', () => {
       ['client', 'failure'],
       ['call', 'failure', request],
     ])
+  })
+})
+
+describe('after the audit: // is a path', () => {
+  it.each([
+    '//attacker.test/x',
+    '///attacker.test/x',
+    '/\\attacker.test/x',
+    new URL('https://w.example//attacker.test/x').pathname,
+  ])('%s stays on the host of the base', async (input) => {
+    const { api, server } = client({ baseURL: 'http://test/api', headers: { authorization: 'ada' } })
+    await api.fetch(input)
+    expect(new URL(server.requests[0]!.url).host).toBe('test')
+    expect(new URL(server.requests[0]!.url).pathname).toMatch(/^\/api\/.*attacker\.test\/x$/)
+  })
+
+  it('is a path of the page too, with no baseURL', async () => {
+    vi.stubGlobal('location', { origin: 'http://page.test', href: 'http://page.test/' })
+    const { api, server } = client({ baseURL: undefined })
+    await api.fetch('//attacker.test/x')
+    expect(new URL(server.requests[0]!.url).host).toBe('page.test')
+  })
+})
+
+describe('after the audit: a POST that asks for the cache reads also when it is not kept', () => {
+  const events = async (options: FetchOptions, ask: (api: ReturnType<typeof client>['api']) => unknown) => {
+    const { api } = client(options)
+    const seen: ClientEvent[] = []
+    api.subscribe((event) => seen.push(event))
+    await ask(api)
+    return seen.filter((event) => event.type === 'invalidate')
+  }
+  const search: FetchOptions = { method: 'POST', body: 'q', cache: true }
+
+  it('with the switch of the cache off', async () => {
+    const seen = await events({}, (api) => {
+      api.cache.enabled = false
+      return api.fetch('/todos/search', search)
+    })
+    expect(seen).toEqual([])
+  })
+
+  it('on a server without a scope', async () => {
+    const seen = await events({}, (api) =>
+      api.fetch('/todos/search', { ...search, headers: { authorization: 'ada' } }),
+    )
+    expect(seen).toEqual([])
+  })
+
+  it('on a client with `cache: false`, and with no SHA-256', async () => {
+    expect(await events({ cache: false }, (api) => api.fetch('/todos/search', search))).toEqual([])
+    vi.stubGlobal('crypto', {})
+    expect(await events({}, (api) => api.fetch('/todos/search', search))).toEqual([])
+  })
+
+  it('but it drops what `invalidates` names, and a plain POST drops as before', async () => {
+    const named = await events({ cache: false }, (api) =>
+      api.fetch('/todos/search', { ...search, invalidates: [{ tags: ['todos'] }] }),
+    )
+    expect(named).toHaveLength(1)
+    expect(await events({}, (api) => api.fetch('/todos', { method: 'POST', body: 'q' }))).toHaveLength(1)
+  })
+})
+
+describe('after the audit: an entry that is not one is a miss', () => {
+  const entry = {
+    v: 1,
+    url: 'http://test/a',
+    status: 200,
+    statusText: '',
+    headers: [['content-type', 'application/json']],
+    body: '{"n":0}',
+    storedAt: Date.now(),
+  }
+
+  it.each<[string, object]>([
+    ['status 99', { status: 99 }],
+    ['status 600', { status: 600 }],
+    ['status 200.5', { status: 200.5 }],
+    ['no statusText', { statusText: undefined }],
+    ['a header that is not a pair', { headers: [['x']] }],
+    ['a header that is not text', { headers: [['x', 1]] }],
+    ['headers that are not pairs', { headers: [null] }],
+  ])('%s', async (_, broken) => {
+    const store = memoryStore()
+    const { api, calls } = client({ cache: { store, staleTime: 60_000 } })
+    const place = (await api.keyOf('/a'))!
+    await store.set(place.key, JSON.stringify({ ...entry, ...broken }), 60_000, place.tags)
+    expect(await n(api.fetch('/a'))).toBe(1)
+    expect(calls()).toBe(1)
   })
 })

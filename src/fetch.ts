@@ -352,6 +352,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     const setting = layer.cache
     if (setting === undefined) return
     if (typeof setting === 'string') cache.mode = setting === 'default' ? undefined : setting
+    // Also where the cache stays off: a call that asks for it says that it reads.
+    if (call) cache.explicit = setting === true || typeof setting === 'object'
     // A client with `cache: false` stays off whatever a call says.
     if (call && !cache.on) return
     cache.on = setting !== false
@@ -364,7 +366,6 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
         }
       }
     }
-    if (call) cache.explicit = setting === true || typeof setting === 'object'
   }
   for (const layer of layers) add(layer, false)
   // The headers of a `Request` are over the client's and under those of `init`, as with `fetch`.
@@ -389,7 +390,11 @@ function addHeaders(to: Headers, from: HeaderValues | undefined): void {
 
 const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
 
-/** A path is joined to the base, so that `/users` on `https://host/api` is `https://host/api/users`. */
+/**
+ * A path is joined to the base, so that `/users` on `https://host/api` is `https://host/api/users`.
+ * `//host/x` is a path too: a path that a visitor wrote must not lead to another host, with the
+ * headers of the client. Another host is written with its scheme.
+ */
 function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL {
   if (input instanceof URL) return new URL(input)
   if (ABSOLUTE.test(input)) return new URL(input)
@@ -401,7 +406,6 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
     )
   }
   const root = new URL(String(base), location?.href)
-  if (input.startsWith('//')) return new URL(input, root)
   const folder = root.origin + root.pathname.replace(/\/+$/, '')
   if (input === '' || input.startsWith('?') || input.startsWith('#'))
     return new URL((folder || root.origin) + input)
@@ -949,7 +953,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       result = answer
       // Step 8: a write drops what it made old, before its answer is given.
       const method = request.method.toUpperCase()
-      const drops = options.invalidates ?? 'auto'
+      // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
+      // `invalidates` names.
+      const drops = options.invalidates ?? (resolved.cache.explicit ? false : 'auto')
       // Also with the cache stage off: what is kept is as old after the write.
       if (!answer.kept && !isRead(method) && answer.response.ok && drops !== false) {
         try {
