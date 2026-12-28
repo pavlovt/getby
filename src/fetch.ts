@@ -136,8 +136,9 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
    */
   onUnauthorized?: UnauthorizedHook | false
   /**
-   * For the layer above: makes what the call rejects with (a failure of the network, a time
-   * limit, an abort) into its own error. `onError` gets what it returns.
+   * Makes what `api.fetch` rejects with (a failure of the network, a time limit, an abort) into
+   * another error. `onError` gets what it returns. A call that gives data has its own rule: see
+   * `mapError` of `ClientOptions`.
    */
   mapError?: (error: unknown, request: Request) => unknown
 }
@@ -1048,6 +1049,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
     }
     let result: Result
+    // What an `onRequest` hook throws is given as it is, on the second send as on the first.
+    let unmapped: { error: unknown } | undefined
     try {
       let answer = await run(request, body, resolved, report)
       if (signIn && renewal && answer.response.status === 401 && body.replayable) {
@@ -1072,7 +1075,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         }
         if (renewed) {
           letGo(refused)
-          ;({ request, body } = await prepare(input, resolved))
+          ;({ request, body } = await prepare(input, resolved).catch((error: unknown) => {
+            unmapped = { error }
+            throw error
+          }))
           answer = await run(request, body, resolved, report)
         }
       }
@@ -1097,6 +1103,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         }
       }
     } catch (error) {
+      if (unmapped) throw unmapped.error
       const mapped = map(error)
       await reportTo(hooks.onError, request, mapped, options)
       throw mapped

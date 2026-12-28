@@ -893,3 +893,20 @@ describe('the types', () => {
     query<Row>(api, () => '/todos', { initial: 1 })
   })
 })
+
+describe('`mapError` of the client', () => {
+  it('makes the `error` of a query, as it makes what a call rejects with', async () => {
+    class AppError extends Error {
+      constructor(readonly from: unknown) {
+        super('the app')
+      }
+    }
+    const { api, query, watch, server } = setup({ mapError: (error) => new AppError(error) })
+    server.fail = true
+    const view = watch(query<Row>(api, () => '/todos'))
+    const { error } = await view.idle()
+    expect(error).toBeInstanceOf(AppError)
+    expect((error as AppError).from).toBeInstanceOf(ToriokiError)
+    expect((error as AppError).from).toMatchObject({ kind: 'network' })
+  })
+})

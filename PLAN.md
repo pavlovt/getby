@@ -1396,3 +1396,65 @@ Chosen by the user on 2026-12-28, from a look at their projects that day.
   and that tries only the lowest layer. The shop of brace-store is a demo with six files that call.
 - **Not checked:** which of the apps somebody opens on most days. Real use needs that, and the user
   knows it.
+
+### Found in real use
+
+The dashboard of qa-gard is moved: on 2026-12-28, with torioki 0.16.1 from npm (the commit "Dashboard: call
+the server through torioki" of that repository). The admin of brace-cms is not moved yet. The two weeks of
+use begin with the move. What the move found, and what was decided for each, at 0.17.0:
+
+1. **`mapError` was dropped by the calls that give data. Fixed now.** `ClientOptions` takes it, and `raw` of
+   `src/client.ts` put `failureOf` in its place, so only `api.fetch` used it. The dashboard wanted one
+   place that makes a failure into its `ApiError`, and called a function on `query.error` in each page.
+   Fixed and not documented away: 1.0 freezes what an option means, and an option that the types take
+   and the code drops would be frozen as a trap. What it means on the parsed client
+   (`test/real-use.test.ts`):
+   - It gets the `ToriokiError`, not what `fetch` threw: `failureOf` runs first. So one function sees all
+     four kinds the same way (`http`, `network`, `timeout`, `parse`), with the `Request`.
+   - What it returns is what the call rejects with, what `onError` gets (once), and so the `error` of a
+     query and of an `action`, which keep what the call threw.
+   - Not an abort by the caller: it is no failure, and code that tells an abort by its reason must still
+     find it. Not a status that `ignoreResponseError` lets through: nothing is thrown. Not what an
+     `onResponse` hook throws: as for `api.fetch` since A8 of the audit, a mistake of the app's own code
+     is thrown as it is. An `onRequest` hook that throws is not looked at here: it is thrown as it is
+     before the first request, as before.
+   - `retry` is before it: whether a call is made again is decided by the status or by what `fetch`
+     threw, and `mapError` runs once, after the last attempt.
+   - `staleIfError`: the caller gets the kept answer, and `onError` gets the mapped failure.
+   - One that throws: the call rejects with what it threw, and `onError` does not hear, as with
+     `api.fetch`.
+   - A call's own replaces the client's; they are not chained. It is an option like `timeout`, not a hook.
+   - `api.fetch` is unchanged: no `ToriokiError` is made there, so it gets what `fetch` threw, an abort
+     too. Rejected: making the two the same. `api.fetch` is "as `fetch`", with no status that fails, and
+     a change there breaks who uses it under another client (openapi-fetch, the SDKs).
+   - Rejected: a parameter of type `ToriokiError`. `ClientOptions extends FetchOptions`, and the same
+     function is given what `fetch` threw by `api.fetch`; it stays `unknown`.
+   - Nothing here can show another visitor's data: no key, store or memory is touched.
+   It is 0.17.0 and not 0.16.2: a client with a `mapError` for `api.fetch` that also makes calls that give
+   data rejects with another error than before.
+2. **A write that changes answers at other paths. Documented.** A write at `/projects/1/flows/2/runs`
+   changes `/projects/1` and `/groups`, which the path rule does not reach. `invalidates: ['/']` on the
+   client, with `baseURL: '/api'`, drops every answer of the API at every write. `docs/invalidation.md`
+   says so, and a test holds it. Nothing to add: the option of the client is the place, and tags are
+   there for an app where that asks for too much.
+3. **No query of several calls. Waits for 1.x.** A table that needs a list and one request for each item
+   is not one query, so that page of the dashboard still loads everything again. A source that is a
+   function of the app (`query(api, async () => ...)`) adds a kind of source and changes none that is
+   there. It is not small: what such a query is kept under, what drops it and what a server hands over
+   all need an answer, and a wrong one could keep an answer without the key of the calls it was made
+   of. `docs/limits.md` lists it under "What is not there".
+4. **`refetchInterval` in Svelte does not follow other state. Documented; following it waits for 1.x.**
+   The function runs in `arm` of `src/reactive.ts`: after an answer or a failure, after a `set`, and when
+   the page is shown again. A hook of React also runs it at each render, so there it follows state. In
+   Svelte nothing runs it when a `$state` that it reads changes, and the dashboard needed an `$effect`
+   that calls `refetch()`. The docs say "not yet", so that 1.x may make the Svelte entry read the
+   function where reads are followed: that asks sooner in a case that today asks too late, and changes
+   no option or type. Not now: it touches how the core reads a source in every entry, late before 1.0.
+5. **A client is a server's in a test that runs in Node. Documented.** `shared` is true where there is no
+   `window` and no `document` when the client is made, so a call with a `fetch` of its own is not cached,
+   and the test of the dashboard stubbed both before it imported the module. The rule stays: it is the
+   side that cannot show another visitor's data, and a way to say "this is a test" would be a way to turn
+   it off on a server. `docs/server.md` has "In a test", and `docs/limits.md` points to it.
+
+Still open for step 39: the two weeks of use of the dashboard, brace-cms, and the line of `docs/limits.md`
+that says torioki has had little use.

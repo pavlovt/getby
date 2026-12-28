@@ -11,6 +11,14 @@ import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } f
 export interface ClientOptions extends FetchOptions, ParseOptions {
   /** A status outside 200 to 299 is given as any answer, not thrown. As in ofetch. */
   ignoreResponseError?: boolean
+  /**
+   * Makes the failure of a call into an error of your own: `mapError: (error) => new AppError(error)`.
+   * It gets the `ToriokiError` of a bad status, a failure of the network, a time limit or a body
+   * that cannot be parsed. What it returns is what the call rejects with, what `onError` gets and
+   * the `error` of a query. Not for an abort by the caller, and not for what an `onResponse` hook throws. A call's
+   * own replaces the client's. With `api.fetch` it gets what `fetch` threw, an abort too.
+   */
+  mapError?: (error: unknown, request: Request) => unknown
 }
 
 /** An answer with what surrounds it. */
@@ -241,6 +249,22 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   const ignores = (call: ClientOptions) =>
     [...layers, call].reduce((value, layer) => layer.ignoreResponseError ?? value, false)
 
+  /**
+   * What makes a failure into what the call rejects with. The failure is a `ToriokiError` first,
+   * and then the `mapError` of the call or of the client gets it. An abort by the caller is no
+   * failure: it stays the reason that was given.
+   */
+  const mapping = (call: ClientOptions) => {
+    const own = [...layers, call].reduce<ClientOptions['mapError']>(
+      (value, layer) => layer.mapError ?? value,
+      undefined,
+    )
+    return (error: unknown, request: Request) => {
+      const failure = failureOf(error, request)
+      return own && !request.signal.aborted ? own(failure, request) : failure
+    }
+  }
+
   const parsing = (call: ClientOptions): ParseOptions => {
     const all = [...layers, call]
     return {
@@ -262,7 +286,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
 
   async function raw<T>(url: FetchInput, call: ClientOptions = {}): Promise<RawResponse<T>> {
     const before = memory ? fetcher.changes().count : 0
-    const response = await fetcher.fetch(url, { ...call, mapError: failureOf })
+    const map = mapping(call)
+    const response = await fetcher.fetch(url, { ...call, mapError: map })
     // Every response of the caching fetch has these.
     const { cached, stale, url: asked, request, entry, place } = cacheInfo(response)!
     const parse = parsing(call)
@@ -297,8 +322,11 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       else if (memory && !place && reads(call.cache)) memory.forget(url, call)
       return answer(data, true)
     } catch (error) {
-      if (!request.signal.aborted) await fetcher.report(request, error, call)
-      throw error
+      if (request.signal.aborted) throw error
+      // A bad status or a body that cannot be parsed: the failures that the layer below does not see.
+      const mapped = map(error, request)
+      await fetcher.report(request, mapped, call)
+      throw mapped
     }
   }
 
