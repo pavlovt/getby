@@ -6,7 +6,7 @@ A client that is made from an OpenAPI document works over torioki when it takes 
 
 [openapi-typescript](https://openapi-ts.dev/) writes the types of a document to a file, and [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) makes the calls with them:
 
-```sh
+```powershell
 npx openapi-typescript openapi.json -o schema.d.ts
 ```
 
