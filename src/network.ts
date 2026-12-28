@@ -20,6 +20,21 @@ export interface RetryOptions {
    * them be sent again. Only for a server that knows the header, such as Hino's `@Idempotent()`.
    */
   idempotencyKey?: boolean
+  /**
+   * Runs before the wait for each retry. It only looks: what it throws goes to `console.error`.
+   * The body of `request` is that of the next attempt, so do not read it.
+   */
+  onRetry?: (context: {
+    /** As `delay` gets it: the number of tries already repeated, from 0. */
+    attempt: number
+    request: Request
+    /** The answer that is tried again. It may be read. Not there for a failure of `fetch`. */
+    response?: Response
+    /** What `fetch` threw, or the time limit. */
+    error?: unknown
+    /** The milliseconds that are waited now. */
+    delay: number
+  }) => unknown
 }
 
 /** A number is the number of retries. */
@@ -192,6 +207,7 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     methods = METHODS,
     maxRetryAfter = 60_000,
     idempotencyKey = false,
+    onRetry,
   } = typeof retry === 'number' ? ({ attempts: retry } as RetryOptions) : retry
   if (!Number.isInteger(attempts) || attempts < 0) {
     throw new Error(`torioki: \`retry\` is ${attempts}. It is a number of retries, 0 or more.`)
@@ -208,17 +224,30 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
 
   for (let attempt = 0; ; attempt++) {
     const last = attempt >= tries
-    let asked: number | undefined
+    let answer: Response | undefined
+    let failure: unknown
     try {
       const response = await once(last ? request : request.clone(), fetcher, timeout, options.extras)
       if (last || !statuses.includes(response.status)) return response
-      asked = retryAfter(response.headers)
-      letGo(response)
+      answer = response
     } catch (error) {
       if (last || request.signal.aborted) throw error
+      failure = error
     }
     // What the server says is over the delay of its own.
+    const asked = answer && retryAfter(answer.headers)
     const own = () => (typeof delay === 'function' ? delay(attempt) : delay)
-    await wait(asked === undefined ? own() : Math.min(asked, maxRetryAfter), request.signal)
+    const ms = asked === undefined ? own() : Math.min(asked, maxRetryAfter)
+    if (onRetry) {
+      const what = answer ? { response: answer } : { error: failure }
+      try {
+        await onRetry({ attempt, request, delay: ms, ...what })
+      } catch (error) {
+        console.error(error)
+      }
+    }
+    // Not read by now, it must be let go or its connection stays taken.
+    if (answer) letGo(answer)
+    await wait(ms, request.signal)
   }
 }

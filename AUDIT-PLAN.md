@@ -5,6 +5,13 @@ code at `6eacfee`. Every finding was looked up in `src/`, and compared with the 
 [`PLAN.md`](PLAN.md) records. This file says what is fixed, in which order, by which model, and what is
 left out and why.
 
+## Status
+
+Done on 2026-12-28: A1 to A18 are in 0.12.0, A19 is in 0.13.0. The independent read (A17) found no way for
+an answer to reach another visitor, and five problems that are fixed with tests in "Fixes after the
+independent read". One row below is wrong: for A15, a `<script type="application/json">` needs `<` escaped
+too, and the docs say so.
+
 ## How the audit holds up
 
 Most of it is right. Of its findings, ten are left out or need no code, six wait for a later step, and

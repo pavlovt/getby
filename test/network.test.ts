@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '../src/index.js'
-import { copyOf, type Fetch, finished, letGo, send } from '../src/network.js'
+import { copyOf, type Fetch, finished, letGo, type RetryOptions, send } from '../src/network.js'
 
 afterEach(() => vi.useRealTimers())
 
@@ -21,6 +21,8 @@ const hangs: Fetch = (request, init) =>
     const signal = init?.signal ?? request.signal
     signal.addEventListener('abort', () => reject(new Error('aborted by the fetch')))
   })
+
+type RetryContext = Parameters<NonNullable<RetryOptions['onRetry']>>[0]
 
 const fast = (attempts: number) => ({ attempts, delay: 0 })
 
@@ -321,5 +323,66 @@ describe('the time limit of a call', () => {
     await expect(asked).rejects.toThrow('`timeout`')
     await expect(send(get(), { fetch, timeout: value as number })).rejects.toThrow(TypeError)
     expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('`onRetry`', () => {
+  it('is told before each wait what failed, which retry comes and how long it waits', async () => {
+    const seen: unknown[] = []
+    const fetch = answers(503, new TypeError('offline'), 200)
+    const retry = {
+      attempts: 3,
+      delay: (attempt: number) => attempt + 1,
+      onRetry: ({ attempt, request, response, error, delay }: RetryContext) => {
+        seen.push({
+          attempt,
+          url: request.url,
+          status: response?.status,
+          error: (error as Error)?.message,
+          delay,
+        })
+      },
+    }
+    expect((await send(get(), { fetch, retry })).status).toBe(200)
+    expect(seen).toEqual([
+      { attempt: 0, url: 'http://test/a', status: 503, error: undefined, delay: 1 },
+      { attempt: 1, url: 'http://test/a', status: undefined, error: 'offline', delay: 2 },
+    ])
+  })
+
+  it('gets the wait that the server asks for, and may read the answer', async () => {
+    const seen: [number, string][] = []
+    const responses = [
+      new Response('slow down', { status: 429, headers: { 'retry-after-ms': '3' } }),
+      new Response(null, { status: 200 }),
+    ]
+    const retry = {
+      attempts: 1,
+      onRetry: async ({ response, delay }: RetryContext) => {
+        seen.push([delay, await response!.text()])
+      },
+    }
+    await send(get(), { fetch: async () => responses.shift()!, retry })
+    expect(seen).toEqual([[3, 'slow down']])
+  })
+
+  it('is not run when nothing is tried again', async () => {
+    const onRetry = vi.fn()
+    await send(get(), { fetch: answers(200), retry: { attempts: 2, onRetry } })
+    await send(get(), { fetch: answers(500), retry: { attempts: 0, onRetry } })
+    await send(get({ method: 'POST' }), { fetch: answers(500), retry: { attempts: 2, onRetry } })
+    expect(onRetry).not.toHaveBeenCalled()
+  })
+
+  it('only looks: what it throws goes to the console, and the call goes on', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failure = new Error('mine')
+    const onRetry = () => {
+      throw failure
+    }
+    const retry = { attempts: 1, delay: 0, onRetry }
+    expect((await send(get(), { fetch: answers(500, 200), retry })).status).toBe(200)
+    expect(errors).toHaveBeenCalledWith(failure)
+    errors.mockRestore()
   })
 })
