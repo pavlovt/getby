@@ -262,10 +262,12 @@ Vue and Angular by themselves.
 ## Limits
 
 - Outside a browser, a relative URL needs a `baseURL`.
-- With an `onResponse` hook that unwraps the body, `api.set` and `query.set` take the body as the server
-  sends it, before the hook.
+- An answer written with `api.set` or `query.set` is given as it was written: no `onResponse` hook runs
+  on it.
+- An `onRequest` hook also runs for `api.peek`, `api.set`, `api.keyOf` and `api.where`, where nothing is
+  sent. Do not count requests in it.
 - A source of a query that differs on every run by time or chance, such as `query: { t: Date.now() }`,
-  asks without end.
+  asks up to 100 times and then stops, with an error that says so.
 - On Cloudflare Workers a client shared between requests keeps its cache, and calls that run together
   share one request, which belongs to the visitor who started it. Make the client in the request where
   that matters.

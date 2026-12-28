@@ -1421,7 +1421,7 @@ describe('tags and dropping', () => {
   })
 
   describe('peek', () => {
-    it('gives what is kept, however old, and never makes a request or runs `onRequest`', async () => {
+    it('gives what is kept, however old, and never makes a request', async () => {
       const pass = clock()
       const hook = vi.fn()
       const answered = vi.fn()
@@ -1438,7 +1438,8 @@ describe('tags and dropping', () => {
       expect((await api.peek('/a?x=1'))!.stale).toBe(true)
       expect((await api.peek('/a?x=1', { cache: { staleTime: 10_000 } }))!.stale).toBe(false)
       expect(calls()).toBe(1)
-      expect(hook).not.toHaveBeenCalled()
+      // `onRequest` runs for each: it may change where the call is kept (step 36).
+      expect(hook).toHaveBeenCalledTimes(3)
       // `onResponse` runs, as for an answer from the cache: what it returns is what is given.
       expect(answered).toHaveBeenCalledTimes(4)
       expect(answered.mock.calls[1]![0]).toMatchObject({ cached: true, stale: false })

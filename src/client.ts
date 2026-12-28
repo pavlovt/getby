@@ -75,6 +75,7 @@ interface Tools {
   fetch: Fetcher['fetch']
   /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
   invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
+  /** Where a call is kept, or nothing when it is not one that is cached. The `onRequest` hooks run, as for a call. */
   keyOf(url: FetchInput, options?: ClientOptions): Promise<Place | undefined>
   /** As `keyOf`, with the URL and the tags of a call that is not cached too. */
   where: Fetcher['where']
@@ -112,9 +113,12 @@ export interface Client extends Call, Tools {
   put: Send
   patch: Send
   raw: Raw
-  /** What is kept for a call, however old. It never makes a request. */
+  /** What is kept for a call, however old. It never makes a request. The `onRequest` hooks run, as for a call. */
   peek<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<Kept<T> | undefined>
-  /** Writes an answer by hand. False when the call is not one that is cached. */
+  /**
+   * Writes an answer by hand, as a call is to give it: no `onResponse` hook runs on it. The
+   * `onRequest` hooks run, as for a call. False when the call is not one that is cached.
+   */
   set(url: FetchInput, value: unknown, options?: ClientOptions): Promise<boolean>
   /**
    * What the client knows of a call at once, without a read of the store: the parsed answer of an

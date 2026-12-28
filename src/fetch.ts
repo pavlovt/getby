@@ -133,7 +133,7 @@ export interface Answer {
 /** What is kept for a call. */
 export interface Peeked {
   entry: Entry
-  /** A new `Response` made from the entry, as the `onResponse` hooks gave it. */
+  /** A new `Response` made from the entry, as the `onResponse` hooks gave it, or as it was written by hand. */
   response: Response
   /** Older than the `staleTime` of the call, or stored without one of its `tags`. */
   stale: boolean
@@ -178,19 +178,29 @@ export interface Fetcher {
   /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
   invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
   /**
-   * What is kept for a call, however old. It never makes a request. Of the hooks, only `onResponse`
-   * runs, and `onError` when that one throws.
+   * What is kept for a call, however old. It never makes a request. The `onRequest` hooks run, since
+   * they may change where the call is kept. `onResponse` runs on an answer of the server, not on one
+   * written by hand, and `onError` when that one throws.
    */
   peek(input: FetchInput, init?: FetchOptions): Promise<Peeked | undefined>
-  /** Writes an answer by hand. False when the call is not one that is cached. */
+  /**
+   * Writes an answer by hand, as a caller is to get it: the `onResponse` hooks do not run on it.
+   * The `onRequest` hooks run, as for a call. False when the call is not one that is cached.
+   */
   set(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<boolean>
   /** As `set`. It gives the entry it wrote and where, or nothing when the call is not one that is cached. */
   put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined>
-  /** The key and the tags a call has in the cache, or nothing when it is not one that is cached. */
+  /**
+   * The key and the tags a call has in the cache, or nothing when it is not one that is cached.
+   * The `onRequest` hooks run, as for a call.
+   */
   keyOf(input: FetchInput, init?: FetchOptions): Promise<Place | undefined>
-  /** As `keyOf`, with the URL and the tags of a call that is not cached too. Runs no hook. */
+  /** As `keyOf`, with the URL and the tags of a call that is not cached too. */
   where(input: FetchInput, init?: FetchOptions): Promise<Whereabouts>
-  /** A `Response` made from an entry, such as that of a `set` event, as the `onResponse` hooks give it. */
+  /**
+   * A `Response` made from an entry, such as that of a `set` event, as the `onResponse` hooks give
+   * it. An entry written by hand is given as it is.
+   */
   answer(entry: Entry, init?: FetchOptions): Promise<Response>
   /** How many drops there were, in this client and those made with `create()`. */
   drops(): number
@@ -667,10 +677,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     return { ...located, names, tags: tagsOf(namespace, new URL(located.url), names) }
   }
 
-  /** Step 9: the `onResponse` hooks. One may give another `Response`. */
+  /**
+   * Step 9: the `onResponse` hooks. One may give another `Response`. They do not run on an answer
+   * that was written by hand: it is what a caller sees already, after the hooks.
+   */
   async function answered(response: Response, info: CacheInfo, resolved: Resolved): Promise<Response> {
     const { request, cached, stale } = info
     let given = remember(response, info)
+    if (info.entry?.byHand) return given
     // A hook that throws may have put the answer in its error: its body stays, under the time limit.
     for (const hook of resolved.hooks.onResponse) {
       const other = await hook({ request, response: given, cached, stale, options: resolved.options })
@@ -1080,38 +1094,22 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
   }
 
-  /** Where a call is kept, without a request and without the hooks. */
+  /**
+   * Where a call is kept, without a request. The `onRequest` hooks run as for a call: the key is
+   * that of the request as it would be sent, and so is the safety rule.
+   */
   async function find(input: FetchInput, init?: FetchOptions) {
     const resolved = optionsOf(input, init)
     if (!stageOn(resolved)) return undefined
-    const { request, body } = await build(input, resolved)
+    const { request, body } = await prepare(input, resolved)
     const located = await locate(request, body, resolved)
     return located && { located, request, resolved }
-  }
-
-  /**
-   * The safety rule for a `set`: whether an `onRequest` hook adds a credential to a call that a
-   * shared cache would keep for everyone. The call itself is not kept then, so nothing is written
-   * for it by hand either. The hooks get a copy: the key stays that of the call as it is written.
-   */
-  async function signedByHook(found: { located: Located; request: Request; resolved: Resolved }) {
-    const { located, resolved } = found
-    const { options: cache } = resolved.cache
-    if (resolved.hooks.onRequest.length === 0) return false
-    if (!(family.shared || cache.shared === true) || located.scope !== undefined || cache.key) return false
-    let request = found.request.clone()
-    for (const hook of resolved.hooks.onRequest) {
-      const other = await hook({ request, options: resolved.options })
-      if (other instanceof Request) request = other
-    }
-    return hasCredentials(request.headers)
   }
 
   /** Writes an answer by hand. */
   async function put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined> {
     const found = await find(input, init)
     if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return undefined
-    if (await signedByHook(found)) return undefined
     // The names of what is kept stay: a drop of one of them finds what is written here too.
     const { key, tags, ttl, url, names, scope } = joined(found.located, await read(found.located.key))
     const headers = new Headers(answer.headers)
@@ -1125,6 +1123,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       body: answer.body,
       storedAt: Date.now(),
       ...(names.length > 0 ? { tags: [...names] } : undefined),
+      byHand: true,
     }
     detach((other) => other === key)
     await store.set(key, JSON.stringify(entry), ttl, tags)
@@ -1164,7 +1163,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     async where(input, init) {
       const resolved = optionsOf(input, init)
-      const { request, body } = await build(input, resolved)
+      const { request, body } = await prepare(input, resolved)
       const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
       if (located) {
         const { url, tags, key, scope } = located

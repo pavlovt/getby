@@ -100,7 +100,7 @@ Of the client and of a call (the call wins; headers and hooks are merged, and so
 | `responseType` | by content type | `'json'`, `'text'`, `'blob'`, `'arrayBuffer'`, `'stream'`. |
 | `parseJson` | `JSON.parse` | For dates or big numbers. |
 | `cache` | on, see below | `false`, `true`, cache options, or one of fetch's own strings. |
-| `invalidates` | `'auto'` | What a write drops: `'auto'`, `false`, or a list of what `api.invalidate` takes. |
+| `invalidates` | `'auto'`; `false` for a `POST` that asks for the cache | What a write drops: `'auto'`, `false`, or a list of what `api.invalidate` takes. |
 | `onRequest`, `onResponse`, `onError` | none | Hooks. A function or a list. |
 | every other `RequestInit` field | | Passed to `fetch`: `method`, `signal`, `credentials`, `mode`, ... |
 
@@ -204,7 +204,7 @@ All of these hold:
 - the answer has no `Cache-Control: no-store`;
 - with `shared` true: no `Set-Cookie`, and no `Cache-Control: private`.
 
-An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt, tags? }`.
+An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt, tags?, byHand? }`.
 `tags` are the names it was stored with, left out when there are none. An answer keeps its names when
 a call without them stores it again or `api.set` writes it, so a name is lost only with the entry.
 Freshness is worked out by the reader, with the reader's `staleTime`.
@@ -260,8 +260,10 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
   waits and aborts gets its own reason. An abort is never answered with `staleIfError`.
 - `staleIfError` is each caller's own, and is for a request that fails, not for a status of 500.
 - A request behind a stale answer does not have the caller's signal.
-- `peek`, `set` and `keyOf` do not run `onRequest` or `onError` (since the audit, `peek` runs `onError` when its `onResponse` hook throws; since step 21, `set` on a shared client runs `onRequest` on a copy, only to see a credential). An `onRequest` hook that changes the
-  URL or a `vary` header makes them miss. `peek` runs `onResponse` (see after the review).
+- `peek`, `set`, `keyOf` and `where` run `onRequest`, as a call does (since step 36: before it they ran
+  none, and a hook that changed the URL or a `vary` header made them miss). They do not run `onError`,
+  but `peek` does when its `onResponse` hook throws (since the audit). `peek` runs `onResponse` (see
+  after the review), but not on an answer written by hand (step 36).
 - `set` gives false and writes nothing for a call that is not one that is cached.
 - The query of the client and of the call are merged by name. A path is joined to `baseURL`:
   `/users` on `https://host/api` is `https://host/api/users`. Outside a browser a relative URL needs a
@@ -276,8 +278,9 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
 
 - `onResponse` runs for every answer that is given: also for `peek` and for the entry of a `set` event
   (`api.read`, `fetcher.answer`), with `cached: true`. A hook that returns another `Response` then gives
-  the same data to a call and to a query. `api.set` writes what the server would answer, before the
-  hooks: a hook that changes the body has to be able to read what is written by hand.
+  the same data to a call and to a query. `api.set` wrote what the server would answer, before the
+  hooks. Since step 36 it writes what a caller sees, and no `onResponse` hook runs on what was written
+  by hand: see "Choices made in step 36".
 - A store that fails is reported to `onError` once for a request.
 - `api.where` gives the `scope` of a cached call.
 - A query is a read whatever its method: its request drops nothing.
@@ -332,7 +335,8 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   sign-in.
 - **A hook's source is taken as made at each render at the third new object in a row**, not at the
   second: two renders in a row that differ only in an object that is not plain may be a file that was
-  picked again while the first was sent. The rule that replaces the count is step 36's.
+  picked again while the first was sent. Step 36 kept the count, beside its rule for a source that never
+  stays: see "Choices made in step 36".
 - `vary` and `tags` are joined, not replaced: the lists of the client, of `create()` and of the call are
   one list without repeats, and so are those of a query's options and of the `cache` of its source. A
   longer `vary` can only miss; a shorter one gave the answer of another language. No layer can take a
@@ -954,8 +958,9 @@ The independent read found five problems of design. Each was reproduced with a t
 - **`api.set` and a credential of `onRequest`: fixed now, narrowly.** On a shared client, for a call with
   no `scope` and no `key`, `set` runs the `onRequest` hooks on a copy of the request and writes nothing
   when a credential was added. It breaks no call that was safe, and waiting for step 36 would have left
-  a `set` that gives one visitor's answer to all. The key is still that of the call before the hooks,
-  and `peek`, `keyOf` and `where` still run none: that is step 36's to decide, and is on its list.
+  a `set` that gives one visitor's answer to all. The key was still that of the call before the hooks,
+  and `peek`, `keyOf` and `where` still ran none. Step 36 decided it: all four run the hooks as a call
+  does, and the copy is gone.
 - Changed for a user: 0.15.0. A test of step 16 that hydrated a page from before a drop now fetches one
   after it.
 
@@ -1211,7 +1216,7 @@ What is missing is not in them.
 4. **Rules that would be frozen as they are.** "What to watch for" in `docs/limits.md` has three that
    are awkward and not decided: `api.set` and `set` of a query take the body from before an `onResponse`
    hook that unwraps it; `peek` and `set` do not run `onRequest`; a source that differs on every run asks
-   without end, and nothing stops it.
+   without end, and nothing stops it. Decided in step 36, at 0.16.0: see "Choices made in step 36".
 5. **The tests cover less than the description says.** "For the browser and the server": the browser
    test runs in Chromium only, the rest in Node 22, 24 and 26 and in `workerd`. Firefox, WebKit, Bun and
    Deno are not run. No coverage is measured.
@@ -1281,6 +1286,73 @@ frozen is still open: the key of `set`, `peek`, `keyOf` and `where` is that of t
 so a hook that changes the URL or a `vary` header still makes them miss, and a hook now runs once for a
 `set` and once more for the call. Decide them together: either all four run `onRequest`, or none does and
 a `set` on a shared client with such a hook needs a `scope`.
+
+### Choices made in step 36
+
+Decided on 2026-12-28, at 0.15.0, and released as 0.16.0. Two of the changes break a call, so the user was
+asked before the commit (the table of step 36 says to), and confirmed both. Both are marked **Breaking:** in
+the changelog.
+
+The user also said on 2026-12-28: the downloads of step 37 are allowed (Firefox and WebKit of Playwright,
+`@vitest/coverage-v8`), and step 39 may start after 37, 34 and 38, with the dashboard of qa-gard.
+
+- **`set` takes what the caller sees.** `api.set` and `set` of a query write the value as a call gives
+  it, after the `onResponse` hooks. The entry is marked (`byHand: true`), and `answered` in `src/fetch.ts`
+  runs no `onResponse` hook on an entry with the mark: not for a call, `api.fetch`, `peek`, or the entry
+  of a `set` event (`api.read`, `fetcher.answer`). An answer of the server that is stored later has no
+  mark, and the hooks run on it as before. Why: with a hook that unwraps, the memory of the client and
+  the query that wrote showed the wrapped body, and every other reader the unwrapped one (the finding of
+  the audit, point 2 of "What is not done" in `AUDIT-PLAN.md`), and who writes a value by hand has the
+  value, not the envelope. Rejected: (1) keeping the rule and naming `parseJson` as the place to unwrap.
+  It costs no code, but the hook is the place that `docs/hooks.md` shows, and the memory would still
+  differ from the store. (2) Running only the hooks that "look" on such an entry: nothing tells such a
+  hook from one that changes the body. So a hook that logs every answer does not log one written by
+  hand. (3) A second kind of entry (`v: 2`): the field is optional and an entry without it means what it
+  meant, so `v: 1` stays. A store that an older torioki also reads would run the hooks on a marked
+  entry there: that two versions do not share a store across 0.16.0 is for the versions page of step
+  38 to say.
+- **`peek`, `set`, `keyOf` and `where` run `onRequest`.** All four make the request with `prepare`, as a
+  call does, so the key, the URL and the safety rule are those of the request after the hooks.
+  `signedByHook` of step 21 is gone: `locate` sees the credential that a hook added. Why: the key of the
+  call before the hooks could be the key of another visitor's call. A hook that sets a header named in
+  `vary` only for some visitors made `set` write where a visitor without that header reads. Running the
+  hooks is the side that cannot show another visitor's data. Rejected: none of them runs a hook, and a
+  hook that changes the URL or a `vary` header fails where it can be seen. To see that a hook does so,
+  it has to be run, and then its result may as well be used. What it costs: a hook runs where nothing is
+  sent, and up to three times for a load of a query (`where`, `peek`, the call). A hook that counts
+  requests is wrong now, and one that is slow is slow three times: `docs/hooks.md` and `docs/limits.md`
+  say so. `api.known` and `api.forget` run no hook: they are not async, and name a call as it is
+  written. They are of a client that is not shared, so nothing of another visitor is there to find.
+- **A source that never stays.** In `sync` of `src/reactive.ts`, a query counts the sources it goes over
+  to while it is read. The count begins again when a source is read once more after its load has ended:
+  its answer or its failure was read while it was still the source. At more than 100 in a row
+  (`RESTLESS`) the query stops: no source, no request, and a `TypeError` that names the cause. A hook
+  shows that error for every source of a render while it is stopped, or each render would show a load
+  that never comes. Why answers and not time or renders: a source that differs on every run never has
+  its answer read as the same source, and that is the only thing that tells it from a search box.
+  What a count alone gets wrong: a slider, or fast typing with a slow API, also goes over 100 times
+  with no answer. So a stop is not for good. Each time the source is another one, the stopped query
+  waits (`REST`, one second); when the wait ends it looks at the source again, and asks if it is still
+  the one that was read last. A source that differs on every run is another one then too. In a hook the
+  source is a value, which is the same until the next render, so a hook asks once after the wait and
+  stops again at the next render; the wait is twice as long each time, until an answer is read. So a
+  component with `Date.now()` in its source asks 100 times, and then once after 1, 2, 4 seconds and so
+  on. Rejected: (1) a stop for good, until `refetch()`. The slider would be left with an error. (2) A
+  rate (so many sources in a second): a loop that waits for each answer is no faster than a hand on a
+  slider. (3) Running the source twice and comparing, as is done for objects: two runs in one
+  millisecond give the same `Date.now()`.
+- **The count of a hook stays.** A component that makes a new object that is not plain at each render
+  is still stopped at the third render in a row, after fewer than four requests. The note of A10 says
+  that the new rule should take its place. It does not: the new rule needs 100 requests to see what the
+  count sees in three, and what the count gets wrong (a file picked three times in a row while the
+  first is sent) costs one render with an error. The same holds for the source of a query that is run
+  twice when it gives an object that was not seen before.
+- **The defaults of the options table, read once against the code.** They are what the code has:
+  `retry` 0, `staleTime` 0, `gcTime` 300 000, `maxBodySize` 2 000 000, `namespace` `'torioki'`, `shared`
+  true outside a browser, `staleWhileRevalidate` and `staleIfError` off, and of a query `keepPrevious`
+  and `refetchOnFocus` off and `max` 50. One row said less than the code does: `invalidates` is
+  `'auto'`, but `false` for a `POST` that asks for the cache (the audit, A3). The row here and in
+  `docs/api.md` says it now. Nothing was changed: "Settled with the user" has these.
 
 ### The apps of step 39
 

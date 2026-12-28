@@ -396,7 +396,8 @@ describe('an `onResponse` that returns another `Response`', () => {
     x.current
     await settle()
     expect(x.current).toEqual([1])
-    await api.set('/x', { data: [2] })
+    // `set` takes what a caller sees, after the hook (step 36).
+    await api.set('/x', [2])
     await settle()
     expect(x.current).toEqual([2])
   })

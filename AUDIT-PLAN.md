@@ -29,7 +29,7 @@ the rest become the 19 tasks below. What the audit gets wrong is mostly the leve
 
 Four findings meet something that is written down already:
 
-- `api.set` and an `onResponse` hook that unwraps: step 36 of `PLAN.md` decides it.
+- `api.set` and an `onResponse` hook that unwraps: step 36 of `PLAN.md` decides it. Done in 0.16.0: `set` takes what the caller sees.
 - `SECURITY.md` and `docs/limits.md` read against the code: step 38.
 - `staleIfError` for a `500`: "Choices made in step 4" says it is for a request that fails, not for a status.
 - A body read before `maxBodySize` is checked: the same list says "was read already, so it is given from memory".
@@ -133,7 +133,7 @@ Four findings meet something that is written down already:
 | A body that is read only up to `maxBodySize` | Step 28 (streams) | It needs a body that is read in parts and handed back when it is too large, which is the work of that step. A15 says the limit in the docs. |
 | The headers of a `304` written into the entry | Step 27 (`Cache-Control`) | The two belong together: which headers of a `304` count is the question of that step. A4 does the part that is about safety. |
 | `peek`, `set`, `known`, `query` and `useQuery` of a typed client for a cached `POST` | 1.x | Types only, and it adds. Today: a cast, or the call without the type. |
-| `api.set` with a hook that unwraps | Step 36 | See point 2 above. |
+| `api.set` with a hook that unwraps | Step 36, done in 0.16.0 | See point 2 above, and "Choices made in step 36" of `PLAN.md`. |
 | `SECURITY.md` | Step 38 | It is there already. It may come earlier: this audit is public. |
 
 ## Every finding, and where it went
@@ -153,7 +153,7 @@ Four findings meet something that is written down already:
 | 2 | `refetchInterval`, `Infinity`, a function that throws | A9 |
 | 2 | Unstable source | A10 |
 | 2 | Reading `POST` drops | A3 |
-| 2 | `set` and an unwrapping hook | Step 36, not done (2) |
+| 2 | `set` and an unwrapping hook | Step 36, done in 0.16.0 |
 | 2 | `onResponse` errors, `staleIfError` and `onError` | A8 |
 | 2 | Copies of a `401` | A11 |
 | 2 | `304` and the lifetime | A4 |

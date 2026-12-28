@@ -806,6 +806,67 @@ describe('whose data it is', () => {
   })
 })
 
+describe('a source that never stays', () => {
+  it('stops with an error when the source differs on every run', async () => {
+    const { api, query, watch, gets } = setup()
+    let t = 0
+    const q = query<Row>(api, () => ({ url: '/todos', query: { t: t++ } }))
+    const view = watch(q)
+    await vi.waitFor(() => expect(view.last.error).toBeInstanceOf(TypeError), { interval: 1, timeout: 5000 })
+    expect(String(view.last.error)).toContain('100 times in a row')
+    expect(view.last).toMatchObject({ current: undefined, loading: false })
+    const asked = gets()
+    expect(asked).toBeLessThanOrEqual(100)
+    // Also after the time that a source has to stay: it is another one then too.
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(gets()).toBe(asked)
+    expect(view.last.error).toBeInstanceOf(TypeError)
+    view.stop()
+  })
+
+  it('asks for the last source when it changed often with no answer and then stays', async () => {
+    const { api, query, watch, gets, hold } = setup()
+    const open = hold()
+    let page = 0
+    const q = query<Row>(api, () => `/todos/${page}`)
+    const view = watch(q)
+    for (let i = 0; i < 150; i++) {
+      page++
+      view.run()
+    }
+    expect(view.last.error).toBeInstanceOf(TypeError)
+    open()
+    await vi.waitFor(() => expect(view.last.current?.at).toBe('/todos/150'), { timeout: 3000 })
+    expect(view.last.error).toBeUndefined()
+    const asked = gets()
+    // Its answer was read, so the count begins again.
+    for (let i = 0; i < 60; i++) {
+      page++
+      view.run()
+    }
+    expect(view.last.error).toBeUndefined()
+    await view.idle()
+    expect(view.last.current?.at).toBe('/todos/210')
+    expect(gets()).toBeGreaterThan(asked)
+    view.stop()
+  })
+
+  it('does not stop a source that changes often when each answer is read', async () => {
+    const { api, query, watch } = setup()
+    let page = 0
+    const q = query<Row>(api, () => `/todos/${page}`)
+    const view = watch(q)
+    for (let i = 0; i < 150; i++) {
+      page++
+      view.run()
+      await view.idle()
+      expect(view.last.error).toBeUndefined()
+    }
+    expect(view.last.current?.at).toBe('/todos/150')
+    view.stop()
+  })
+})
+
 describe('the types', () => {
   it('`current` is `T | undefined`, or `T` with `initial`', () => {
     const { api, query } = setup()

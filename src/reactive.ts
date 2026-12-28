@@ -248,6 +248,16 @@ function sharedOf(options: Loose<never>): SharedCache {
 }
 
 /** What differs between two sources that differ only in an object that is not plain. */
+/** How many sources in a row a query goes over to with no answer read in between, before it stops. */
+const RESTLESS = 100
+/** The milliseconds a source has to stay before a query that stopped asks again. Twice as long each time. */
+const REST = 1000
+
+const NEVER_STAYS =
+  `torioki: the source of a query was another one ${RESTLESS} times in a row, and none stayed until its answer was read. ` +
+  'A source that differs on every run by time or chance, such as `query: { t: Date.now() }`, would ask without end. ' +
+  'The query asks again when its source has stayed the same for a while.'
+
 const shapeOf = (name: string) => name.replace(/#\d+/g, '#')
 
 /**
@@ -272,8 +282,18 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     let id: string | undefined
     /** The source without its URL, query, path parameters and body: what `keepPrevious` needs to be the same. */
     let frame: string | undefined
-    /** The source gives another object at each run: it is off, with an error. */
-    let broken = false
+    /** Why the query is off, with an error: the source gives another object at each run, or it never stays. */
+    let broken: string | undefined
+    /** The source as it was read last, also while the query is stopped. */
+    let wanted: string | undefined
+    /** How many sources in a row it went over to, with no answer read in between. */
+    let restless = 0
+    /** The load of the source it is at has ended, with an answer or a failure. */
+    let ended = false
+    /** It went over too often: nothing is asked until the source has stayed for `rest` milliseconds. */
+    let stopped = false
+    let rest = 0
+    let pause: ReturnType<typeof setTimeout> | undefined
     let call: QueryCall | undefined
     /** Where the call of `id` is kept. Known once a load has asked. */
     let place: Whereabouts | undefined
@@ -469,18 +489,40 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
         to = undefined
         name = undefined
       }
+      if (name !== wanted) {
+        wanted = name
+        // Counted only where reads are followed: nothing is asked elsewhere.
+        if (name !== undefined && active) {
+          if (stopped) wait()
+          else if (++restless > RESTLESS) {
+            stopped = true
+            rest = rest ? Math.min(rest * 2, LONGEST_WAIT) : REST
+            wait()
+          }
+        }
+      } else if (ended && !stopped && name === id) {
+        // The answer of this source is read while it is still the source: it stays.
+        restless = 0
+        rest = 0
+      }
+      const why = unstable ? UNSTABLE : stopped ? NEVER_STAYS : undefined
+      if (stopped) {
+        to = undefined
+        name = undefined
+      }
       call = to
-      if (name === id && unstable === broken) {
+      if (name === id && why === broken) {
         // With nobody reading, as on a server, nothing loads: what the client has learned since is shown.
         if (!active && !has && name !== undefined) recall(name)
         return
       }
       if (!active) catchUp()
       id = name
-      broken = unstable
+      broken = why
+      ended = false
       next()
       place = undefined
-      error = unstable ? new TypeError(UNSTABLE) : undefined
+      error = why ? new TypeError(why) : undefined
       frame = to && frameOf(to, tail)
       if (name !== undefined && recall(name)) {
         // Shown at once.
@@ -494,6 +536,27 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       due = name !== undefined
       loading = false
       if (active) schedule()
+    }
+
+    /**
+     * Of a query that stopped: looks at the source again when it has not been another one for `rest`
+     * milliseconds, and asks if it is still the one read last. A source that differs on every run
+     * is another one then too, and nothing is asked.
+     */
+    const wait = () => {
+      clearTimeout(pause)
+      pause = setTimeout(() => {
+        pause = undefined
+        if (!active || !stopped) return
+        const now = callOf(from())
+        const objects = numbered()
+        const name = now && identityOf(now) + tail
+        // An object that was not seen before is another source, as in `sync`.
+        if (name !== wanted || numbered() !== objects) return
+        stopped = false
+        sync()
+        update()
+      }, rest)
     }
 
     const schedule = () => {
@@ -630,6 +693,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
             latest = undefined
             controller = undefined
             loading = false
+            ended = true
+            // Nobody is told of an answer of the server, so nobody reads it: it counts as read.
+            if (silent) restless = 0
             if (!silent) update()
             arm()
           }
@@ -703,6 +769,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     const subscribe = createSubscriber((notify) => {
       update = notify
       active = true
+      if (stopped) wait()
       catchUp()
       forgetUncached()
       // The next reader checks again.
@@ -727,6 +794,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
         offHydrate()
         stop?.()
         next()
+        clearTimeout(pause)
+        pause = undefined
         loading = false
         seen = api.drops()
         forgetUncached()
@@ -990,7 +1059,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
      */
     const snapshot = (of: QuerySource, opts: Loose<T>, following: boolean): Snapshot => {
       const { to, name } = named(of, opts)
-      const off = verdict && name !== undefined && shapeOf(name) === lastShape
+      // A query that stopped shows that for every source: one that never stays is another at each render.
+      const off = name !== undefined && (stopped || (verdict && shapeOf(name) === lastShape))
       if (name === id || off) {
         // With nobody following, what the client has learned since is shown: it is no other answer.
         if (!active && !has && id !== undefined) recall(id)

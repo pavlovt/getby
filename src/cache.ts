@@ -46,6 +46,8 @@ export interface Entry {
   storedAt: number
   /** The names of `tags` it was stored with. Left out when there are none. */
   tags?: string[]
+  /** Written with `set`, not by a request: it is what a caller sees, and no `onResponse` hook runs on it. */
+  byHand?: true
 }
 
 /** What `cacheInfo` knows about a `Response` of the caching fetch. */
@@ -135,7 +137,8 @@ export function parseEntry(text: string | undefined | null): Entry | undefined {
       typeof entry.storedAt === 'number' &&
       Array.isArray(entry.headers) &&
       entry.headers.every(isPair) &&
-      (entry.tags === undefined || Array.isArray(entry.tags))
+      (entry.tags === undefined || Array.isArray(entry.tags)) &&
+      (entry.byHand === undefined || entry.byHand === true)
     return ours ? entry : undefined
   } catch {
     return undefined
