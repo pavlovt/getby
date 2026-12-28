@@ -94,7 +94,8 @@ export function checkTimeout(timeout: unknown): void {
   }
 }
 
-const backoff = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000)
+// Between half and the whole, so that who failed together does not try again together.
+const backoff = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000) * (0.5 + Math.random() / 2)
 
 /** How long the server asks to wait, in milliseconds, or nothing when it does not say. */
 function retryAfter(headers: Headers): number | undefined {

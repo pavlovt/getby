@@ -82,10 +82,13 @@ export function groupPaths(document: OpenApiDocument, options: GroupOptions = {}
     for (const segment of inside ? segments.slice(prefix.length) : segments) {
       // Two segments with one name, such as `a-b` and `a_b`: the second keeps its own text.
       let name = nameOf(segment)
-      if (name === '$' || (level.below.has(name) && level.below.get(name)!.segment !== segment))
-        name = segment
-      while (name === '$' || (level.below.has(name) && level.below.get(name)!.segment !== segment))
-        name += '_'
+      // `$` is the path of the level, and `__proto__` in an object is its prototype.
+      const taken = () =>
+        name === '$' ||
+        name === '__proto__' ||
+        (level.below.has(name) && level.below.get(name)!.segment !== segment)
+      if (taken()) name = segment
+      while (taken()) name += '_'
       let next = level.below.get(name)
       if (!next) {
         next = { segment, level: { below: new Map() } }
@@ -117,7 +120,16 @@ function uniqueName(level: Level, path: string): string {
 }
 
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u
-const quote = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`
+/** What would end a line of the file, or the text. */
+const ESCAPED: Record<string, string> = {
+  '\\': '\\\\',
+  "'": "\\'",
+  '\n': '\\n',
+  '\r': '\\r',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+}
+const quote = (text: string) => `'${text.replace(/[\\'\n\r\u2028\u2029]/g, (one) => ESCAPED[one]!)}'`
 const key = (name: string) => (IDENTIFIER.test(name) ? name : quote(name))
 
 function write(group: PathGroup, indent: string): string {
@@ -128,10 +140,20 @@ function write(group: PathGroup, indent: string): string {
   return lines.length === 0 ? '{}' : `{\n${lines.join('')}${indent}}`
 }
 
+/** The words that cannot name a constant of a module. */
+const RESERVED = new Set(
+  (
+    'arguments await break case catch class const continue debugger default delete do else enum eval export ' +
+    'extends false finally for function if implements import in instanceof interface let new null package ' +
+    'private protected public return static super switch this throw true try typeof var void while with yield'
+  ).split(' '),
+)
+
 /** The TypeScript file of `groupPaths`: a constant whose values keep their text as their type. */
 export function pathsSource(document: OpenApiDocument, options: SourceOptions = {}): string {
   const name = options.name ?? 'apiPaths'
-  if (!IDENTIFIER.test(name)) throw new TypeError(`torioki: "${name}" cannot be the name of a constant.`)
+  if (!IDENTIFIER.test(name) || RESERVED.has(name))
+    throw new TypeError(`torioki: "${name}" cannot be the name of a constant.`)
   return (
     '// Written by `torioki paths` from an OpenAPI document. Do not change it by hand: run the command again.\n' +
     `export const ${name} = ${write(groupPaths(document, options), '')} as const\n`
@@ -142,7 +164,18 @@ export function pathsSource(document: OpenApiDocument, options: SourceOptions = 
 export function pathsIn(source: string): string[] {
   const found: string[] = []
   for (const match of source.matchAll(/:\s*(['"])(\/(?:(?!\1)[^\\\n]|\\.)*)\1/g)) {
-    found.push(match[2]!.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1'))
+    // One pass, so that `\\n` stays a backslash and an `n`.
+    found.push(
+      match[2]!.replace(/\\(?:u([\da-fA-F]{4})|(.))/g, (_, code?: string, one?: string) =>
+        code
+          ? String.fromCharCode(Number.parseInt(code, 16))
+          : one === 'n'
+            ? '\n'
+            : one === 'r'
+              ? '\r'
+              : one!,
+      ),
+    )
   }
   return found
 }

@@ -179,4 +179,6 @@ Four findings meet something that is written down already:
 
 ## Not reproduced
 
-Nothing yet. A finding whose test could not be made to fail is written here, with what was tried.
+- A13, a lone segment `__proto__` in `groupPaths()`: it is named `proto` (the underscores are no part of a
+  name), and nothing is lost. The path was lost only beside a segment `proto`, where the second keeps its own
+  text. That case is fixed and tested.

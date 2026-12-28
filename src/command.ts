@@ -54,8 +54,10 @@ function parse(args: readonly string[]): Asked | 'help' {
       return given
     }
     if (flag === '-h' || flag === '--help') return 'help'
-    if (flag === '--check') asked.check = true
-    else if (flag === '-o' || flag === '--output') asked.output = value()
+    if (flag === '--check') {
+      if (inline !== undefined) throw new Usage('--check takes no value.')
+      asked.check = true
+    } else if (flag === '-o' || flag === '--output') asked.output = value()
     else if (flag === '--name') asked.name = value()
     else if (flag === '--prefix') asked.prefix = value()
     else if (flag === '-H' || flag === '--header') {
@@ -99,7 +101,7 @@ async function load(asked: Asked, io: CommandIo): Promise<OpenApiDocument> {
     throw new Error(`${document} is not JSON. An OpenAPI document in YAML has to be made JSON first.`)
   }
   const paths = (parsed as OpenApiDocument | null)?.paths
-  if (typeof paths !== 'object' || paths === null) {
+  if (typeof paths !== 'object' || paths === null || Array.isArray(paths)) {
     throw new Error(`${document} has no \`paths\`: it is not an OpenAPI document.`)
   }
   return parsed as OpenApiDocument

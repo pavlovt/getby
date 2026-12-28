@@ -81,20 +81,27 @@ describe('send', () => {
     expect(bodies).toEqual(['x'])
   })
 
-  it('waits 1, 2, 4 seconds and at most 30 by default', async () => {
-    vi.useFakeTimers()
-    const at: number[] = []
-    const start = Date.now()
-    const fetch: Fetch = async () => {
-      at.push(Date.now() - start)
-      return new Response(null, { status: 500 })
-    }
-    const done = send(get(), { fetch, retry: 7 })
-    await vi.advanceTimersByTimeAsync(200_000)
-    await done
-    const waits = at.slice(1).map((time, index) => time - at[index]!)
-    expect(waits).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000])
-  })
+  it.each<[string, number, number[]]>([
+    ['the whole', 1, [1000, 2000, 4000, 8000, 16_000, 30_000, 30_000]],
+    ['half', 0, [500, 1000, 2000, 4000, 8000, 15_000, 15_000]],
+  ])(
+    'waits by default 1, 2, 4 seconds and at most 30, or less by chance: %s',
+    async (_, random, expected) => {
+      vi.spyOn(Math, 'random').mockReturnValue(random)
+      vi.useFakeTimers()
+      const at: number[] = []
+      const start = Date.now()
+      const fetch: Fetch = async () => {
+        at.push(Date.now() - start)
+        return new Response(null, { status: 500 })
+      }
+      const done = send(get(), { fetch, retry: 7 })
+      await vi.advanceTimersByTimeAsync(200_000)
+      await done
+      const waits = at.slice(1).map((time, index) => time - at[index]!)
+      expect(waits).toEqual(expected)
+    },
+  )
 
   it('stops waiting when the caller aborts, with the reason of the caller', async () => {
     const controller = new AbortController()

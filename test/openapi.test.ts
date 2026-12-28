@@ -221,3 +221,43 @@ describe('torioki paths', () => {
     }
   })
 })
+
+describe('after the audit', () => {
+  const HOSTILE = doc('/api/__proto__/x', '/api/a\rb', '/api/c\u2028d', '/api/e\u2029f', '/api/g\\\\nh')
+
+  // Alone it is `proto`. Beside a segment `proto` the second keeps its own text.
+  it('keeps a segment `__proto__` beside `proto`, in the object and in the file', () => {
+    const paths = ['/api/__proto__/x', '/api/proto/a', '/api/y']
+    const both = doc(paths[1]!, paths[0]!, paths[2]!)
+    expect(Object.keys(groupPaths(both))).toHaveLength(3)
+    const source = pathsSource(both)
+    expect(source).not.toMatch(/\b__proto__:/)
+    expect(pathsIn(source).sort()).toEqual(paths)
+  })
+
+  it('writes what ends a line as an escape, and reads it back', () => {
+    const source = pathsSource(HOSTILE)
+    expect(source.split(/\r|\u2028|\u2029/)).toHaveLength(1)
+    expect(pathsIn(source).sort()).toEqual(Object.keys(HOSTILE.paths).sort())
+  })
+
+  it('refuses a reserved word as the name of the constant', () => {
+    for (const name of ['class', 'default', 'new', 'await'])
+      expect(() => pathsSource(doc('/a'), { name })).toThrow(TypeError)
+  })
+
+  it('takes no value for `--check`, and no list for the paths', async () => {
+    const noted: string[] = []
+    const io: CommandIo = {
+      read: async () => '{"paths":[]}',
+      write: async () => {},
+      fetch: async () => new Response(),
+      print: () => {},
+      note: (text) => void noted.push(text),
+    }
+    expect(await run(['paths', 'openapi.json', '-o', 'a.ts', '--check=false'], io)).toBe(2)
+    expect(noted[0]).toContain('--check takes no value.')
+    expect(await run(['paths', 'openapi.json'], io)).toBe(1)
+    expect(noted[1]).toBe('torioki: openapi.json has no `paths`: it is not an OpenAPI document.')
+  })
+})

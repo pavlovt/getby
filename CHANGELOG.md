@@ -15,6 +15,8 @@
 - `torioki/react`: a source with a `File`, a `Blob` or another object that is not plain, changed twice with no render between (a file picked again while the first is sent), no longer shows the error of a source that is made at each render. It showed for one render and went. Three such changes in a row still show it for one render.
 - The `onError` hooks hear of what an `onResponse` hook throws, and of a failed request that `staleIfError` answered with what was kept.
 - The memory of a client no longer keeps an answer when the entry it came from and the one that replaced it are both gone.
+- **Changed:** the default wait before a retry is between half of what it was and the whole, by chance. A `delay` of your own and what `Retry-After` asks are as before.
+- `torioki paths`: a segment `__proto__` beside `proto` no longer loses its path; a carriage return or a line separator in a path is written as an escape, and a backslash before an `n` is read back right; a reserved word is refused as `--name`, `--check=...` is refused, and `"paths": []` is not a document.
 - A `refetchInterval` of `Infinity`, or of more than a timer holds, made a query ask without end; it is no interval now. A function that throws goes to `console.error` and is no interval. In `useQuery`, another or no interval at a later render takes effect then.
 - `api.known()` gives nothing for a call with `cache: false` or `'no-store'`, and a query with one no longer takes a server's answer in place of its request.
 - A `Date` that a `parseJson` reviver makes no longer counts as a new answer at each fetch.

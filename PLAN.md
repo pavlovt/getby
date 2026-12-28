@@ -297,6 +297,8 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
 - The `onError` hooks hear of an `onResponse` hook that throws, with the error as it was thrown (no
   `mapError`), and of a failure that `staleIfError` answered.
 - An entry whose `WeakRef`s are both gone counts as another: the memory forgets the answer.
+- The default wait before a retry is between half and the whole of `min(1000 * 2 ** attempt, 30_000)`,
+  by chance. A `delay` of the caller and what `Retry-After` asks are exact.
 - A `refetchInterval` above 2 147 483 647 is none, as is one whose function throws. A render that
   gives another time than the one waited for starts the wait again.
 - `known()` gives nothing for a call with `cache: false` or `'no-store'`.
