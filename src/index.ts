@@ -19,6 +19,7 @@ export type {
   Query,
   RequestHook,
   ResponseHook,
+  UnauthorizedHook,
   Whereabouts,
 } from './fetch.js'
 export type { Fetch, Retry, RetryOptions } from './network.js'

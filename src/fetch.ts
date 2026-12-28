@@ -62,6 +62,18 @@ export type ErrorHook = (context: {
   options: FetchOptions
 }) => void | PromiseLike<void>
 
+/**
+ * Signs in again after a `401`. It runs once for all the calls that got one, and each of them is
+ * then built again, so that `headers` gives the new credential, and sent once more. Give `false`
+ * to send nothing again.
+ */
+export type UnauthorizedHook = (context: {
+  request: Request
+  /** A copy of the `401`, which may be read. */
+  response: Response
+  options: FetchOptions
+}) => unknown
+
 /** The options of a client and of a call. Every other field of `RequestInit` goes to `fetch`. */
 export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'cache' | 'dispatcher'> {
   /** Node's (undici's) way to say how to connect: a proxy, a keep-alive agent. It goes to `fetch`. */
@@ -86,6 +98,12 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   onRequest?: OneOrMore<RequestHook>
   onResponse?: OneOrMore<ResponseHook>
   onError?: OneOrMore<ErrorHook>
+  /**
+   * Runs on a `401`, such as to refresh a token. A request made inside it needs
+   * `onUnauthorized: false`, or its own `401` would wait for itself. Not for a body that can be
+   * read only once, such as a stream.
+   */
+  onUnauthorized?: UnauthorizedHook | false
   /**
    * For the layer above: makes what the call rejects with (a failure of the network, a time
    * limit, an abort) into its own error. `onError` gets what it returns.
@@ -178,6 +196,7 @@ const OWN = [
   'onRequest',
   'onResponse',
   'onError',
+  'onUnauthorized',
   'mapError',
   // Of the parsed client, above this layer.
   'responseType',
@@ -213,6 +232,13 @@ interface Family {
   events: Events
   flights: Map<string, Flight>
   switch: { enabled: boolean }
+  /** By the hook: how often it has signed in again, and the run that is under way. */
+  renewals: WeakMap<UnauthorizedHook, Renewal>
+}
+
+interface Renewal {
+  count: number
+  running: Promise<boolean> | undefined
 }
 
 /** A request that runs for a key, and what its callers get. It never rejects. */
@@ -227,7 +253,8 @@ interface Flight {
 
 type Outcome =
   | { type: 'entry'; entry: Entry; cached: boolean }
-  | { type: 'live'; response: Response }
+  // `spare` is a copy of a `401` for those who waited: they sign in again with the starter.
+  | { type: 'live'; response: Response; spare?: Response }
   | { type: 'failed'; error: unknown; aborted: boolean }
 
 interface Result {
@@ -494,6 +521,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     events: createEvents(),
     flights: new Map(),
     switch: { enabled: true },
+    renewals: new WeakMap(),
   }
   return make(family, [options])
 }
@@ -672,7 +700,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           await end()
           // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
           if (response.status !== 304) await forget()
-          return { type: 'live', response }
+          const spare =
+            response.status === 401 && resolved.options.onUnauthorized ? response.clone() : undefined
+          return { type: 'live', response, spare }
         }
         const text = method === 'HEAD' || response.body === null ? '' : await response.text()
         const entry: Entry = {
@@ -780,8 +810,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
       if (outcome.type === 'entry') return from(outcome.entry, outcome.cached, false)
       if (outcome.type === 'live') {
+        if (!running) return live(outcome.response, true)
+        if (outcome.spare) return live(outcome.spare.clone(), true)
         // An answer that is not stored has one body, and it is the starter's.
-        return live(running ? await network(request, resolved, body) : outcome.response, true)
+        return live(await network(request, resolved, body), true)
       }
       if (request.signal.aborted) throw request.signal.reason
       // The one who started it gave up. That is no failure for those who waited.
@@ -791,20 +823,58 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
   }
 
-  async function fetchIt(input: FetchInput, init?: FetchOptions): Promise<Response> {
-    const resolved = optionsOf(input, init)
-    const { options, hooks } = resolved
-    const built = await build(input, resolved)
-    let { request } = built
-    let { body } = built
-    for (const hook of hooks.onRequest) {
-      const other = await hook({ request, options })
+  /** Step 1: the `Request` of a call, with the `onRequest` hooks. */
+  async function prepare(input: FetchInput, resolved: Resolved) {
+    let { request, body } = await build(input, resolved)
+    for (const hook of resolved.hooks.onRequest) {
+      const other = await hook({ request, options: resolved.options })
       if (other instanceof Request && other !== request) {
         request = other
         // What the body of another `Request` is made of is not known.
         body = { text: undefined, replayable: body.replayable }
       }
     }
+    return { request, body }
+  }
+
+  function renewalOf(hook: UnauthorizedHook): Renewal {
+    let renewal = family.renewals.get(hook)
+    if (!renewal) {
+      renewal = { count: 0, running: undefined }
+      family.renewals.set(hook, renewal)
+    }
+    return renewal
+  }
+
+  /**
+   * Signs in again, once for all who ask at the same time. `seen` is how often it had been done
+   * when the refused request was sent: once more since, and the new credential is there already.
+   */
+  function renew(renewal: Renewal, seen: number, run: () => unknown, report: Report): Promise<boolean> {
+    if (renewal.count !== seen) return Promise.resolve(true)
+    renewal.running ??= (async () => {
+      try {
+        if ((await run()) === false) return false
+        renewal.count++
+        return true
+      } catch (error) {
+        await report(error, true)
+        return false
+      } finally {
+        renewal.running = undefined
+      }
+    })()
+    return renewal.running
+  }
+
+  async function fetchIt(input: FetchInput, init?: FetchOptions): Promise<Response> {
+    const resolved = optionsOf(input, init)
+    const { options, hooks } = resolved
+    const signIn = options.onUnauthorized || undefined
+    const renewal = signIn && renewalOf(signIn)
+    // Read before the headers are made: a sign-in that ends from here on is newer than them.
+    const seen = renewal?.count ?? 0
+    let { request, body } = await prepare(input, resolved)
 
     const map = (error: unknown) => (options.mapError ? options.mapError(error, request) : error)
     // It runs behind the call as well, where nobody would catch what a `mapError` throws.
@@ -818,7 +888,21 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
     let result: Result
     try {
-      const answer = await run(request, body, resolved, report)
+      let answer = await run(request, body, resolved, report)
+      if (signIn && renewal && answer.response.status === 401 && body.replayable) {
+        const refused = answer.response
+        const context = { request, response: refused.clone(), options }
+        if (
+          await until(
+            renew(renewal, seen, () => signIn(context), report),
+            request.signal,
+          )
+        ) {
+          refused.body?.cancel().catch(() => {})
+          ;({ request, body } = await prepare(input, resolved))
+          answer = await run(request, body, resolved, report)
+        }
+      }
       result = answer
       // Step 8: a write drops what it made old, before its answer is given.
       const method = request.method.toUpperCase()
