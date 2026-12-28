@@ -1531,3 +1531,52 @@ shown, a query without a cache no longer shows what it left, a `fetch` given to 
 Still open for step 39: the two weeks of use of both apps, brace-cms on a release with 0.18.0 (its move is
 not committed there, and its client by hand can become `eventClient(event, { fetch })`), and the line of
 `docs/limits.md` that says torioki has had little use.
+
+## Asked for by Hino's trackers
+
+Asked by the user on 2026-12-29, at 0.18.0. Hino plans (its M51) the task tracker of `D:\work\hino\integrations`
+with Angular, and torioki as the HTTP client of its trackers with Next.js, Nuxt and Angular. The API is one
+Hino app that runs inside each framework's server, and every front end reaches it through Hino's typed client.
+What that needs of torioki, read in the docs and the plan that day and not tried:
+
+| Need of a tracker | Where it is in this plan | State |
+|---|---|---|
+| React with Next.js: `useQuery`, the client of a request, the hand-over | steps 19 and 20 | there |
+| The typed call of Hino as the source of a query (`request()`, hinojs 0.62.0) | step 15 | there, and not yet tried in an app: the tracker is the first |
+| Vue: `query` and `action` | step 22 | not built |
+| Nuxt: the client of the request, the hand-over in the `payload` | step 23 | not built |
+| Angular: `query` and `action` on a `signal`, the client and the hand-over on a server | step 24 | not built |
+| The review of the server part of Nuxt and Angular | step 26 | not built |
+
+So steps 22, 23, 24 and 26 no longer wait for 1.0: the user asked for them now, so that the trackers can be
+built. Their order is 22, 23, 24, then 26. Step 25 (re-runes) is not needed by the trackers and stays where it
+is. The text of each step is unchanged.
+
+What the trackers add to those steps:
+
+- **The API is in the same process.** As in the admin of brace-cms, the server part calls a Hino app with a
+  `fetch` of its own, and no request leaves the process. Steps 23 and 24 take a `fetch` for the client of a
+  request, as `eventClient(event, { fetch })` does since 0.18.0, and each has a test for it.
+- **The source of a query is a typed call of Hino** in Vue and Angular too: the cases of
+  `test/contract.ts` for `request()` run with both entries.
+- **Sign-in is a cookie of better-auth.** Each entry has the test of two visitors at once who never see each
+  other's data, as step 20 has for Next.js.
+- **The tracker follows what others do**, through a socket of Hino. A change that arrives there drops the
+  answers of its project; `api.invalidate` is enough, and nothing of the streams (step 28) is needed.
+- **Real use.** The user has no app in React, Vue or Angular ("The apps of step 39"). The trackers are
+  examples and not apps in use, but they are the first code outside this repository on those entries, and what
+  they find is listed under "Found in real use".
+
+Open, and for the user:
+
+- 1.0 promises every entry of a framework "that is there on that day". If these three are built before
+  1.0.0, either they are in the promise, with less use behind them than Svelte and React have, or they are
+  marked as experimental until the trackers have run on them. Proposed: experimental.
+- The tracker with Next.js is Server Components and server actions, so most of its calls are made on the
+  server, where torioki saves a request only when two calls for the same thing run in one request (point 10
+  of "Found in real use"). The tracker may show one way to write calls and few saved requests.
+
+Not for torioki: Hino's store reaches its API through GraphQL, and its front ends with re-runes will use
+Hino's GraphQL client alone. Every operation of GraphQL is a `POST` to one path, so the path says nothing
+about what an answer is or what a write drops, and each query would need `cache: true` so as not to count as
+a write. A cache for GraphQL is another design, and nothing here plans it.
