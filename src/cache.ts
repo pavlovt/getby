@@ -72,7 +72,7 @@ export type Invalidation =
 export const MAX_TTL = 24 * 24 * 60 * 60 * 1000
 export const GC_TIME = 300_000
 export const MAX_BODY_SIZE = 2_000_000
-export const NAMESPACE = 'zapas'
+export const NAMESPACE = 'torioki'
 
 const information = new WeakMap<Response, CacheInfo>()
 

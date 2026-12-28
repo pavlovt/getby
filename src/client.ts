@@ -1,6 +1,6 @@
 import { failureOf, type ParseOptions, parseAnswer } from './body.js'
 import { cacheInfo, type Entry, type Invalidation } from './cache.js'
-import { ZapasError } from './errors.js'
+import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
 
@@ -30,7 +30,7 @@ export interface Kept<T = unknown> {
 }
 
 export interface Client {
-  /** The parsed body. Rejects with a `ZapasError` outside 200 to 299. */
+  /** The parsed body. Rejects with a `ToriokiError` outside 200 to 299. */
   <T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
   get<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
   head(url: FetchInput, options?: ClientOptions): Promise<void>
@@ -86,9 +86,9 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         } catch (error) {
           if (request.signal.aborted) throw error
           // The status is what matters: a body that cannot be parsed is given as it came.
-          data = (error as ZapasError).data
+          data = (error as ToriokiError).data
         }
-        throw new ZapasError('http', request, { response, data })
+        throw new ToriokiError('http', request, { response, data })
       }
       return {
         data: (await parseAnswer(response, request, parse)) as T,

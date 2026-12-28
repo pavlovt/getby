@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { type ClientOptions, createClient, ZapasError } from '../src/index.js'
+import { type ClientOptions, createClient, ToriokiError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import { type CreateSubscriber, createQuery, type Query, type QuerySource } from '../src/reactive.js'
 
@@ -463,8 +463,8 @@ describe('`refetch`', () => {
     await expect(q.refetch()).resolves.toBeUndefined()
     expect(view.last.current).toEqual({ at: '/todos', n: 1 })
     expect(view.last.loading).toBe(false)
-    expect(view.last.error).toBeInstanceOf(ZapasError)
-    expect((view.last.error as ZapasError).kind).toBe('network')
+    expect(view.last.error).toBeInstanceOf(ToriokiError)
+    expect((view.last.error as ToriokiError).kind).toBe('network')
 
     server.fail = false
     await q.refetch()
@@ -479,10 +479,10 @@ describe('errors', () => {
     const view = watch(query(api, () => '/todos', { initial: 'none' }))
     const last = await view.idle()
     expect(last.current).toBe('none')
-    expect((last.error as ZapasError).kind).toBe('network')
+    expect((last.error as ToriokiError).kind).toBe('network')
   })
 
-  it('of a status are a `ZapasError` with the status', async () => {
+  it('of a status are a `ToriokiError` with the status', async () => {
     const api = createClient({
       baseURL: 'http://test',
       fetch: async () => Response.json({ why: 'no' }, { status: 404 }),
@@ -490,7 +490,7 @@ describe('errors', () => {
     const { query, watch } = world()
     const last = await watch(query(api, () => '/todos')).idle()
     expect(last.current).toBeUndefined()
-    expect((last.error as ZapasError).status).toBe(404)
+    expect((last.error as ToriokiError).status).toBe(404)
   })
 
   it('are those of the source that is shown', async () => {

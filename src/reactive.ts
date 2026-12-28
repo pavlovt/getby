@@ -68,7 +68,7 @@ const callOf = (value: QuerySource): QueryCall | undefined =>
   value ? (typeof value === 'string' || value instanceof URL ? { url: value } : value) : undefined
 
 const UNSTABLE =
-  'zapas: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
+  'torioki: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
   'so every read would be another query. Make the object once, outside the source. For a time limit there is `timeout`.'
 
 const numbers = new WeakMap<object, number>()

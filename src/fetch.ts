@@ -159,7 +159,7 @@ export interface Fetcher {
   create(defaults?: FetchOptions): Fetcher
 }
 
-/** The names that are options of zapas and not fields of `RequestInit`. */
+/** The names that are options of torioki and not fields of `RequestInit`. */
 const OWN = [
   'baseURL',
   'headers',
@@ -316,7 +316,7 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
   const base = baseURL ?? location?.origin
   if (base === undefined) {
     throw new TypeError(
-      `zapas: "${input}" is a relative URL, and there is no \`baseURL\` to resolve it against.`,
+      `torioki: "${input}" is a relative URL, and there is no \`baseURL\` to resolve it against.`,
     )
   }
   const root = new URL(String(base), location?.href)

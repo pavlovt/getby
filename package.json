@@ -1,6 +1,6 @@
 {
-  "name": "zapas",
-  "version": "0.1.0",
+  "name": "torioki",
+  "version": "0.2.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -16,10 +16,10 @@
   "author": "Todor Pavlov",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pavlovt/zapas.git"
+    "url": "git+https://github.com/pavlovt/torioki.git"
   },
-  "homepage": "https://github.com/pavlovt/zapas#readme",
-  "bugs": "https://github.com/pavlovt/zapas/issues",
+  "homepage": "https://github.com/pavlovt/torioki#readme",
+  "bugs": "https://github.com/pavlovt/torioki/issues",
   "type": "module",
   "engines": {
     "node": ">=22.12"

@@ -66,7 +66,7 @@ describe('a store of Hino', () => {
 })
 
 describe('the typed client of Hino on `api.fetch`', () => {
-  it('gets the cache of zapas', async () => {
+  it('gets the cache of torioki', async () => {
     const app = await createTestApp({ controllers: [TodoController] })
     const seen: string[] = []
     const api = createClient({

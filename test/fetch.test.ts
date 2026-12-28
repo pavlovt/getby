@@ -299,7 +299,7 @@ describe('step 3: can this request be cached', () => {
   })
 
   it.each([
-    ['JSON made by zapas', () => ({ q: 'a' }), () => ({ q: 'b' })],
+    ['JSON made by torioki', () => ({ q: 'a' }), () => ({ q: 'b' })],
     ['a string', () => 'q=a', () => 'q=b'],
     ['a URLSearchParams', () => new URLSearchParams({ q: 'a' }), () => new URLSearchParams({ q: 'b' })],
   ] as [string, () => object | string, () => object | string][])(
@@ -708,12 +708,12 @@ describe('step 6: one request per key', () => {
     expect(key).toBe((await api.keyOf('/users/7?x=1', { cache: { tags: ['reports'] } }))!.key)
     expect(ttl).toBe(5000)
     expect(tags).toEqual([
-      'zapas',
-      'zapas:under:http://test',
-      'zapas:under:http://test/users',
-      'zapas:under:http://test/users/7',
-      'zapas:exact:http://test/users/7',
-      'zapas:tag:reports',
+      'torioki',
+      'torioki:under:http://test',
+      'torioki:under:http://test/users',
+      'torioki:under:http://test/users/7',
+      'torioki:exact:http://test/users/7',
+      'torioki:tag:reports',
     ])
     expect(fills).toHaveLength(1)
     expect(JSON.parse(fills[0]!)).toEqual({
@@ -1093,7 +1093,7 @@ describe('step 8: a write drops what it made old', () => {
     })
     expect(response.ok).toBe(true)
     expect(events).toEqual([
-      { type: 'invalidate', tags: ['zapas:under:http://test/users', 'zapas:exact:http://test'] },
+      { type: 'invalidate', tags: ['torioki:under:http://test/users', 'torioki:exact:http://test'] },
     ])
   })
 
@@ -1298,9 +1298,9 @@ describe('tags and dropping', () => {
     off()
     await api.invalidate()
     expect(events).toEqual([
-      { type: 'invalidate', tags: ['zapas:under:http://test/users'] },
-      { type: 'invalidate', tags: ['zapas:exact:http://test/a', 'zapas:tag:t'] },
-      { type: 'invalidate', tags: ['zapas'] },
+      { type: 'invalidate', tags: ['torioki:under:http://test/users'] },
+      { type: 'invalidate', tags: ['torioki:exact:http://test/a', 'torioki:tag:t'] },
+      { type: 'invalidate', tags: ['torioki'] },
     ])
   })
 
@@ -1323,7 +1323,7 @@ describe('tags and dropping', () => {
     await api.fetch('/img', { cache: false })
     const place = (await api.keyOf('/users/7', { cache: { tags: ['t'] } }))!
     expect(place.url).toBe('http://test/users/7')
-    expect(place.tags).toContain('zapas:tag:t')
+    expect(place.tags).toContain('torioki:tag:t')
     expect(events).toEqual([
       {
         type: 'set',

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cacheInfo, createClient, type RequestHook, ZapasError } from '../src/index.js'
+import { cacheInfo, createClient, type RequestHook, ToriokiError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
 const json = (value: unknown, init?: ResponseInit) => Response.json(value, init)
@@ -25,8 +25,8 @@ const failure = async (promise: Promise<unknown>) => {
     () => undefined,
     (error) => error,
   )
-  expect(error).toBeInstanceOf(ZapasError)
-  return error as ZapasError
+  expect(error).toBeInstanceOf(ToriokiError)
+  return error as ToriokiError
 }
 
 describe('the answer', () => {
@@ -124,7 +124,7 @@ describe('what is thrown', () => {
     expect(await failure(api('/a'))).toMatchObject({ kind: 'timeout' })
   })
 
-  it('is the reason of the caller after an abort, not a ZapasError', async () => {
+  it('is the reason of the caller after an abort, not a ToriokiError', async () => {
     const onError = vi.fn()
     const { api } = client(() => json(1), { onError })
     const reason = new Error('left')
@@ -202,7 +202,7 @@ describe('hooks', () => {
     ['a status', () => json(1, { status: 500 }), 'http'],
     ['the network', () => Promise.reject(new TypeError('x')), 'network'],
     ['a body', () => reply('{', 'application/json'), 'parse'],
-  ])('give `onError` the ZapasError of %s, once', async (_, answer, kind) => {
+  ])('give `onError` the ToriokiError of %s, once', async (_, answer, kind) => {
     const onError = vi.fn()
     const { api } = client(answer, { onError })
     const error = await failure(api('/a'))

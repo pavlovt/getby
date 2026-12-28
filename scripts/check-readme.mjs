@@ -12,8 +12,8 @@ if (samples.length === 0) throw new Error('No samples found in README.md')
 
 /** What a sample uses without declaring it. */
 const context = {
-  api: "import('zapas').Client",
-  createClient: "typeof import('zapas').createClient",
+  api: "import('torioki').Client",
+  createClient: "typeof import('torioki').createClient",
   token: '() => Promise<string>',
   userToken: 'string',
   userId: 'string',
@@ -41,7 +41,7 @@ writeFileSync(
   JSON.stringify({
     extends: '../../tsconfig.json',
     compilerOptions: {
-      paths: { zapas: ['../../src/index.ts'], 'zapas/svelte': ['../../src/svelte.ts'] },
+      paths: { torioki: ['../../src/index.ts'], 'torioki/svelte': ['../../src/svelte.ts'] },
     },
     include: ['*.ts'],
   }),

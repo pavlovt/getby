@@ -88,7 +88,7 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     methods = METHODS,
   } = typeof retry === 'number' ? ({ attempts: retry } as RetryOptions) : retry
   if (!Number.isInteger(attempts) || attempts < 0) {
-    throw new Error(`zapas: \`retry\` is ${attempts}. It is a number of retries, 0 or more.`)
+    throw new Error(`torioki: \`retry\` is ${attempts}. It is a number of retries, 0 or more.`)
   }
   const again =
     methods.some((method) => method.toUpperCase() === request.method.toUpperCase()) &&

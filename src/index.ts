@@ -8,7 +8,7 @@ export {
   type Invalidation,
 } from './cache.js'
 export { type Client, type ClientOptions, createClient, type Kept, type RawResponse } from './client.js'
-export { type ErrorKind, ZapasError } from './errors.js'
+export { type ErrorKind, ToriokiError } from './errors.js'
 export type { ClientEvent, Listener } from './events.js'
 export type {
   ErrorHook,

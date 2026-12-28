@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 (2026-12-28)
+
+The project is now called torioki. It was zapas.
+
+- **Breaking:** the package is `torioki`, with `torioki/svelte`, and `ZapasError` is `ToriokiError`.
+- **Breaking:** keys in a store start with `torioki` too, so answers that 0.1.0 kept in a shared store are not found.
+- Nothing else changed.
+
 ## 0.1.0 (2026-12-28)
 
 The first version.

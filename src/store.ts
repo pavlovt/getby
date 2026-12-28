@@ -31,7 +31,7 @@ const SWEEP_EVERY = 10_000
 export function memoryStore(options: { max?: number } = {}): Store {
   const { max = 1000 } = options
   if (!Number.isSafeInteger(max) || max < 1) {
-    throw new Error(`zapas: memoryStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
+    throw new Error(`torioki: memoryStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
   }
   type Claim = { key: string; tags: readonly string[] }
   // In the order of use: the first one is the one that was not used for the longest.

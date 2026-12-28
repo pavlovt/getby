@@ -1,4 +1,4 @@
-import { ZapasError } from './errors.js'
+import { ToriokiError } from './errors.js'
 
 export type ResponseType = 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream'
 
@@ -16,12 +16,12 @@ const STREAM_TYPE = /^(text\/event-stream|application\/(x-ndjson|jsonl))$/
 
 /** Reading the body failed: the time limit or the network. An abort by the caller stays as it is. */
 export function failureOf(error: unknown, request: Request, response?: Response): unknown {
-  if (request.signal.aborted || error instanceof ZapasError) return error
+  if (request.signal.aborted || error instanceof ToriokiError) return error
   const kind = (error as { name?: unknown } | undefined)?.name === 'TimeoutError' ? 'timeout' : 'network'
-  return new ZapasError(kind, request, { response, cause: error })
+  return new ToriokiError(kind, request, { response, cause: error })
 }
 
-/** The value of an answer. Rejects with a `ZapasError` when the body cannot be read or parsed. */
+/** The value of an answer. Rejects with a `ToriokiError` when the body cannot be read or parsed. */
 export async function parseAnswer(
   response: Response,
   request: Request,
@@ -56,6 +56,6 @@ export async function parseAnswer(
   try {
     return parseJson(read as string)
   } catch (error) {
-    throw new ZapasError('parse', request, { response, data: read, cause: error })
+    throw new ToriokiError('parse', request, { response, data: read, cause: error })
   }
 }

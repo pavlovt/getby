@@ -1,7 +1,7 @@
-# zapas
+# torioki
 
 An HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
-"Запас" is Bulgarian for a reserve kept for later.
+"Torioki" (取り置き) is Japanese for something taken off the shelf and held for you.
 
 - **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
 - **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
@@ -9,13 +9,13 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 - **It runs anywhere `fetch` does**, and has no dependencies.
 
 ```powershell
-npm install zapas
+npm install torioki
 ```
 
 ## Calls
 
 ```ts
-import { createClient } from 'zapas'
+import { createClient } from 'torioki'
 
 const api = createClient({
   baseURL: 'https://api.example.com',
@@ -38,12 +38,12 @@ There are no retries unless you set `retry`, and no time limit unless you set `t
 ### Errors
 
 ```ts
-import { ZapasError } from 'zapas'
+import { ToriokiError } from 'torioki'
 
 try {
   await api.post('/users', { email: 'taken@example.com' })
 } catch (error) {
-  if (error instanceof ZapasError && error.status === 409) {
+  if (error instanceof ToriokiError && error.status === 409) {
     console.log(error.kind, error.data) // 'http', and the parsed body of the response
   }
 }
@@ -99,7 +99,7 @@ await api('/orders', {
 })
 ```
 
-The same holds for a `fetch` that may add cookies that zapas cannot see: one given to `create()` or to a
+The same holds for a `fetch` that may add cookies that torioki cannot see: one given to `create()` or to a
 call, or one given together with a `store`. A service that calls another API with one key for everyone says so:
 
 ```ts
@@ -108,7 +108,7 @@ import { redisStore } from 'hinojs/cache'
 const rates = createClient({
   baseURL: 'https://rates.example.com',
   headers: { authorization: `Bearer ${serviceKey}` },
-  cache: { store: redisStore(redis, { prefix: 'zapas:' }), scope: 'service', staleTime: 60_000 },
+  cache: { store: redisStore(redis, { prefix: 'torioki:' }), scope: 'service', staleTime: 60_000 },
 })
 ```
 
@@ -118,7 +118,7 @@ const rates = createClient({
 
 ```ts
 // todos.svelte.ts
-import { query } from 'zapas/svelte'
+import { query } from 'torioki/svelte'
 
 export const filter = $state({ status: 'all' })
 
@@ -164,7 +164,7 @@ const client = createTypedClient<Api>(manifest, { fetch: api.fetch })
 
 `api.fetch` behaves as `fetch` does: a status of 400 or above is a `Response`, not an error.
 
-Every store of `hinojs/cache` is a zapas store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
+Every store of `hinojs/cache` is a torioki store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
 
 In SvelteKit, make the client in `load`, with the `fetch` of the event and the origin of the site:
 
@@ -177,7 +177,7 @@ export async function load(event: { url: URL; fetch: typeof fetch }) {
 
 ## With re-runes
 
-zapas works as the fetcher of [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md):
+torioki works as the fetcher of [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md):
 
 ```ts no-check
 export const todos = resource(

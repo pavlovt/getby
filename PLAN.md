@@ -1,9 +1,10 @@
-# zapas: plan
+# torioki: plan
 
-zapas is an HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
-"Запас" is Bulgarian for a reserve kept for later.
+torioki is an HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
+"Torioki" (取り置き) is Japanese for something taken off the shelf and held for you.
 
-This file is the architecture and the steps of version 0.1.0. Each step names the model that does it.
+This file is the architecture and the steps of version 0.1.0. Each step names the model that does it. The
+project was called zapas until 0.2.0, which changed only the name.
 
 ## Settled with the user
 
@@ -12,14 +13,14 @@ This file is the architecture and the steps of version 0.1.0. Each step names th
   functions, no provider. It can be switched off, for a client, for a call, and while the app runs.
 - The API borrows from ofetch and axios.
 - The first reactive adapter is for Svelte 5.
-- zapas works with Hino (`D:\work\hino`) on the front end and the back end, and with re-runes
+- torioki works with Hino (`D:\work\hino`) on the front end and the back end, and with re-runes
   (`D:\work\small\re-runes`).
-- `resource` of re-runes stays as the small built-in. Later re-runes points to zapas where it now points to
+- `resource` of re-runes stays as the small built-in. Later re-runes points to torioki where it now points to
   TanStack Query.
-- The glue lives in zapas, as subpaths with optional peer dependencies.
+- The glue lives in torioki, as subpaths with optional peer dependencies.
 - 0.1.0 is: the client, the cache with a memory store, the Svelte adapter, and Hino's stores working as
-  zapas stores.
-- The repository is public on GitHub, `pavlovt/zapas`, from the first commit. npm at 0.1.0.
+  torioki stores.
+- The repository is public on GitHub, `pavlovt/torioki`, from the first commit. npm at 0.1.0.
 
 ## Also settled
 
@@ -30,20 +31,20 @@ Proposed while writing this plan, and confirmed by the user on 2026-12-28.
 3. **The cache is on by default with `staleTime: 0`.** A plain call still goes to the network every
    time. What it gives at once: identical calls that run together share one request, `ETag` answers are
    revalidated, and reactive queries of one URL share their answer.
-4. **No `zapas/hino` adapter.** The store type of zapas has the shape of Hino's `CacheStore`, so
-   `memoryStore`, `redisStore` and the Durable Objects store of Hino are zapas stores as they are. This
+4. **No `torioki/hino` adapter.** The store type of torioki has the shape of Hino's `CacheStore`, so
+   `memoryStore`, `redisStore` and the Durable Objects store of Hino are torioki stores as they are. This
    replaces the "Hino store adapter" that was agreed.
 5. **`gcTime` counts from when an answer was stored**, not from when it was last used as in TanStack
    Query. A store such as Redis only knows a lifetime from the write.
-6. **No axios `interceptors` alias in 0.1.** An axios interceptor gets a config object and zapas hooks get
+6. **No axios `interceptors` alias in 0.1.** An axios interceptor gets a config object and torioki hooks get
    a `Request`, so an alias would look the same and behave differently.
 7. **Only text bodies are cached in 0.1** (JSON, text, XML). Binary answers pass through.
 
 ## The three layers
 
 ```
-query(api, source)          reactive: current, loading, error      zapas/svelte
-api(url, options)           parsed body, errors, shortcuts         zapas
+query(api, source)          reactive: current, loading, error      torioki/svelte
+api(url, options)           parsed body, errors, shortcuts         torioki
 api.fetch(input, init)      a caching fetch: Request in, Response out
 ```
 
@@ -53,7 +54,7 @@ any library that takes a `fetch` (Hino's typed client), gets it.
 ## Public API
 
 ```ts
-import { createClient } from 'zapas'
+import { createClient } from 'torioki'
 
 const api = createClient({
   baseURL: 'https://api.example.com',
@@ -114,7 +115,7 @@ Cache options:
 | `vary` | none | Header names whose values are part of the key, such as `accept-language`. Not for credentials. |
 | `scope` | none | A string, or a function that gives one: whose data this is (a user id, a tenant). Part of the key. |
 | `shared` | `true` outside a browser | The store may be read for more than one user. Client only. |
-| `namespace` | `'zapas'` | Begins every key and tag. Two clients on one store need two. Client only. |
+| `namespace` | `'torioki'` | Begins every key and tag. Two clients on one store need two. Client only. |
 | `maxBodySize` | `2_000_000` | Larger answers are not kept. Characters of text. Client only. |
 | `key` | none | A function `(request) => string` in place of the built-in key. |
 
@@ -131,7 +132,7 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
    call has `cache: false` or `'no-store'`. Then: network (step 6), then step 8.
 3. **Can this request be cached?**
    - `GET` and `HEAD`: yes. Another method: only when the call itself has `cache: true` or cache options,
-     and its body is a string, a `URLSearchParams` or was made JSON by zapas. A hash of the body is then
+     and its body is a string, a `URLSearchParams` or was made JSON by torioki. A hash of the body is then
      part of the key.
    - **The safety rule.** With `shared` true, a request that has an `authorization`, `cookie` or
      `proxy-authorization` header is not cached unless a `scope` or a `key` is given. One user's
@@ -229,7 +230,7 @@ changed", and sends a `set` event. Events stay in the process, among a client an
 Where the text above was silent. Each takes the side that cannot give a wrong or another user's answer.
 
 - With `shared` true, a `fetch` given by `create()` or by a call (not the first client's) is cached only
-  with a `scope` or a `key`: SvelteKit's `event.fetch` adds the visitor's cookies where zapas cannot see them.
+  with a `scope` or a `key`: SvelteKit's `event.fetch` adds the visitor's cookies where torioki cannot see them.
   The first client's `fetch` is trusted only when the store is the client's own (no `store` given). With
   a `store` and a `fetch` both given, nothing is cached without a `scope` or a `key`: the client may be
   one made for each request, and the store is then read for the next visitor. Which it is cannot be
@@ -264,7 +265,7 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
   `baseURL`, also with SvelteKit's `event.fetch` (`baseURL: event.url.origin`).
 - A `set` event has `key`, `tags`, `url` and `entry`; `keyOf(input, init)` gives the key and tags of a
   call, which is how the reactive layer knows an event is about what it shows.
-- `cacheInfo` also gives `url` and `request`, for `raw` and for `ZapasError`.
+- `cacheInfo` also gives `url` and `request`, for `raw` and for `ToriokiError`.
 - The lowest layer is `createFetcher` in `src/fetch.ts`. It merges the options and makes a plain object
   JSON; `set` takes `{ body, status, headers }` and `peek` gives the entry and a `Response`.
 
@@ -296,8 +297,8 @@ export interface Store {
 }
 ```
 
-`memoryStore({ max = 1000 })` of zapas follows Hino's: a `Map` in the order of use, entries with an end,
-a set of claims that `set`, `delete` and `deleteTags` empty. zapas fills with `claim` and writes with `set`
+`memoryStore({ max = 1000 })` of torioki follows Hino's: a `Map` in the order of use, entries with an end,
+a set of claims that `set`, `delete` and `deleteTags` empty. torioki fills with `claim` and writes with `set`
 only in `api.set`, which is how Hino wants a cache filled.
 
 ## The parsed client
@@ -308,7 +309,7 @@ only in `api.set`, which is how Hino wants a cache filled.
   empty body gives `undefined`. 204, 205 and `HEAD` give
   `undefined`.
 - **Errors.** A status outside 200 to 299, a network failure, a timeout or a body that cannot be parsed
-  throws a `ZapasError` with `kind` (`'http'`, `'network'`, `'timeout'`, `'parse'`), `status`,
+  throws a `ToriokiError` with `kind` (`'http'`, `'network'`, `'timeout'`, `'parse'`), `status`,
   `statusText`, `data` (the parsed error body), `response`, `request` and `cause`. Its message is the
   method, the URL and the status. An abort by the caller is thrown as it is.
 - **`api.raw`** gives `{ data, status, statusText, headers, url, ok, cached, stale, response }`.
@@ -320,7 +321,7 @@ only in `api.set`, which is how Hino wants a cache filled.
 ## The reactive layer
 
 ```ts
-import { query } from 'zapas/svelte'
+import { query } from 'torioki/svelte'
 
 const todos = query(api, () => ({ url: '/todos', query: { status: filter.status } }), { keepPrevious: true })
 const user = query(api, () => (id ? `/users/${id}` : null)) // null, undefined, false: do not fetch
@@ -415,13 +416,13 @@ Where the text above was silent. Each takes the side that cannot show a wrong or
 
 - **Front end.** `createClient<Api>(manifest, { fetch: api.fetch })`. Hino's client calls
   `fetch(input, init)` and keeps its own `ClientError`; `api.fetch` gives it the cache, shared requests,
-  the timeout and the retries of the zapas client's defaults. Streams and sockets are not touched.
+  the timeout and the retries of the torioki client's defaults. Streams and sockets are not touched.
 - **SvelteKit.** In `load`, `api.create({ fetch: event.fetch })`. For a cache on the server, make the
   client in the request: `createClient({ fetch: event.fetch, cache: { shared: false } })`, without a
   `store`: its memory ends with the request. With a `store` that the requests have in common, give
   `scope` the visitor's id, and never `shared: false`, which says the store is one visitor's.
 - **Back end.** A service that calls another API makes a client with `cache: { store }`, where `store`
-  is any `CacheStore` of Hino: `redisStore(redis, { prefix: 'zapas:' })`, a Durable Objects store, or
+  is any `CacheStore` of Hino: `redisStore(redis, { prefix: 'torioki:' })`, a Durable Objects store, or
   none for memory. A key that is the same for every user, such as a service's API key, needs
   `scope: 'service'`, because of the safety rule. So does a `fetch` of its own together with a `store`
   (a service binding, `app.request` in a test).
@@ -430,8 +431,8 @@ Where the text above was silent. Each takes the side that cannot show a wrong or
 
 ## With re-runes
 
-- **Now:** zapas is the fetcher inside `resource`.
-- **After 0.1:** `zapas/react`, `zapas/vue` and `zapas/angular`, each
+- **Now:** torioki is the fetcher inside `resource`.
+- **After 0.1:** `torioki/react`, `torioki/vue` and `torioki/angular`, each
   `createQuery(createSubscriber)` with the function of `@re-runes/<framework>/reactivity`.
 - **To check first:** the getter runs the source while a component renders. `resource` of re-runes follows
   its source in an effect of its own (`packages/core/src/resource.ts`). If re-runes does not follow state
@@ -460,14 +461,14 @@ src/cache.ts      key, tags, entry, freshness, what may be stored
 src/network.ts    timeout and retries
 src/store.ts      Store, memoryStore
 src/body.ts       request bodies, parsing answers
-src/errors.ts     ZapasError
+src/errors.ts     ToriokiError
 src/events.ts     the events of a client
 src/reactive.ts   createQuery
 src/svelte.ts     query for Svelte 5
 test/
 ```
 
-`package.json`: name `zapas`, version `0.1.0`, exports `.` and `./svelte`, `sideEffects: false`,
+`package.json`: name `torioki`, version `0.1.0`, exports `.` and `./svelte`, `sideEffects: false`,
 `files: ["dist"]`, no dependencies, `svelte >=5.7` as an optional peer dependency. Dev dependencies
 beyond Hino's: `svelte`, `@sveltejs/vite-plugin-svelte`, `hinojs` (for the store test).
 
@@ -484,14 +485,14 @@ Every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing, and 
 
 | # | Step | Model | Done when |
 |---|---|---|---|
-| 1 | **Set up.** `git init` on `main`, `package.json`, the TypeScript, Biome and vitest files, `.gitignore`, `LICENSE`, an empty `src/index.ts`, `pnpm install`. Make the public repository `pavlovt/zapas` and push the first commit, with this file. | Sonnet | `pnpm test`, `typecheck`, `lint` and `build` run; the repository is on GitHub. |
+| 1 | **Set up.** `git init` on `main`, `package.json`, the TypeScript, Biome and vitest files, `.gitignore`, `LICENSE`, an empty `src/index.ts`, `pnpm install`. Make the public repository `pavlovt/torioki` and push the first commit, with this file. | Sonnet | `pnpm test`, `typecheck`, `lint` and `build` run; the repository is on GitHub. |
 | 2 | **Store.** `Store`, `StoreFill`, `memoryStore`. | Sonnet | Tests: lifetime, least recently used goes first, a claim that `set`, `delete` and `deleteTags` make worthless, `fill()` with no value. |
 | 3 | **Network.** `src/network.ts`: timeout, retries, signals. `src/errors.ts`. `src/events.ts`. | Sonnet | Tests with a fetch written for the test: which failures and statuses are tried again, the body rule, abort wins over retry, the delay. |
 | 4 | **The caching fetch.** `src/cache.ts` and `src/fetch.ts`: steps 1 to 9 above, with `invalidate`, `peek`, `set`, `subscribe`, `cacheInfo` and `cache.enabled` on the lowest layer. | Fable | A test for each rule of "The caching fetch", "What may be stored" and "Tags and dropping", among them: the safety rule, a drop while a request runs, callers who share a request, `304`, `staleIfError`, a store that throws. |
-| 5 | **The parsed client.** `src/body.ts`, `src/client.ts`, `src/index.ts`: `createClient`, the call, the shortcuts, `raw`, `create`, bodies, parsing, `ZapasError`, hooks. | Sonnet | Tests for each line of "The parsed client" and of the options table. |
+| 5 | **The parsed client.** `src/body.ts`, `src/client.ts`, `src/index.ts`: `createClient`, the call, the shortcuts, `raw`, `create`, bodies, parsing, `ToriokiError`, hooks. | Sonnet | Tests for each line of "The parsed client" and of the options table. |
 | 6 | **The reactive layer.** `src/reactive.ts`, `src/svelte.ts`, the vitest setup for Svelte. | Fable | Tests of the logic with a test `createSubscriber`, and in Svelte with `$effect.root`: lazy, a change of source, `keepPrevious`, events from another query, the last reader goes, `refetch`, `invalidate`, `set`. |
 | 7 | **Hino.** A test that runs the client on `memoryStore` of `hinojs/cache`, a type test that `CacheStore` fits `Store`, and a test that `api.fetch` works as the `fetch` of `hinojs/client` (see `D:\work\hino\docs\client.md`, "In tests"). | Sonnet | The three tests pass. If `hinojs` cannot be installed as a dev dependency, say so and test against `D:\work\hino\dist`. |
 | 8 | **Review.** An independent read of steps 4 and 6 against this file: wrong answers given from the cache, one user's answer reaching another, races, leaks of listeners and timers. | Opus | A list of real problems, or none. Sonnet fixes the small ones; a problem of design goes back to Fable. |
 | 9 | **Write-up.** `README.md` (what it is, install, the call, the cache, Svelte, Hino, re-runes, limits) and `CHANGELOG.md`. Every sample in the README is type-checked or run in a test. | Sonnet | The files are there and the samples compile. |
 | 10 | **Release 0.1.0.** Annotated tag `v0.1.0`, push `main` and the tag, `gh release create v0.1.0 --verify-tag` with the changelog section. | Sonnet | The release is on GitHub. `npm publish` is the user's: it needs their npm login. |
-| 11 | **Documentation site.** A docs site in the layout of Hino's, a page and a card on `pavlovt.github.io`, and zapas in `SITES` of `search.js`. | Sonnet | The live pages show it. Ask the user before starting: it changes another repository. |
+| 11 | **Documentation site.** A docs site in the layout of Hino's, a page and a card on `pavlovt.github.io`, and torioki in `SITES` of `search.js`. | Sonnet | The live pages show it. Ask the user before starting: it changes another repository. |
