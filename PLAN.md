@@ -1561,7 +1561,8 @@ What the trackers add to those steps:
   `test/contract.ts` for `request()` run with both entries.
 - **Sign-in is a cookie of better-auth.** Each entry has the test of two visitors at once who never see each
   other's data, as step 20 has for Next.js.
-- **The tracker follows what others do**, through a socket of Hino. A change that arrives there drops the
+- **The tracker follows what others do**, through an event stream of Hino that the page reads with an
+  `EventSource` of its own. A change that arrives there drops the
   answers of its project; `api.invalidate` is enough, and nothing of the streams (step 28) is needed.
 - **Real use.** The user has no app in React, Vue or Angular ("The apps of step 39"). The trackers are
   examples and not apps in use, but they are the first code outside this repository on those entries, and what
