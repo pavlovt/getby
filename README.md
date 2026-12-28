@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/banner.png" alt="torioki: fetch with a cache inside" width="100%"></p>
+
 # torioki
 
 An HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
