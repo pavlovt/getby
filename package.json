@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -11,6 +11,7 @@
     "svelte",
     "react",
     "nextjs",
+    "vue",
     "hono",
     "hinojs",
     "openapi"
@@ -65,6 +66,10 @@
     "./sveltekit": {
       "types": "./dist/sveltekit.d.ts",
       "import": "./dist/sveltekit.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
     }
   },
   "scripts": {
@@ -82,7 +87,8 @@
   "peerDependencies": {
     "next": ">=16",
     "react": ">=18",
-    "svelte": ">=5.7"
+    "svelte": ">=5.7",
+    "vue": ">=3.5"
   },
   "peerDependenciesMeta": {
     "next": {
@@ -93,6 +99,9 @@
     },
     "svelte": {
       "optional": true
+    },
+    "vue": {
+      "optional": true
     }
   },
   "devDependencies": {
@@ -102,6 +111,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/react-test-renderer": "^19.3.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "hinojs": "^0.62.0",
@@ -117,6 +127,7 @@
     "svelte": "^5.63.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
+    "vue": "^3.5.48",
     "zod": "^4.6.7"
   }
 }

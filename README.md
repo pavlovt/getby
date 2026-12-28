@@ -7,7 +7,7 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 
 - **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
 - **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
-- **It is reactive.** `query()` for Svelte 5 and `useQuery()` for React give `current`, `loading` and `error`.
+- **It is reactive.** `query()` for Svelte 5 and Vue (experimental) and `useQuery()` for React give `current`, `loading` and `error`.
 - **It runs anywhere `fetch` does**, and has no dependencies.
 
 ```powershell
@@ -190,6 +190,25 @@ nothing, so `StrictMode` and a render that React throws away start no request. F
 renders, `<ToriokiProvider>` gives each render a client of its own, and `<Hydrate>` gives it the answers of
 the server ([React](https://pavlovt.github.io/projects/torioki/docs/react/)).
 
+## Vue
+
+`torioki/vue` is experimental: it may change in a minor version.
+
+```ts
+import { ref } from 'vue'
+import { query } from 'torioki/vue'
+
+const status = ref('all')
+const todos = query<Todo[]>(api, () => ({ url: '/todos', query: { status: status.value } }), {
+  keepPrevious: true,
+})
+```
+
+The source runs again when the refs it reads change. A query is read by components and effect scopes, and
+`action(api, write)` gives a form its `pending` and `error`. For a page that a server renders,
+`createTorioki({ client: api })` gives each app a client of its own
+([Vue](https://pavlovt.github.io/projects/torioki/docs/vue/)).
+
 ## With Hino
 
 [Hino](https://github.com/pavlovt/hino)'s typed client takes a `fetch`. Give it `api.fetch`, and typed calls get
@@ -259,24 +278,25 @@ export const todos = resource(
 )
 ```
 
-`query()` for rune files in React, Vue and Angular through re-runes is planned, and so are entries for
-Vue and Angular by themselves.
+`query()` for rune files in React, Vue and Angular through re-runes is planned, and so is an entry for
+Angular by itself.
 
 ## Size
 
 Each entry with all of torioki that it imports. An entry of a framework takes the client that you made, so
-it adds to `torioki`; `sveltekit` and `next` have it in them. Svelte, React and Next.js are not counted.
+it adds to `torioki`; `sveltekit` and `next` have it in them. Svelte, React, Vue and Next.js are not counted.
 There are no dependencies.
 
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `torioki` | 12.2 kB |
-| `torioki/reactive` | 5.3 kB |
-| `torioki/svelte` | 5.1 kB |
-| `torioki/sveltekit` | 12.4 kB |
-| `torioki/react` | 6 kB |
-| `torioki/next` | 12.5 kB |
+| `torioki` | 12.3 kB |
+| `torioki/reactive` | 5.4 kB |
+| `torioki/svelte` | 5.2 kB |
+| `torioki/sveltekit` | 12.6 kB |
+| `torioki/react` | 6.1 kB |
+| `torioki/vue` | 6 kB |
+| `torioki/next` | 12.7 kB |
 | `torioki/openapi` | 1.4 kB |
 <!-- /sizes -->
 

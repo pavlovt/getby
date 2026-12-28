@@ -1,0 +1,318 @@
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import { computed, createSSRApp, effectScope, h, nextTick, reactive, ref, shallowRef, watchEffect } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { type Client, createClient } from '../src/index.js'
+import type { Fetch } from '../src/network.js'
+import type { QueryOptions, QuerySource } from '../src/reactive.js'
+import { action, createTorioki, type Query, query, useClient } from '../src/vue.js'
+import { contract, type Options, type Seen, setup } from './contract.js'
+import { component, mount } from './support/vue.js'
+
+interface Row {
+  at: string
+  n: number
+}
+
+/** A browser, for Vue and for the client: the tests run in Node. */
+function browser() {
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+// The cases of every entry, with refs for the state and a component for the reader.
+contract('torioki/vue', () => {
+  browser()
+  return {
+    state<V>(value: V) {
+      const held = shallowRef(value)
+      return {
+        get: () => held.value,
+        set(next: V) {
+          held.value = next
+        },
+      }
+    },
+    mount<T>(api: Client, source: () => QuerySource, options?: Options<T>) {
+      let q!: Query<T>
+      const seen: Seen<T>[] = []
+      const app = mount(
+        component(() => {
+          q = query<T>(api, source, options as QueryOptions<T>)
+          watchEffect(() => seen.push({ current: q.current, loading: q.loading, error: q.error }), {
+            flush: 'sync',
+          })
+          return () => {}
+        }),
+      )
+      return {
+        query: q,
+        seen,
+        get last() {
+          return seen.at(-1)!
+        },
+        unmount: () => app.unmount(),
+      }
+    },
+    action<I, O>(api: Client, write: (input: I) => Promise<O>) {
+      let state!: ReturnType<typeof action<Client, I, O>>
+      const seen: { pending: boolean; error: unknown }[] = []
+      const app = mount(
+        component(() => {
+          state = action(api, write)
+          watchEffect(() => seen.push({ pending: state.pending, error: state.error }), { flush: 'sync' })
+          return () => {}
+        }),
+      )
+      return { action: state, seen, unmount: () => app.unmount() }
+    },
+  }
+})
+
+describe('query in Vue', () => {
+  beforeEach(browser)
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is lazy, and a read outside a component or a scope starts nothing', async () => {
+    const { api, gets } = setup()
+    const q = query<Row>(api, () => '/todos')
+    expect(q.current).toBeUndefined()
+    expect(q.loading).toBe(false)
+    await tick()
+    expect(gets()).toBe(0)
+
+    const scope = effectScope()
+    scope.run(() => watchEffect(() => q.current))
+    await vi.waitFor(() => expect(q.current).toEqual({ at: '/todos', n: 1 }), { interval: 1 })
+    scope.stop()
+  })
+
+  it('is followed while the component that made it lives, also when only a child reads it', async () => {
+    const { api, gets, hold, requests } = setup()
+    let shown: Row | undefined
+    const open = hold()
+    const show = ref(true)
+    const Child = component(() => () => {
+      shown = q.current
+    })
+    let q!: Query<Row>
+    const app = mount({
+      setup() {
+        q = query<Row>(api, () => '/todos')
+        return () => (show.value ? h(Child) : null)
+      },
+    })
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    // The child goes: the parent still holds the query.
+    show.value = false
+    await nextTick()
+    expect(requests[0]!.signal.aborted).toBe(false)
+    open()
+    await tick()
+    show.value = true
+    await nextTick()
+    await vi.waitFor(() => expect(shown).toEqual({ at: '/todos', n: 1 }), { interval: 1 })
+    app.unmount()
+    await api.post('/todos', {})
+    await tick()
+    expect(gets()).toBe(1)
+  })
+
+  it('stops when the last reader goes, and aborts its request', async () => {
+    const { api, requests, hold } = setup()
+    const q = query<Row>(api, () => '/todos')
+    hold()
+    const first = effectScope()
+    const second = effectScope()
+    first.run(() => watchEffect(() => q.current))
+    second.run(() => watchEffect(() => q.current))
+    await vi.waitFor(() => expect(requests).toHaveLength(1))
+    first.stop()
+    expect(requests[0]!.signal.aborted).toBe(false)
+    second.stop()
+    expect(requests[0]!.signal.aborted).toBe(true)
+  })
+
+  it('shows a `computed` of the component the data, and follows the refs its source reads', async () => {
+    const { api } = setup()
+    const id = ref(1)
+    let title!: { readonly value: string }
+    const app = mount(
+      component(() => {
+        const q = query<Row>(api, () => `/users/${id.value}`)
+        const made = computed(() => q.current?.at ?? (q.loading ? 'loading' : 'nothing'))
+        title = made
+        return () => made.value
+      }),
+    )
+    await vi.waitFor(() => expect(title.value).toBe('/users/1'), { interval: 1 })
+    id.value = 2
+    await vi.waitFor(() => expect(title.value).toBe('/users/2'), { interval: 1 })
+    app.unmount()
+  })
+
+  it('has its own scope as a store of Pinia does, whatever component made the store', async () => {
+    const { api, gets } = setup()
+    const store = effectScope(true)
+    let q!: Query<Row>
+    const app = mount(
+      component(() => {
+        q = store.run(() => query<Row>(api, () => '/todos'))!
+        return () => q.current
+      }),
+    )
+    await vi.waitFor(() => expect(gets()).toBe(1), { interval: 1 })
+    await tick()
+    app.unmount()
+    // The store lives on, so the query does: a write is heard, and the list is loaded again.
+    await api.post('/todos', {})
+    await vi.waitFor(() => expect(gets()).toBe(2), { interval: 1 })
+    store.stop()
+    await api.post('/todos', {})
+    await tick()
+    expect(gets()).toBe(2)
+  })
+
+  it('is followed for a component that shows a `computed` which a module made, when the first reader goes', async () => {
+    const { api, gets } = setup()
+    // As a module does: no component and no scope.
+    const q = query<Row>(api, () => '/todos')
+    const count = computed(() => q.current?.n)
+    let shown: number | undefined
+    const first = mount(component(() => () => count.value))
+    await vi.waitFor(() => expect(gets()).toBe(1), { interval: 1 })
+    await tick()
+    // It gets the value that the computed has: the query is not read for it.
+    const second = mount(
+      component(() => () => {
+        shown = count.value
+      }),
+    )
+    expect(shown).toBe(1)
+    first.unmount()
+    await tick()
+    await api.post('/todos', {})
+    await vi.waitFor(() => expect(shown).toBe(2), { interval: 1 })
+    expect(gets()).toBe(2)
+    // The last one goes: the next change is asked for by nobody, and the query stops.
+    second.unmount()
+    await api.post('/todos', {})
+    await tick()
+    await api.post('/todos', {})
+    await tick()
+    expect(gets()).toBeLessThanOrEqual(3)
+    const after = gets()
+    await api.post('/todos', {})
+    await tick()
+    expect(gets()).toBe(after)
+  })
+
+  it('is not wrapped by `reactive`, so its data stays what the cache gave', () => {
+    const { api } = setup()
+    const q = query<Row>(api, () => '/todos')
+    expect(reactive({ q }).q).toBe(q)
+    const write = action(api, () => 1)
+    expect(reactive({ write }).write).toBe(write)
+  })
+
+  it('has `current` as `T | undefined`, or `T` with `initial`', () => {
+    const { api } = setup()
+    expectTypeOf(query<Row>(api, () => '/todos').current).toEqualTypeOf<Row | undefined>()
+    expectTypeOf(query<Row[]>(api, () => '/todos', { initial: [] }).current).toEqualTypeOf<Row[]>()
+  })
+})
+
+describe('torioki/vue on a server', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** A client as a module exports it, which answers with the cookie it was sent. */
+  function shared() {
+    const requests: Request[] = []
+    const fetch: Fetch = async (request) => {
+      requests.push(request)
+      return Response.json({ cookie: request.headers.get('cookie'), path: new URL(request.url).pathname })
+    }
+    return { api: createClient({ baseURL: '/api', fetch }), requests }
+  }
+
+  const Page = (api: Client) => ({
+    setup() {
+      const me = query<{ cookie: string; path: string }>(api, () => '/me')
+      return () => h('p', me.current?.cookie ?? 'nobody')
+    },
+  })
+
+  async function render(api: Client, cookie: string) {
+    const app = createSSRApp(Page(api))
+    const torioki = createTorioki({
+      client: api,
+      server: { baseURL: 'http://site.test', headers: { cookie } },
+    })
+    app.use(torioki)
+    return { html: await renderToString(app), torioki }
+  }
+
+  it('waits for a query of a `setup`, with a client of the app and the visitor of each', async () => {
+    const { api, requests } = shared()
+    const [ann, bob] = await Promise.all([render(api, 'ann'), render(api, 'bob')])
+    expect(ann.html).toBe('<p>ann</p>')
+    expect(bob.html).toBe('<p>bob</p>')
+    expect(requests.map((request) => request.url).sort()).toEqual([
+      'http://site.test/api/me',
+      'http://site.test/api/me',
+    ])
+    expect(ann.torioki.client).not.toBe(api)
+    const answers = ann.torioki.client.dehydrate()
+    expect(JSON.stringify(answers)).toContain('ann')
+    expect(JSON.stringify(answers)).not.toContain('bob')
+
+    // The browser takes the answers, and asks for nothing while it takes the page over.
+    browser()
+    vi.stubGlobal('location', new URL('http://site.test/'))
+    const page = shared()
+    page.api.hydrate(answers)
+    const scope = effectScope()
+    const me = query<{ cookie: string }>(page.api, () => '/me')
+    scope.run(() => watchEffect(() => me.current))
+    expect(me.current).toEqual({ cookie: 'ann', path: '/api/me' })
+    expect(me.loading).toBe(false)
+    await tick()
+    expect(page.requests).toHaveLength(0)
+    scope.stop()
+  })
+
+  it('asks for nothing with a client that every visitor shares', async () => {
+    const { api, requests } = shared()
+    const app = createSSRApp(Page(api))
+    expect(await renderToString(app)).toBe('<p>nobody</p>')
+    await tick()
+    expect(requests).toHaveLength(0)
+  })
+
+  it('has `useClient()` in a `setup` for the client of the plugin', async () => {
+    const { api } = shared()
+    let got: Client | undefined
+    let own: Client | undefined
+    const app = createSSRApp({
+      setup() {
+        // biome-ignore lint/correctness/useHookAtTopLevel: of Vue, not a hook of React
+        got = useClient()
+        // biome-ignore lint/correctness/useHookAtTopLevel: of Vue, not a hook of React
+        own = useClient(api)
+        return () => h('p')
+      },
+    })
+    const torioki = createTorioki({ client: api })
+    app.use(torioki)
+    await renderToString(app)
+    expect(got).toBe(torioki.client)
+    expect(own).toBe(torioki.client)
+    expect(() => useClient()).toThrow(/createTorioki/)
+    expect(useClient(api)).toBe(api)
+  })
+})

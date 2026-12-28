@@ -92,7 +92,7 @@ const settings = (up, include) =>
     compilerOptions: {
       jsx: 'react-jsx',
       paths: Object.fromEntries(
-        ['', 'next', 'openapi', 'react', 'reactive', 'svelte', 'sveltekit'].map((entry) => [
+        ['', 'next', 'openapi', 'react', 'reactive', 'svelte', 'sveltekit', 'vue'].map((entry) => [
           entry ? `torioki/${entry}` : 'torioki',
           [`${up}src/${entry || 'index'}.ts`],
         ]),

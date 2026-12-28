@@ -1546,7 +1546,7 @@ What that needs of torioki, read in the docs and the plan that day and not tried
 |---|---|---|
 | React with Next.js: `useQuery`, the client of a request, the hand-over | steps 19 and 20 | there |
 | The typed call of Hino as the source of a query (`request()`, hinojs 0.62.0) | step 15 | there, and not yet tried in an app: the tracker is the first |
-| Vue: `query` and `action` | step 22 | not built |
+| Vue: `query` and `action` | step 22 | there, since 0.19.0 |
 | Nuxt: the client of the request, the hand-over in the `payload` | step 23 | not built |
 | Angular: `query` and `action` on a `signal`, the client and the hand-over on a server | step 24 | not built |
 | The review of the server part of Nuxt and Angular | step 26 | not built |
@@ -1587,3 +1587,26 @@ Not for torioki: Hino's store reaches its API through GraphQL, and its front end
 Hino's GraphQL client alone. Every operation of GraphQL is a `POST` to one path, so the path says nothing
 about what an answer is or what a write drops, and each query would need `cache: true` so as not to count as
 a write. A cache for GraphQL is another design, and nothing here plans it.
+
+### Found in step 22
+
+Built on 2026-12-29 by Sonnet, released as 0.19.0.
+
+- **Counting the readers holds, with one case that went to Fable**, as the step said it should. The readers
+  are component instances and effect scopes, and where the query was made counts from its first read. A
+  query and a `computed` of it that a module makes were the gap: a second component gets the value the
+  computed has, the query is not read for it, and it got nothing after the first went. Fixed with Vue's
+  public API: when the last counted reader goes, the query stops and triggers its version ref, and a read
+  with no component and no scope in the same tick follows it again, until a change is read by nobody.
+  Rejected: `dep.subs`, internal and another in Vue 3.6; never stopping a query that a module made.
+  Only Vue 3.5 was run; `<KeepAlive>` and `<Suspense>` around such a computed were not tried.
+- **A server waits for a query only with a client of its own** (`createTorioki`, or one made with
+  `shared: false`). With a client that every visitor shares nothing is fetched and the HTML has `initial`:
+  nothing of it could be handed to the browser.
+- **The client of a server takes `server` options** (`baseURL`, `headers`, `fetch`), since a query is
+  fetched there, with `onServerPrefetch`, and needs the visitor's cookie. The hand-over itself is by hand
+  (`dehydrate()` and `hydrate()`); step 23 does it for Nuxt.
+- **The server part is tried only by `test/vue.test.ts`.** `examples/vue` is a Vite app with no server
+  rendering, as the step says.
+- **`vue-tsc` does not run with TypeScript 7**, so `examples/vue` has TypeScript 6 of its own.
+

@@ -1,5 +1,5 @@
 // The sizes of the entries, as the README lists them: each bundled with what it imports of torioki,
-// minified and gzipped. Svelte, React and Next.js are not counted, they are the app's.
+// minified and gzipped. Svelte, React, Vue and Next.js are not counted, they are the app's.
 //
 //   node scripts/size.mjs          writes the table into README.md
 //   node scripts/size.mjs --check  fails if a size in README.md is off by more than 5%
@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 
-const entries = ['index', 'reactive', 'svelte', 'sveltekit', 'react', 'next', 'openapi']
+const entries = ['index', 'reactive', 'svelte', 'sveltekit', 'react', 'vue', 'next', 'openapi']
 
 async function sizeOf(entry) {
   const result = await build({
@@ -16,7 +16,7 @@ async function sizeOf(entry) {
     minify: true,
     format: 'esm',
     platform: entry === 'openapi' ? 'node' : 'neutral',
-    external: ['svelte', 'svelte/*', 'react', 'react-dom', 'next', 'next/*', 'node:*'],
+    external: ['svelte', 'svelte/*', 'vue', 'react', 'react-dom', 'next', 'next/*', 'node:*'],
     write: false,
     logLevel: 'silent',
   })
