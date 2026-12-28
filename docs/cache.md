@@ -20,7 +20,7 @@ An answer is removed `gcTime` milliseconds after it was stored, five minutes by 
 `staleTime` is `0` by default, so nothing is given without asking the server. The cache still does two things:
 
 - **Identical calls that run together share one request.** Ten components that ask for `/me` at once make one request.
-- **An `ETag` or `Last-Modified` is sent back.** The server can answer `304 Not Modified`, and the kept body is used.
+- **An `ETag` or `Last-Modified` is sent back.** The server can answer `304 Not Modified`, and the kept body is used. An answer that the server confirms again and again stays: it is stored anew when more than half of its `gcTime` is over, so its `ETag` is not lost after five minutes.
 
 ## A stale answer at once
 
@@ -88,6 +88,8 @@ All of these have to hold:
 - the text is not longer than `maxBodySize`;
 - the server did not say `Cache-Control: no-store`;
 - where the store is shared, the answer has no `Set-Cookie` and no `Cache-Control: private`.
+
+The last two are also read from a `304 Not Modified`. When it has one of them, the kept answer is given for that call and then removed, and a call that waited for the same request makes its own. The other headers of a `304` are not read.
 
 The rest of the server's `Cache-Control`, such as `max-age`, is not read: `staleTime` decides.
 

@@ -71,4 +71,4 @@ const forRequest = createClient({
 
 ## What the server's answer says
 
-Where the store is shared, an answer with `Set-Cookie` or `Cache-Control: private` is not kept.
+Where the store is shared, an answer with `Set-Cookie` or `Cache-Control: private` is not kept. A `304 Not Modified` with one of them removes what is kept.

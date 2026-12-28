@@ -14,6 +14,7 @@ import {
   inBrowser,
   isFresh,
   joinNames,
+  keepable,
   keyOf,
   keyUrl,
   MAX_BODY_SIZE,
@@ -281,7 +282,8 @@ interface Flight {
 }
 
 type Outcome =
-  | { type: 'entry'; entry: Entry; cached: boolean }
+  // `gone`: a `304` gave what was kept and said that it may not be kept. It is the starter's alone.
+  | { type: 'entry'; entry: Entry; cached: boolean; gone?: boolean }
   // `spare` is a copy of a `401` for those who waited: they sign in again with the starter.
   | { type: 'live'; response: Response; spare?: Response }
   | { type: 'failed'; error: unknown; aborted: boolean }
@@ -737,18 +739,28 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         const asked = previous !== undefined && addConditions(request.headers, previous)
         const response = await network(request, resolved, body)
 
+        const shared = family.shared || resolved.cache.options.shared === true
         if (asked && previous && response.status === 304) {
           response.body?.cancel().catch(() => {})
           const entry: Entry = { ...previous, storedAt: Date.now(), ...named }
+          // The server says now that the answer may not be kept: it is given this once.
+          if (!keepable(response.headers, shared)) {
+            await end()
+            await forget()
+            return { type: 'entry', entry, cached: true, gone: true }
+          }
           // With a `staleTime` of 0 it would be stale again at once: the write would change nothing,
-          // unless it gives the entry a name of `tags` that it did not have.
-          const changes = (resolved.cache.options.staleTime ?? 0) > 0 || !hasTags(previous, names)
+          // unless it gives the entry a name of `tags` that it did not have, or the entry is past
+          // half of its lifetime and would be lost, with its `ETag`, while it is still confirmed.
+          const changes =
+            (resolved.cache.options.staleTime ?? 0) > 0 ||
+            !hasTags(previous, names) ||
+            entry.storedAt - previous.storedAt > ttl / 2
           await end(changes ? JSON.stringify(entry) : undefined)
           return { type: 'entry', entry, cached: true }
         }
 
         const method = request.method.toUpperCase()
-        const shared = family.shared || resolved.cache.options.shared === true
         if (!storable(response, method, { shared, maxBodySize: family.maxBodySize })) {
           await end()
           // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
@@ -803,13 +815,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const { key } = located
     const { mode, options: cache } = resolved.cache
     const method = request.method.toUpperCase()
-    const from = (entry: Entry, cached: boolean, stale: boolean) => ({
+    // `gone`: the entry is kept nowhere, so the answer has no place.
+    const from = (entry: Entry, cached: boolean, stale: boolean, gone = false) => ({
       response: entryResponse(entry, method),
       cached,
       stale,
       storedAt: entry.storedAt,
       entry,
-      located,
+      ...(gone ? undefined : { located }),
       kept: true,
     })
 
@@ -862,7 +875,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         // This caller aborted while it waited for the request of another.
         outcome = { type: 'failed', error, aborted: false }
       }
-      if (outcome.type === 'entry') return from(outcome.entry, outcome.cached, false)
+      if (outcome.type === 'entry') {
+        // Confirmed for the one who started, and removed: who waited asks for their own.
+        if (running && outcome.gone) continue
+        return from(outcome.entry, outcome.cached, false, outcome.gone)
+      }
       if (outcome.type === 'live') {
         if (!running) return live(outcome.response, true)
         if (outcome.spare) return live(outcome.spare.clone(), true)

@@ -4,6 +4,8 @@
 
 - **Breaking:** `//host/x` is a path, joined to `baseURL` (and to the origin of a page) as any other. It led to another host, with the headers of the client: a server that passed a visitor's path on was an open proxy. Write another host with its scheme.
 - **Breaking:** `vary` and `tags` of the client, of `create()` and of a call are joined to one list, and so are those of a query and of the `cache` of its source. The call's list replaced the client's: its key lost a header that the client had named, and a drop of the client's tag left its answer. Such calls get other keys, so what a shared store keeps for them is asked for once more.
+- A `304` with `Cache-Control: no-store`, or with `private` or `Set-Cookie` where the store is shared, gives the kept answer to that call and removes it. It was kept, and with a `staleTime` given as fresh, as if the server had not said it. A call that waited for the same request makes its own.
+- With a `staleTime` of 0, a `304` stores the answer again when more than half of its lifetime is over. An answer that was confirmed every minute was still removed after its `gcTime`, with its `ETag`, and then sent whole.
 - A `POST` whose call asks for the cache (`cache: true` or cache options) no longer drops its path and its parent when it could not be kept: the cache switched off, no `scope` on a server, or no SHA-256. It drops what `invalidates` names.
 - The safety rule of a server also sees `x-auth-token`, `x-access-token` and `x-session-token`.
 - An entry of a shared store that is damaged (a status that is none, headers that are not pairs) is a miss, where it made the call throw.

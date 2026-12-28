@@ -179,6 +179,18 @@ const directives = (headers: Headers) =>
     .map((directive) => directive.trim().split('=')[0]!.trim())
 
 /**
+ * Whether the headers of an answer let it be kept: no `no-store`, and for a store that is shared
+ * nothing that is one visitor's. Also asked of a `304`, which speaks for what is kept.
+ */
+export function keepable(headers: Headers, shared: boolean): boolean {
+  const control = directives(headers)
+  if (control.includes('no-store')) return false
+  if (shared && (control.includes('private') || headers.has('set-cookie'))) return false
+  // `fetch` hides `set-cookie` in a browser, where `getSetCookie` is the only way to see one.
+  return !(shared && (headers.getSetCookie?.().length ?? 0) > 0)
+}
+
+/**
  * Whether an answer may be stored, by its status and headers. The size of the text that was read
  * is checked by the caller.
  */
@@ -189,11 +201,7 @@ export function storable(
 ): boolean {
   const { status, headers } = response
   if (status < 200 || status > 299 || status === 206) return false
-  const control = directives(headers)
-  if (control.includes('no-store')) return false
-  if (rules.shared && (control.includes('private') || headers.has('set-cookie'))) return false
-  // `fetch` hides `set-cookie` in a browser, where `getSetCookie` is the only way to see one.
-  if (rules.shared && (headers.getSetCookie?.().length ?? 0) > 0) return false
+  if (!keepable(headers, rules.shared)) return false
   if (method === 'HEAD' || status === 204 || status === 205 || response.body === null) return true
   const [type = '', ...parameters] = (headers.get('content-type') ?? '').toLowerCase().split(';')
   const mime = type.trim()

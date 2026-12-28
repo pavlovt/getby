@@ -1606,3 +1606,112 @@ describe('after the audit: `vary` and `tags` are joined', () => {
     expect((await api.keyOf('/a', { headers: { 'x-two': '1' } }))!.key).toBe((await api.keyOf('/a'))!.key)
   })
 })
+
+describe('after the audit: what a 304 does', () => {
+  /** A `304` with these headers for a request that asks a condition. */
+  const confirming =
+    (headers: Record<string, string> = {}): Handler =>
+    (request, i) =>
+      request.headers.get('if-none-match') === '"v1"'
+        ? new Response(null, { status: 304, headers })
+        : json({ n: i }, { etag: '"v1"' })
+
+  it.each<[string, Record<string, string>, boolean]>([
+    ['no-store', { 'cache-control': 'no-store' }, false],
+    ['private, on a shared client', { 'cache-control': 'max-age=0, private' }, true],
+    ['set-cookie, on a shared client', { 'set-cookie': 'a=1' }, true],
+  ])('with %s: gives the kept answer once and removes the entry', async (_, headers, shared) => {
+    const pass = clock()
+    const { api, calls, kept } = client({ cache: { staleTime: 1000, shared } }, confirming(headers))
+    await api.fetch('/a')
+    pass(2000)
+    const response = await api.fetch('/a')
+    expect(response.status).toBe(200)
+    expect(cacheInfo(response)).toMatchObject({ cached: true, stale: false })
+    expect(cacheInfo(response)!.place).toBeUndefined()
+    expect(await n(response)).toBe(1)
+    expect(await kept('/a')).toBe(false)
+    expect(await n(api.fetch('/a'))).toBe(3)
+    expect(calls()).toBe(3)
+  })
+
+  it("with private or set-cookie on a client that is one visitor's: the entry stays", async () => {
+    const pass = clock()
+    for (const [name, value] of [
+      ['cache-control', 'private'],
+      ['set-cookie', 'a=1'],
+    ] as const) {
+      const headers = { [name]: value }
+      const { api, kept } = client({ cache: { staleTime: 1000, shared: false } }, confirming(headers))
+      await api.fetch('/a')
+      pass(2000)
+      expect(await n(api.fetch('/a'))).toBe(1)
+      expect(await kept('/a')).toBe(true)
+    }
+  })
+
+  it('with no-store: a caller who waited asks for its own', async () => {
+    const pass = clock()
+    const waiting = gate()
+    const { api, calls, kept } = client({ cache: { staleTime: 1000 } }, async (request, i) => {
+      if (i > 1) await waiting.wait
+      return confirming({ 'cache-control': 'no-store' })(request, i)
+    })
+    await api.fetch('/a')
+    pass(2000)
+    const both = [api.fetch('/a'), api.fetch('/a')]
+    await vi.waitFor(() => expect(calls()).toBe(2))
+    waiting.open()
+    expect(await Promise.all(both.map(n))).toEqual([1, 1])
+    expect(calls()).toBe(3)
+    expect(await kept('/a')).toBe(false)
+  })
+
+  it('with no-store behind a stale answer: the entry is removed', async () => {
+    const pass = clock()
+    const { api, calls, kept } = client(
+      { cache: { staleTime: 1000, staleWhileRevalidate: true } },
+      confirming({ 'cache-control': 'no-store' }),
+    )
+    await api.fetch('/a')
+    pass(2000)
+    expect(cacheInfo(await api.fetch('/a'))).toMatchObject({ cached: true, stale: true })
+    await vi.waitFor(async () => expect(await kept('/a')).toBe(false))
+    expect(calls()).toBe(2)
+  })
+
+  it('with a staleTime of 0: an entry that is asked for every minute outlives its gcTime', async () => {
+    const pass = clock()
+    const { store, fills } = watched()
+    const { api, calls } = client({ cache: { store } }, confirming())
+    await api.fetch('/a')
+    for (let minute = 1; minute <= 12; minute++) {
+      pass(60_000)
+      const response = await api.fetch('/a')
+      expect(await n(response)).toBe(1)
+      expect(cacheInfo(response)).toMatchObject({ cached: true, storedAt: Date.now() })
+    }
+    expect(calls()).toBe(13)
+    // Written again when more than half of the five minutes are over, not on every `304`.
+    const written = fills
+      .map((fill, i) => (fill === undefined ? undefined : i))
+      .filter((i) => i !== undefined)
+    expect(written).toEqual([0, 3, 6, 9, 12])
+    expect(JSON.parse(fills[12]!)).toMatchObject({
+      storedAt: Date.now(),
+      headers: expect.arrayContaining([['etag', '"v1"']]),
+    })
+  })
+
+  it('with a staleTime of 0: the entry that is written again keeps the names of its tags', async () => {
+    const pass = clock()
+    const { store } = watched()
+    const { api, kept } = client({ cache: { store } }, confirming())
+    await api.fetch('/a', { cache: { tags: ['lists'] } })
+    pass(200_000)
+    await api.fetch('/a')
+    expect((await api.peek('/a'))!.entry.tags).toEqual(['lists'])
+    await api.invalidate({ tags: ['lists'] })
+    expect(await kept('/a')).toBe(false)
+  })
+})

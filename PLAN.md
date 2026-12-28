@@ -161,8 +161,9 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
    2. With `previous`: send `If-None-Match` for its `ETag` and `If-Modified-Since` for its
       `Last-Modified`, unless the caller set them.
    3. Network, with the timeout and the retries.
-   4. `304` with `previous`: the answer is `previous` with a new `storedAt`. It is written again only when
-      `staleTime` is above 0 (with 0 the write would change nothing). Otherwise `fill()` with no value.
+   4. `304` with `previous`: the answer is `previous` with a new `storedAt`. It is written again when
+      `staleTime` is above 0, or when more than half of its lifetime is over. Otherwise `fill()` with no
+      value. A `304` whose headers would not let an answer be stored: see after the audit.
    5. An answer that may be stored (below): read the text, `fill(json)`, send a `set` event, answer from
       the entry.
    6. An answer that may not be stored: `fill()`, and the caller who started gets the live `Response`.
@@ -295,6 +296,16 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   to add names: `scope` is that option.
 - An entry of a store with a status outside 200 to 599, no `statusText` or a header that is not a pair
   of text counts as a miss.
+- A `304` with `Cache-Control: no-store`, or with `private` or `Set-Cookie` with `shared` true, gives
+  `previous` to the caller who started the request, ends the claim with no value and deletes the key.
+  Callers who waited make their own request, as after an answer that may not be stored: each one who
+  gets the answer had it confirmed. The answer has an `entry` and no `place`, so no client remembers it.
+  Behind a stale answer (`staleWhileRevalidate`) the entry is only removed. No event is sent, as for a
+  `200` that is not stored. The other headers of a `304` are not written into the entry (step 27).
+- A `304` with a `staleTime` of 0 writes the entry again when it is older than half of the caller's
+  lifetime (the larger of `gcTime` and `staleTime`), with the new `storedAt` and the names it had. Not on
+  every `304`: that is a write to Redis for each. The lifetime is the caller's, as for every write: what
+  the one who stored it asked for is not kept with the entry.
 - `vary` and `tags` are joined, not replaced: the lists of the client, of `create()` and of the call are
   one list without repeats, and so are those of a query's options and of the `cache` of its source. A
   longer `vary` can only miss; a shorter one gave the answer of another language. No layer can take a
