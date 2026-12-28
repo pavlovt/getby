@@ -170,6 +170,16 @@ const client = createTypedClient<Api>(manifest, { fetch: api.fetch })
 
 Every store of `hinojs/cache` is a torioki store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
 
+A client made from an OpenAPI document takes `api.fetch` in the same way, such as
+[openapi-fetch](https://pavlovt.github.io/projects/torioki/docs/openapi/):
+
+```ts
+import createTypedClient from 'openapi-fetch'
+import type { paths } from './schema.d.ts'
+
+const typed = createTypedClient<paths>({ baseUrl: 'https://api.example.com', fetch: api.fetch })
+```
+
 In SvelteKit, make the client in `load`, with the `fetch` of the event and the origin of the site:
 
 ```ts

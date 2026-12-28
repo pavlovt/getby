@@ -32,6 +32,9 @@ importers:
       miniflare:
         specifier: ^5.20261217.1
         version: 5.20261217.1(@types/node@26.6.12)
+      openapi-fetch:
+        specifier: ^0.17.0
+        version: 0.17.0
       shiki:
         specifier: ^4.8.2
         version: 4.8.2
@@ -113,6 +116,21 @@ importers:
       hono:
         specifier: ^5.0.6
         version: 5.0.6
+      torioki:
+        specifier: workspace:*
+        version: link:../..
+
+  examples/openapi:
+    dependencies:
+      example-api:
+        specifier: workspace:*
+        version: link:../api
+      hinojs:
+        specifier: ^0.61.0
+        version: 0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+      openapi-fetch:
+        specifier: ^0.17.0
+        version: 0.17.0
       torioki:
         specifier: workspace:*
         version: link:../..
@@ -1689,6 +1707,12 @@ packages:
       zod:
         optional: true
 
+  openapi-fetch@0.17.0:
+    resolution: {integrity: sha512-PsbZR1wAPcG91eEthKhN+Zn92FMHxv+/faECIwjXdxfTODGSGegYv0sc1Olz+HYPvKOuoXfp+0pA2XVt2cI0Ig==}
+
+  openapi-typescript-helpers@0.1.0:
+    resolution: {integrity: sha512-OKTGPthhivLw/fHz6c3OPtg72vi86qaMlqbJuVJ23qOvQ+53uw1n7HdmkJFibloF7QEjDrDkzJiOJuockM/ljw==}
+
   os-paths@4.4.0:
     resolution: {integrity: sha512-wrAwOeXp1RRMFfQY8Sy7VaGVmPocaLwSFOYCGKSyo8qmJ+/yaafCl5BCA1IQZWqFSRBrKDYFeR9d/VyQzfH/jg==}
     engines: {node: '>= 6.0'}
@@ -3262,6 +3286,12 @@ snapshots:
       undici: 8.13.1
       ws: 8.23.1
       zod: 4.6.7
+
+  openapi-fetch@0.17.0:
+    dependencies:
+      openapi-typescript-helpers: 0.1.0
+
+  openapi-typescript-helpers@0.1.0: {}
 
   os-paths@4.4.0: {}
 

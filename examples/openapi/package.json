@@ -1,0 +1,16 @@
+{
+  "name": "example-openapi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node client.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "generate": "node generate.ts && pnpm dlx openapi-typescript@7.13.0 openapi.json -o schema.d.ts"
+  },
+  "dependencies": {
+    "example-api": "workspace:*",
+    "hinojs": "^0.61.0",
+    "openapi-fetch": "^0.17.0",
+    "torioki": "workspace:*"
+  }
+}

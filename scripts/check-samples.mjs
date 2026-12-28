@@ -1,11 +1,13 @@
 // Type-checks the `ts` samples of the README and of docs/ against the source. A `ts no-check` sample is
 // left out.
 import { execSync } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 const dir = '.tmp/samples'
 rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
+// The samples of an OpenAPI client use the types of the example's document.
+copyFileSync('examples/openapi/schema.d.ts', `${dir}/schema.d.ts`)
 
 const files = ['README.md', ...readdirSync('docs').filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)]
 const samples = files.flatMap((file) =>
@@ -25,6 +27,7 @@ const context = {
   serviceKey: 'string',
   redis: "Parameters<typeof import('hinojs/cache').redisStore>[0]",
   manifest: "import('hinojs/client').ClientManifest",
+  typed: "import('openapi-fetch').Client<import('./schema.d.ts').paths>",
   query: "typeof import('torioki/svelte').query",
   selected: '{ id: number | null }',
   $state: '<T>(value: T) => T',

@@ -644,6 +644,7 @@ the built package, and are tested in CI without any account, key or network.
 | `node` | Small scripts, one for each subject: calls, errors, the cache, dropping, hooks, retries, signing in again, a shared cache on a server, stores | 12, then with each step that adds something |
 | `workers` | A client shared between requests on Cloudflare Workers | 12 |
 | `hino` | The typed client, Hino's stores, typed calls in a query | 12, 15 |
+| `openapi` | openapi-fetch, typed by an OpenAPI document, over `api.fetch` | asked on 2026-12-28 |
 | `vanilla` | `torioki/reactive` with no framework | 16 |
 | `svelte`, `sveltekit` | Svelte by itself, and with server rendering | 12, 17 |
 | `react`, `next` | React by itself, and with server rendering | 19, 20 |

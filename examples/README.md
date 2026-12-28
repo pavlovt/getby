@@ -13,6 +13,7 @@ pnpm --filter example-api build
 | [`api`](api) | The Hino API that the apps call | |
 | [`node`](node) | Small scripts: calls, errors, the cache, dropping, hooks, retries, signing in again, files, a shared cache on a server, stores | `pnpm --filter example-node test` |
 | [`hino`](hino) | Hino's typed client with torioki under it | `pnpm --filter example-hino test` |
+| [`openapi`](openapi) | A typed client made from an OpenAPI document, with torioki under it | `pnpm --filter example-openapi test` |
 | [`workers`](workers) | A client shared between requests on Cloudflare Workers | `pnpm --filter example-workers test` |
 | [`ai`](ai) | A model that is made up, calls to it, the SDKs over torioki, and the tools of an agent | `pnpm --filter example-ai test` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |

@@ -13,6 +13,8 @@
       "!examples/**/build",
       "!examples/**/.svelte-kit",
       "!examples/**/node_modules",
+      "!examples/openapi/openapi.json",
+      "!examples/openapi/schema.d.ts",
       "!!**/.claude"
     ]
   },

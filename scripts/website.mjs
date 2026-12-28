@@ -229,7 +229,7 @@ ${sample('svelte', 'todos.svelte.ts')}${sample('svelte', 'Todos.svelte')}
     <li><strong><a href="docs/server/">A rule for servers:</a></strong> a request with credentials is not cached until you say whose it is.</li>
     <li><strong><a href="docs/errors/">Errors you can read,</a></strong> with the parsed body, a time limit and retries when you ask for them.</li>
     <li><strong><a href="docs/stores/">Stores:</a></strong> memory, Redis through Hino, or your own.</li>
-    <li><strong><a href="docs/hino/">Works with Hino</a> and <a href="docs/re-runes/">re-runes:</a></strong> <code>api.fetch</code> fits any library that takes a <code>fetch</code>.</li>
+    <li><strong><a href="docs/hino/">Works with Hino</a>, <a href="docs/openapi/">OpenAPI clients</a> and <a href="docs/re-runes/">re-runes:</a></strong> <code>api.fetch</code> fits any library that takes a <code>fetch</code>.</li>
   </ul>
   <p>torioki is new. Read its <a href="docs/limits/">limits</a> before you rely on it.</p>
 </main>`,

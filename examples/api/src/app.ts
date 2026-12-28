@@ -21,6 +21,7 @@ import {
 } from 'hinojs'
 import { auth, callerKey, SignedIn } from 'hinojs/auth'
 import { mcp, Tool } from 'hinojs/mcp'
+import { ApiResponse } from 'hinojs/openapi'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
@@ -74,11 +75,24 @@ export class Lists {
   }
 }
 
+// The `response` of a route is what its OpenAPI description says it answers.
+const todo = z.object({ id: z.number(), title: z.string(), done: z.boolean() })
 const signInInput = { body: z.object({ name: z.string().regex(/^[a-z0-9-]{1,30}$/) }) }
-const listInput = { query: z.object({ status: z.enum(['all', 'open']).default('all') }) }
-const idInput = { params: z.object({ id: z.coerce.number() }) }
-const addInput = { body: z.object({ title: z.string().min(1).max(200) }) }
+const meInput = { response: z.object({ name: z.string() }) }
+const listInput = {
+  query: z.object({ status: z.enum(['all', 'open']).default('all') }),
+  response: z.array(todo),
+}
+const idInput = { params: z.object({ id: z.coerce.number() }), response: todo }
+const addInput = { body: z.object({ title: z.string().min(1).max(200) }), response: todo }
 const patchInput = { ...idInput, body: z.object({ done: z.boolean() }) }
+// What `NotFoundException` sends, for the description: an exception is not in the schemas of a route.
+const noTodo = {
+  status: 404,
+  description: 'No todo with this id',
+  contentType: 'application/problem+json',
+  schema: { $ref: '#/components/schemas/Problem' },
+}
 
 @Controller()
 export class SessionController {
@@ -99,8 +113,8 @@ export class SessionController {
     deleteCookie(c, 'session')
   }
 
-  @Get('me')
-  me(_input: Input, c: Context): { name: string } {
+  @Get('me', meInput)
+  me(_input: Input<typeof meInput>, c: Context): { name: string } {
     return { name: Caller.get(c) }
   }
 }
@@ -118,6 +132,7 @@ export class TodoController {
 
   @Get(':id', idInput)
   @Tool({ description: 'One of your todos, by its id.' })
+  @ApiResponse(noTodo)
   get({ params }: Input<typeof idInput>, c: Context): Todo {
     return this.find(Caller.get(c), params.id)
   }
@@ -135,6 +150,7 @@ export class TodoController {
 
   @Patch(':id', patchInput)
   @Tool({ description: 'Marks one of your todos as done or open.' })
+  @ApiResponse(noTodo)
   patch({ params, body }: Input<typeof patchInput>, c: Context): Todo {
     const user = Caller.get(c)
     const todo = this.find(user, params.id)
