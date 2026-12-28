@@ -16,11 +16,22 @@ writeFileSync(
   pathsSource({ paths: Object.fromEntries(shown.map((path) => [`/api/${path}`, {}])) }),
 )
 
-const files = ['README.md', ...readdirSync('docs').filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)]
+const files = [
+  'README.md',
+  ...readdirSync('docs')
+    .filter((name) => name.endsWith('.md'))
+    .map((name) => `docs/${name}`),
+]
 const samples = files.flatMap((file) =>
-  [...readFileSync(file, 'utf8').replaceAll('\r\n', '\n').matchAll(/^```(tsx?)(?: file=\S+)?\n([\s\S]*?)^```$/gm)].map(
-    (match, index) => ({ name: `${file.replace(/\W+/g, '-')}-${index + 1}.${match[1]}`, code: match[2], file }),
-  ),
+  [
+    ...readFileSync(file, 'utf8')
+      .replaceAll('\r\n', '\n')
+      .matchAll(/^```(tsx?)(?: file=\S+)?\n([\s\S]*?)^```$/gm),
+  ].map((match, index) => ({
+    name: `${file.replace(/\W+/g, '-')}-${index + 1}.${match[1]}`,
+    code: match[2],
+    file,
+  })),
 )
 if (samples.length === 0) throw new Error('No samples found')
 

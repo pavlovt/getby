@@ -60,16 +60,22 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           npm init -y > /dev/null
-          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte
+          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react
           cat > try.mjs <<'JS'
           import assert from 'node:assert/strict'
           import { createClient } from 'torioki'
           import { query } from 'torioki/svelte'
+          import { groupPaths } from 'torioki/openapi'
+          import { useQuery } from 'torioki/react'
+          import { createQuery } from 'torioki/reactive'
+          import { pageClient } from 'torioki/sveltekit'
+          for (const one of [groupPaths, useQuery, createQuery, pageClient]) assert.equal(typeof one, 'function')
           const api = createClient({ baseURL: 'https://test', fetch: async () => Response.json([1]) })
           assert.deepEqual(await api('/x'), [1])
           assert.equal(typeof query, 'function')
           JS
           node try.mjs
+          npx --no-install torioki paths --help
 
   # Every example, against the built package. No account, key or network.
   examples:

@@ -9,6 +9,8 @@
       "examples/**/*.ts",
       "examples/**/*.tsx",
       "examples/**/*.json",
+      "bin/**",
+      "scripts/**",
       "!dist",
       "!examples/**/dist",
       "!examples/**/build",

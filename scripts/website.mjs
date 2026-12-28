@@ -13,7 +13,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
 import { createHighlighter } from 'shiki'
-import { llmsFullTxt, llmsTxt, markdownOf, plain, sections as indexSections, TAGLINE } from './llms.mjs'
+import { sections as indexSections, llmsFullTxt, llmsTxt, markdownOf, plain, TAGLINE } from './llms.mjs'
 
 const GITHUB = 'https://github.com/pavlovt/torioki'
 const NPM = 'https://www.npmjs.com/package/torioki'
@@ -27,7 +27,7 @@ const site = resolve(process.argv[2])
 const home = readFileSync(join(site, 'index.html'), 'utf8')
 
 const read = (file) => readFileSync(join(repo, file), 'utf8').replaceAll('\r\n', '\n')
-const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+const escapeHtml = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
 
 const highlighter = await createHighlighter({
   themes: ['github-light', 'github-dark'],
@@ -43,7 +43,7 @@ function highlight(code, info) {
     defaultColor: 'light-dark()',
   })
   return file
-    ? `<figure class="sample"><figcaption>${escape(file)}</figcaption>${html}</figure>\n`
+    ? `<figure class="sample"><figcaption>${escapeHtml(file)}</figcaption>${html}</figure>\n`
     : `${html}\n`
 }
 
@@ -74,7 +74,7 @@ function render(markdown, page) {
         return `<h${depth} id="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`
       },
       link({ href, tokens }) {
-        return `<a href="${escape(rewrite(href, page))}">${this.parser.parseInline(tokens)}</a>`
+        return `<a href="${escapeHtml(rewrite(href, page))}">${this.parser.parseInline(tokens)}</a>`
       },
     },
   })
@@ -93,8 +93,7 @@ function header(depth) {
     .replaceAll(' aria-current="page"', '')
     .replace(/href="(?![a-z]+:|#)([^"]*)"/g, (_, href) => `href="${up}${href.replace(/^\.\//, '')}"`)
   const current = `href="${up}projects/torioki/"`
-  if (!html.includes(current))
-    throw new Error('the home page navigation has no link to projects/torioki/')
+  if (!html.includes(current)) throw new Error('the home page navigation has no link to projects/torioki/')
   return html.replace(current, `${current} aria-current="page"`)
 }
 
@@ -108,13 +107,13 @@ function document_(depth, title, description, body, path) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark'; } catch {}</script>
-<title>${escape(title)} · pavlovt</title>
-<meta name="description" content="${escape(description)}">
+<title>${escapeHtml(title)} · pavlovt</title>
+<meta name="description" content="${escapeHtml(description)}">
 <link rel="canonical" href="${ORIGIN}${path}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="pavlovt">
-<meta property="og:title" content="${escape(title)} · pavlovt">
-<meta property="og:description" content="${escape(description)}">
+<meta property="og:title" content="${escapeHtml(title)} · pavlovt">
+<meta property="og:description" content="${escapeHtml(description)}">
 <meta property="og:url" content="${ORIGIN}${path}">
 <meta property="og:image" content="${ORIGIN}covers/${COVER}">
 <meta name="twitter:card" content="summary">
@@ -142,9 +141,9 @@ const pages = sections.flatMap((section) => section.pages)
 function sidebar(current) {
   const up = current === 'README' ? '' : '../'
   const item = ({ title, name }) =>
-    `<li><a href="${up}${name}/"${name === current ? ' aria-current="page"' : ''}>${escape(plain(title))}</a></li>`
+    `<li><a href="${up}${name}/"${name === current ? ' aria-current="page"' : ''}>${escapeHtml(plain(title))}</a></li>`
   return sections
-    .map(({ title, pages }) => `<p>${escape(title)}</p>\n<ul>\n${pages.map(item).join('\n')}\n</ul>`)
+    .map(({ title, pages }) => `<p>${escapeHtml(title)}</p>\n<ul>\n${pages.map(item).join('\n')}\n</ul>`)
     .join('\n')
 }
 
@@ -153,7 +152,7 @@ function docsPage(name) {
   const title = plain(/^# (.+)$/m.exec(markdown)[1])
   const index = pages.findIndex((page) => page.name === name)
   const turn = (page, label) =>
-    page ? `<a href="../${page.name}/">${label} ${escape(plain(page.title))}</a>` : '<span></span>'
+    page ? `<a href="../${page.name}/">${label} ${escapeHtml(plain(page.title))}</a>` : '<span></span>'
   const turns =
     index < 0
       ? ''
@@ -181,9 +180,10 @@ ${render(markdown, name)}${turns}
 
 function landing() {
   const sample = (page, file) => {
-    const found = new RegExp(`^\`\`\`(\\w+) (file=${file.replaceAll('.', '\\.')})\\n([\\s\\S]*?)^\`\`\``, 'm').exec(
-      read(`docs/${page}.md`),
-    )
+    const found = new RegExp(
+      `^\`\`\`(\\w+) (file=${file.replaceAll('.', '\\.')})\\n([\\s\\S]*?)^\`\`\``,
+      'm',
+    ).exec(read(`docs/${page}.md`))
     if (!found) throw new Error(`docs/${page}.md has no sample ${file}`)
     return highlight(found[3], `${found[1]} ${found[2]}`)
   }

@@ -9,7 +9,11 @@ if (names.some((name) => !(name in apps))) throw new Error(`The apps are: ${Obje
 
 function run(args, env = {}) {
   // One string: a shell is needed to find pnpm on Windows. Nothing in it comes from outside.
-  const result = spawnSync(['pnpm', ...args].join(' '), { stdio: 'inherit', shell: true, env: { ...process.env, ...env } })
+  const result = spawnSync(['pnpm', ...args].join(' '), {
+    stdio: 'inherit',
+    shell: true,
+    env: { ...process.env, ...env },
+  })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 

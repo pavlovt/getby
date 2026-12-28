@@ -6,7 +6,8 @@ import { dirname } from 'node:path'
 import { run } from '../dist/command.js'
 
 process.exitCode = await run(process.argv.slice(2), {
-  read: (path) => readFile(path, 'utf8').catch((error) => (error.code === 'ENOENT' ? undefined : Promise.reject(error))),
+  read: (path) =>
+    readFile(path, 'utf8').catch((error) => (error.code === 'ENOENT' ? undefined : Promise.reject(error))),
   write: async (path, text) => {
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, text)

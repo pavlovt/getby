@@ -1,6 +1,6 @@
 # torioki: audit plan (v0.11.0)
 
-Written on 2026-12-28, after a read of [`docs/audit.md`](docs/audit.md) (the audit by Gemini) against the
+Written on 2026-12-28, after a read of [`AUDIT.md`](AUDIT.md) (the audit by Gemini, then in `docs/`) against the
 code at `6eacfee`. Every finding was looked up in `src/`, and compared with the choices that
 [`PLAN.md`](PLAN.md) records. This file says what is fixed, in which order, by which model, and what is
 left out and why.

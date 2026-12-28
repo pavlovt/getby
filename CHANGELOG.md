@@ -23,6 +23,8 @@
 - An optional field of a typed `multipart/form-data` body takes a `Blob`.
 - `eventClient()` keeps `cache: 'no-store'` and the other strings. The client of a request on a server keeps the `namespace` and `maxBodySize` of the first.
 - `memoryStore().set` with a lifetime of 0 or less stores nothing. `hydrate()` skips what is not an answer.
+- **Changed:** `torioki/reactive` no longer exports the types `Held`, `InitialOf` and `SourceOf`, which were for `useQuery` alone.
+- The package is built from an empty `dist/`, so no file of an older version is published with it.
 - An entry of a shared store that is damaged (a status that is none, headers that are not pairs) is a miss, where it made the call throw.
 
 ## 0.11.0 (2026-12-28)

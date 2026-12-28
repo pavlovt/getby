@@ -3,7 +3,7 @@ import type { Client, ClientOptions, TypedClient } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
-import type { DataOf, PathSource, PathsOf } from './typed.js'
+import type { Held, InitialOf, SourceOf } from './query-types.js'
 
 /**
  * The one function of a framework that a query needs. `start` runs when the first reader comes and
@@ -94,52 +94,6 @@ export interface Query<T = unknown, C = T | undefined> {
    */
   load(): Promise<C>
 }
-
-type Nothing = null | undefined | false
-
-/** The document of a client that knows its API. `never` for any other client. */
-type PathsIn<A> = A extends TypedClient<infer Paths> ? (unknown extends Paths ? never : Paths) : never
-
-/** What a source may give when the client knows its API: a `GET` of the document, or nothing. */
-type Sources<Paths> = { [P in PathsOf<Paths, 'get'>]: PathSource<Paths, P> }[PathsOf<Paths, 'get'>]
-
-/** A source is read as it is written, so its lists are read-only ones: they are taken too. */
-type Written<T> = T extends (...args: never[]) => unknown
-  ? T
-  : T extends readonly (infer E)[]
-    ? readonly Written<E>[]
-    : T extends object
-      ? { readonly [K in keyof T]: Written<T[K]> }
-      : T
-
-export type SourceOf<A> = Written<[PathsIn<A>] extends [never] ? QuerySource : Sources<PathsIn<A>> | Nothing>
-
-/** The answer of the path that a source gives: of each of them, when it gives one or another. */
-type Answer<Paths, S> = S extends { url: infer P }
-  ? DataOf<Paths, P, 'get'>
-  : S extends string
-    ? DataOf<Paths, S, 'get'>
-    : never
-
-/** The type that a call of another typed client carries in `~data`. `never` when it carries none. */
-type Carried<S> = S extends { '~data'?: infer T } ? (unknown extends T ? never : T) : never
-
-/**
- * What a query holds: the answer of the document. For any other client: the type that the source
- * carries, or else the type of `initial`.
- */
-export type Held<A, S, I> = [PathsIn<A>] extends [never]
-  ? [Carried<S>] extends [never]
-    ? [I] extends [undefined]
-      ? unknown
-      : I
-    : Carried<S>
-  : Answer<PathsIn<A>, S>
-export type InitialOf<A, S> = [PathsIn<A>] extends [never]
-  ? [Carried<S>] extends [never]
-    ? unknown
-    : Carried<S> | undefined
-  : Answer<PathsIn<A>, S> | undefined
 
 /*
  * The signature that reads the type from what it is given is the first, so that a source is read

@@ -18,17 +18,15 @@ import {
 import { inBrowser } from './cache.js'
 import { type Client, forRequest, sharedBetweenVisitors, type TypedClient } from './client.js'
 import type { Dehydrated } from './memory.js'
+import type { Held, InitialOf, SourceOf } from './query-types.js'
 import {
   type Action,
   createHookAction,
   createHookQuery,
-  type Held,
-  type InitialOf,
   type Query,
   type QueryOptions,
   type QuerySource,
   type SelectOptions,
-  type SourceOf,
   type TypedSource,
 } from './reactive.js'
 

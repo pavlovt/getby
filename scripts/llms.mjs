@@ -34,7 +34,11 @@ export function sections() {
   }
   // The changelog is the repository's CHANGELOG.md, not a file in docs/.
   const reference = found.find(({ title }) => title === 'Reference')
-  reference.pages.push({ title: 'Changelog', name: 'changelog', blurb: 'what changed in each release, newest first.' })
+  reference.pages.push({
+    title: 'Changelog',
+    name: 'changelog',
+    blurb: 'what changed in each release, newest first.',
+  })
   return found
 }
 
