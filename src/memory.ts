@@ -17,7 +17,11 @@ export interface Known<T = unknown> {
   storedAt?: number | undefined
 }
 
-/** What `api.dehydrate()` gives and `api.hydrate()` takes: plain data, for the framework to carry. */
+/**
+ * What `api.dehydrate()` gives and `api.hydrate()` takes: plain data, for the framework to carry.
+ * `name` is the call as it is written: its method, its URL and its body. `at` is when the server
+ * stored the answer, by the server's clock. No header, scope or key of a call is in it.
+ */
 export interface Dehydrated {
   v: 1
   answers: { name: string; url: string; data: unknown; at?: number | undefined }[]
@@ -40,14 +44,31 @@ interface Slot {
   scope?: string | undefined
   entry?: WeakRef<Entry>
   /** Of `hydrate()`: until when it counts as fresh. */
-  fresh?: number
+  fresh?: number | undefined
   at?: number | undefined
+  /** The call has headers, a scope or a key of its own: it is not handed over. */
+  own?: boolean
 }
 
 /** How many answers a client remembers. The one used longest ago goes first. */
 export const MAX_KNOWN = 500
 /** For how long an answer of the server counts as fresh, whatever the `staleTime`. */
 export const HYDRATED_FRESH = 5000
+/**
+ * How long after the server fetched it an answer of `hydrate()` still counts as just fetched. An
+ * older one, as of a page that was built ahead or kept by a cache, is shown and asked for again.
+ */
+export const HYDRATED_RECENT = 60_000
+
+/** Whether the options of a call may say whose the answer is in words that must not reach a page. */
+function personal(options: FetchOptions): boolean {
+  const { headers, cache } = options
+  if (headers !== undefined && headers !== null) {
+    const plain = Object.getPrototypeOf(headers) === Object.prototype
+    if (!plain || Object.keys(headers).length > 0) return true
+  }
+  return typeof cache === 'object' && (cache.scope !== undefined || cache.key !== undefined)
+}
 
 /** The options of a call that cannot say whose the answer is, or that are in the URL. */
 const APART = new Set([
@@ -115,6 +136,11 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
   /** The one used last at the end. */
   const slots = new Map<string, Slot>()
   let seen = fetcher.changes().count
+  /**
+   * By how much the server's clock has been seen ahead of this one: an answer of `hydrate()` that
+   * says it was stored later than now. The least it can be, and 0 for a clock that is behind.
+   */
+  let ahead = 0
 
   function nameOf(url: FetchInput, options: FetchOptions = {}): string | undefined {
     // The headers of a `Request` are not seen here, and they may say whose the answer is.
@@ -209,6 +235,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         scope,
         entry: new WeakRef(origin.entry),
         at: origin.entry.storedAt,
+        own: options !== undefined && personal(options),
       })
     },
 
@@ -219,20 +246,45 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
 
     dehydrate() {
       catchUp()
-      return { v: 1, answers: [...slots].map(([name, { url, data, at }]) => ({ name, url, data, at })) }
+      // A name has the options of its call as they are written. Those that may be a credential
+      // (a header, a scope, a key) must not reach the page: such an answer stays here.
+      const answers = [...slots].filter(([, slot]) => !slot.own)
+      return { v: 1, answers: answers.map(([name, { url, data, at }]) => ({ name, url, data, at })) }
     },
 
     hydrate(data) {
       if (data?.v !== 1 || !Array.isArray(data.answers) || data.answers.length === 0) return false
       // First what happened before: it says nothing of answers that come now.
       catchUp()
-      const fresh = Date.now() + HYDRATED_FRESH
+      const now = Date.now()
+      const dropped = fetcher.begun().at
+      const dated = (one: { at?: unknown }) =>
+        typeof one?.at === 'number' && Number.isFinite(one.at) ? one.at : undefined
+      // An answer from after now: the server's clock is ahead by that much, or more.
+      for (const one of data.answers) ahead = Math.max(ahead, (dated(one) ?? now) - now)
       let took = false
       for (const one of data.answers) {
         // It comes from the page: what is not an answer is left out.
         if (typeof one?.name !== 'string' || typeof one.url !== 'string') continue
-        // A page built long ago says when: without it, the answer is from now.
-        put(one.name, { data: one.data, url: one.url, tags: [], fresh, at: one.at ?? Date.now() })
+        const at = dated(one)
+        /** When the server stored it, by this clock, as late as it can have been. */
+        const here = at === undefined ? undefined : at - ahead
+        // Fetched before a drop of this client, or nothing says when: it may be from before a
+        // write, or another visitor's, as a page that was fetched ahead. The query asks.
+        if (dropped !== undefined && (here === undefined || here <= dropped)) continue
+        const mine = slots.get(one.name)
+        if (mine?.key !== undefined) {
+          // An answer of a call of this client. Only a newer one of the server takes its place.
+          if (here === undefined || (mine.at !== undefined && here < mine.at)) continue
+        } else if (mine && at !== undefined && mine.at !== undefined && at < mine.at) {
+          // An answer of the server, by the same clock.
+          continue
+        }
+        // Just fetched: nothing is asked. A page that was built long ago is shown, and asked for.
+        // Without a time, the answer is from now.
+        const recent = here === undefined || now - here <= HYDRATED_RECENT
+        const fresh = recent ? now + HYDRATED_FRESH : undefined
+        put(one.name, { data: one.data, url: one.url, tags: [], fresh, at: at ?? now })
         took = true
       }
       return took

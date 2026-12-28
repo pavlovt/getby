@@ -40,8 +40,9 @@ function makeClient(options: RequestClientOptions): Client {
   const asked = headers()
   asked.catch(() => {})
   const api = createClient({
-    baseURL: own,
     ...rest,
+    // A path such as `/api` is one of the site's own.
+    baseURL: new URL(rest.baseURL ?? own, own),
     fetch: async (request, init) => {
       let sent = request
       // Only to the site itself, and never over a cookie that the call has set.

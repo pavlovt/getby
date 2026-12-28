@@ -26,8 +26,9 @@ export function eventClient(event: LoadEvent, options: ClientOptions = {}): Clie
   const { cache, ...rest } = options
   // A store that was given could be read by the next visitor's request, and is left out.
   const api = createClient({
-    baseURL: event.url.origin,
     ...rest,
+    // A path such as `/api` is one of the site's own.
+    baseURL: new URL(rest.baseURL ?? event.url.origin, event.url.origin),
     // SvelteKit's `fetch` wants to be called on its own.
     fetch: (request, init) => event.fetch(request, init),
     cache: {

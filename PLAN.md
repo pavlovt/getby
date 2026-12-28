@@ -260,7 +260,7 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
   waits and aborts gets its own reason. An abort is never answered with `staleIfError`.
 - `staleIfError` is each caller's own, and is for a request that fails, not for a status of 500.
 - A request behind a stale answer does not have the caller's signal.
-- `peek`, `set` and `keyOf` do not run `onRequest` or `onError` (since the audit, `peek` runs `onError` when its `onResponse` hook throws). An `onRequest` hook that changes the
+- `peek`, `set` and `keyOf` do not run `onRequest` or `onError` (since the audit, `peek` runs `onError` when its `onResponse` hook throws; since step 21, `set` on a shared client runs `onRequest` on a copy, only to see a credential). An `onRequest` hook that changes the
   URL or a `vary` header makes them miss. `peek` runs `onResponse` (see after the review).
 - `set` gives false and writes nothing for a call that is not one that is cached.
 - The query of the client and of the call are merged by name. A path is joined to `baseURL`:
@@ -908,6 +908,57 @@ Read in the installed Next.js 16.5.3 (`dist/docs`, `dist/server/lib/patch-fetch.
   runtime, a deployment with more than one server, back and forward in the browser. That `cache()` gives
   one client for each request is React's and Next.js's word: no test of the repository counts the clients.
 
+### Found in step 21
+
+The independent read found five problems of design. Each was reproduced with a test that failed first
+(`test/review-21-design.test.ts`), and each choice takes the side that cannot show another visitor's data.
+
+- **`dehydrate()` leaves out an answer of a call with headers, a `scope` or a `key` of its own.** Its
+  name held them as plain text, a token among them. The other way, a name without the values, was not
+  taken: the browser would then show an answer for whatever token or scope its call has, and a name made
+  of a hash of a token can still be checked against a guess. Any header counts, not only those of the
+  credential list: nothing says which header of an app is a secret. `vary` is names, and stays. The body
+  and the URL stay in the name: the browser writes the same, and the answer is in the page anyway. In one
+  client such an answer is still known to a second query. Hydration: the entries render from what was
+  handed over (`<Hydrate>`, `pageClient`), so the server shows what the browser can. A page rendered by
+  hand with the client of the request itself, and a query that the server loaded with `load()`, can still
+  show in the HTML what was not handed over: the docs say so, and say to put what says whose the calls
+  are in the client. Not remembering such an answer outside a browser was tried in thought and left: the
+  tests and a Node app use a `shared: false` client as a browser has it.
+- **A rollback of `change` goes back to what was saved last.** Each change that wrote is kept while any
+  runs, with the change whose value it found. One that fails walks back over those that failed too. It
+  writes only while its own value is still what the query shows: not over a later change, a `set` or an
+  answer of the server.
+- **No rollback after a drop.** The events got `begin()`: a drop counts from when it is called, not from
+  when the store has finished (`dropsBegun(api)` in `src/client.ts`, not a member of a client). A change
+  notes the count when it is called. If it differs when the write fails, or after the value before was
+  written, nothing is put back: the value that was not saved is no longer shown, the memory forgets the
+  call, and the path is dropped. The cost: a change that fails while any other drop of the client began,
+  also one of another path, shows `initial` until the server has answered. Counting only the drops that
+  touch the query's tags needs a log of the drops that began, and was left.
+- **The server is asked once, when the last of the changes that overlap has ended**, not after each
+  failure: the drop of the first would have stopped the rollback of the second.
+- **`hydrate()` compares times.** Not taken: an answer older than the one of a call of this client, or
+  than the hydrated one it has; an answer stored at or before the time the last drop began; after a drop,
+  an answer without `at`. Taken but not fresh: an answer older than a minute (`HYDRATED_RECENT`), which a
+  query shows with `stale` true and asks for, so that a page built ahead shows what its HTML has. With no
+  drop and no `at`, it is from now, as before.
+- **Clock skew.** `at` is the server's clock, the drop and the client's own answers the browser's. A
+  server that is ahead is the unsafe side, so the memory keeps by how much an `at` has been later than
+  now (`ahead`, the least the difference can be) and takes it off every `at` before it compares. The
+  first page of a visit sets it. A browser that is ahead asks once more. What stays open: a browser that
+  is behind by more than its pages have shown, and a page fetched ahead for one visitor that is first
+  shown after another signed in without a drop in between. Closing these needs the time of the fetch by
+  the browser's own clock, which `hydrate()` is not told: the entries of the frameworks could pass it
+  (step 26 reads them).
+- **`api.set` and a credential of `onRequest`: fixed now, narrowly.** On a shared client, for a call with
+  no `scope` and no `key`, `set` runs the `onRequest` hooks on a copy of the request and writes nothing
+  when a credential was added. It breaks no call that was safe, and waiting for step 36 would have left
+  a `set` that gives one visitor's answer to all. The key is still that of the call before the hooks,
+  and `peek`, `keyOf` and `where` still run none: that is step 36's to decide, and is on its list.
+- Changed for a user: 0.15.0. A test of step 16 that hydrated a page from before a drop now fetches one
+  after it.
+
 ### Examples
 
 Asked by the user on 2026-12-28: an example for each integration, and enough of them for everything. An
@@ -1223,6 +1274,13 @@ fewer than four requests. This counts renders, not time or answers: the rule of 
 many times in a row without an answer, should take the place of the count, since an object that changes
 at the user's hand and one that changes at each render differ in that only the second never gets an
 answer shown.
+
+**For step 36, from step 21.** `set` on a shared client now runs the `onRequest` hooks on a copy of the
+request, only to see whether one adds a credential (see "Found in step 21"). The rule that would be
+frozen is still open: the key of `set`, `peek`, `keyOf` and `where` is that of the call before the hooks,
+so a hook that changes the URL or a `vary` header still makes them miss, and a hook now runs once for a
+`set` and once more for the call. Decide them together: either all four run `onRequest`, or none does and
+a `set` on a shared client with such a hook needs a `scope`.
 
 ### The apps of step 39
 

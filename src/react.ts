@@ -77,7 +77,9 @@ export function ToriokiProvider({ client, baseURL, children }: ToriokiProviderPr
   const above = useContext(Context)
   const base = baseURL === undefined ? undefined : String(baseURL)
   const value = useMemo<Provided>(() => {
-    const own = inBrowser() ? client : forRequest(client, { baseURL: base ?? NOWHERE })
+    // A provider above for the same client has its own already, with what was handed to it.
+    const given = above?.of.get(client)
+    const own = given ?? (inBrowser() ? client : forRequest(client, { baseURL: base ?? NOWHERE }))
     return { client: own, of: new Map(above?.of).set(client, own) }
   }, [client, above, base])
   return createElement(Context.Provider, { value }, children)

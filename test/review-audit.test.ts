@@ -73,12 +73,20 @@ describe('found in the read after the audit', () => {
   it('hears an abort while `onRetry` runs', async () => {
     const refused = watched(503)
     const abort = new AbortController()
+    // A hook that waits for something real, as a timer: a promise that nothing holds may be collected
+    // with the whole call, and on Node 22 the abort is then never heard.
+    let held: ReturnType<typeof setTimeout> | undefined
+    const onRetry = () =>
+      new Promise<void>((resolve) => {
+        held = setTimeout(resolve, 60_000)
+      })
     const sent = send(new Request('http://test/a', { signal: abort.signal }), {
       fetch: async () => refused.response,
-      retry: { attempts: 1, delay: 0, onRetry: () => new Promise<void>(() => {}) },
+      retry: { attempts: 1, delay: 0, onRetry },
     })
     setTimeout(() => abort.abort(new Error('left')), 10)
     await expect(sent).rejects.toThrow('left')
+    clearTimeout(held)
     expect(refused.seen.cancelled).toBe(true)
   })
 

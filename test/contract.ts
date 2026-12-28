@@ -456,6 +456,67 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('goes back to what was saved when two changes that overlap both fail', async () => {
+      const { api, server } = setup()
+      const view = make().mount<Row>(api, () => '/todos')
+      await idle(view)
+      // The network is down, so nothing but the rollback says what is shown.
+      server.fail = true
+      const fail: (() => void)[] = []
+      const send = () => new Promise<never>((_, reject) => fail.push(() => reject(new Error('refused'))))
+      const one = view.query.change({ at: '/todos', n: 100 }, send)
+      const two = view.query.change({ at: '/todos', n: 200 }, send)
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 200 }))
+      await vi.waitFor(() => expect(fail).toHaveLength(2))
+      fail[0]!()
+      await expect(one).rejects.toThrow('refused')
+      fail[1]!()
+      await expect(two).rejects.toThrow('refused')
+      await idle(view)
+      expect(view.last.current).toEqual({ at: '/todos', n: 1 })
+      view.unmount()
+    })
+
+    it('puts nothing back when a change fails after a drop', async () => {
+      const { api } = setup()
+      const view = make().mount<Row>(api, () => '/todos')
+      await idle(view)
+      let fail = () => {}
+      const written = view.query.change(
+        { at: '/todos', n: 100 },
+        () => new Promise<never>((_, reject) => (fail = () => reject(new Error('refused')))),
+      )
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 100 }))
+      // Everything is dropped, as when another visitor signs in, and the query loads again.
+      await api.invalidate()
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 2 }))
+      const from = view.seen.length
+      fail()
+      await expect(written).rejects.toThrow('refused')
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 3 }))
+      // The value from before the drop is never shown again.
+      expect(view.seen.slice(from).some((read) => read.current?.n === 1)).toBe(false)
+      view.unmount()
+    })
+
+    it('shows an answer of the server that was fetched long ago, and asks for it again', async () => {
+      const server = setup()
+      await server.api('/todos')
+      const carried = JSON.parse(JSON.stringify(server.api.dehydrate()))
+      for (const answer of carried.answers) answer.at -= 3 * 24 * 3600 * 1000
+
+      const { api, gets } = setup()
+      api.hydrate(carried)
+      const view = make().mount<Row>(api, () => '/todos')
+      // What the HTML of the page has, at the first read.
+      expect(view.seen[0]!.current).toEqual({ at: '/todos', n: 1 })
+      await vi.waitFor(() => expect(gets()).toBe(1))
+      await idle(view)
+      expect(view.last.current).toEqual({ at: '/todos', n: 1 })
+      expect(view.query.stale).toBe(false)
+      view.unmount()
+    })
+
     it('gives the state of a write', async () => {
       const { api } = setup()
       let fail = false

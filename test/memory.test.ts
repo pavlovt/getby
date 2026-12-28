@@ -343,6 +343,12 @@ describe('dehydrate and hydrate', () => {
     await api.invalidate('/elsewhere')
     expect(api.known('/users/1')).toBeUndefined()
 
+    // What was fetched before the drop is not taken again: only a page from after it.
+    api.hydrate(server.api.dehydrate())
+    expect(api.known('/users/1')).toBeUndefined()
+    await new Promise((resolve) => setTimeout(resolve, 3))
+    await server.api('/todos', { cache: 'reload' })
+    await server.api('/users/1', { cache: 'reload' })
     api.hydrate(server.api.dehydrate())
     await api.create().set('/users/1', 'new')
     expect(api.known('/users/1')).toBeUndefined()

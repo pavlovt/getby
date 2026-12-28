@@ -1,5 +1,5 @@
 import { type CacheOptions, type CacheSetting, cacheInfo, type Entry, joinNames } from './cache.js'
-import type { Client, ClientOptions, TypedClient } from './client.js'
+import { type Client, type ClientOptions, dropsBegun, type TypedClient } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
@@ -200,6 +200,17 @@ const LONGEST_WAIT = 2 ** 31 - 1
 const touches = (tags: readonly string[], dropped: readonly string[]) =>
   dropped.some((tag) => tags.includes(tag))
 
+/** A `change` that wrote: what it found, what it showed, and how many drops had begun when it was called. */
+interface Changed<T> {
+  name: string
+  before: T | undefined
+  next: T
+  drops: number
+  failed: boolean
+  /** The change that wrote `before`, while it ran or after it failed. */
+  earlier: Changed<T> | undefined
+}
+
 /** Runs `again` when the tab is shown again or the network returns. Gives the function that stops. */
 function watchReturn(again: () => void): () => void {
   const page = typeof document === 'undefined' ? undefined : document
@@ -285,6 +296,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     let changing = 0
     /** One write after another, so that a function gets what the one before left. */
     let writes: Promise<unknown> = Promise.resolve()
+    /** The changes since the first of those that run, so that one that fails knows what was saved. */
+    let changes: Changed<T>[] = []
+    /** The paths of changes that failed: the server is asked when none runs any more. */
+    const owed = new Map<string, { url: string | URL; base: ClientOptions }>()
 
     /** When the answer that is shown was stored, and whether it is known to be old. */
     let at: number | undefined
@@ -416,7 +431,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       has = true
       data = found.data
       at = theirs ? theirs.storedAt : own!.at
-      old = false
+      // An answer of the server that is not just fetched, as of a page built ahead, is asked for.
+      old = theirs?.hydrated === true && !theirs.fresh
       owner = {
         id: name,
         key: found.key,
@@ -751,18 +767,32 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       return done
     }
 
-    const put = async (name: string, url: string | URL, base: ClientOptions, value: T) => {
+    /** `allowed`, of a rollback: asked before and after the write. False: it did not hold, and nothing is shown. */
+    const put = async (
+      name: string,
+      url: string | URL,
+      base: ClientOptions,
+      value: T,
+      allowed: () => boolean = () => true,
+    ): Promise<boolean> => {
       let where: Whereabouts
       writing++
       try {
         where = await api.where(url, base)
+        if (!allowed()) return false
         await api.set(url, value, base)
       } finally {
         writing--
       }
+      if (!allowed()) {
+        // A drop began while it was written, and may have passed this key already.
+        api.forget(url, base)
+        await api.invalidate({ exact: where.url })
+        return false
+      }
       if (id !== name) {
         if (active) remember(name, value, where, Date.now())
-        return
+        return true
       }
       next()
       place = where
@@ -771,27 +801,43 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       loading = false
       update()
       arm()
+      return true
     }
 
-    /** After a write that failed: what was there before, and then what the server says. */
-    const undo = async (
-      name: string,
-      url: string | URL,
-      base: ClientOptions,
-      done: { before: T | undefined; next: T },
-    ) => {
-      if (done.before !== undefined) await put(name, url, base, done.before)
-      else {
+    /**
+     * After a write that failed: what was saved last comes back, if the value of this change is
+     * still what is shown and no drop began since the change did. The value before may be that of
+     * a change that failed too, and after a drop it may be another visitor's: neither is written.
+     * The server is asked when the last change has ended.
+     */
+    const undo = async (url: string | URL, base: ClientOptions, mine: Changed<T>) => {
+      const { name } = mine
+      mine.failed = true
+      owed.set(name, { url, base })
+      const allowed = () => dropsBegun(api) === mine.drops
+      const shows = () => has && owner?.id === name && data === mine.next
+      /** The value that was not saved goes, and nothing takes its place. */
+      const clear = () => {
         api.forget(url, base)
         remembered.delete(name)
-        if (has && owner?.id === name && data === done.next) {
-          has = false
-          data = undefined
-          owner = undefined
-          update()
-        }
+        if (!shows()) return
+        has = false
+        data = undefined
+        owner = undefined
+        update()
       }
-      await api.invalidate({ exact: (await api.where(url, base)).url })
+      if (!allowed()) return clear()
+      if (id !== name) {
+        // The query is elsewhere: what is kept of this source may be a later value, so it is asked for.
+        api.forget(url, base)
+        remembered.delete(name)
+        return
+      }
+      // A later change, a `set` or the server wrote over it.
+      if (!shows()) return
+      let before = mine.before
+      for (let earlier = mine.earlier; earlier?.failed; earlier = earlier.earlier) before = earlier.before
+      if (before === undefined || !(await put(name, url, base, before, allowed))) clear()
     }
 
     const query: Query<T, any> = {
@@ -845,17 +891,35 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
         const name = id
         const { url, ...rest } = call!
         const base = { ...rest, cache: cacheOf(rest.cache, shared, false) }
+        const drops = dropsBegun(api)
         changing++
         try {
           const done = await write(name, url, base, value)
+          // The change whose value this one found: if that one fails too, its value was never saved.
+          const earlier = done && changes.findLast((one) => one.name === name && one.next === done.before)
+          const mine = done && { ...done, name, drops, failed: false, earlier }
+          if (mine) changes.push(mine)
           try {
             return await send()
           } catch (failure) {
-            if (done) await undo(name, url, base, done)
+            if (mine) await undo(url, base, mine)
             throw failure
           }
         } finally {
           changing--
+          if (changing === 0) {
+            changes = []
+            const paths = [...owed.values()]
+            owed.clear()
+            // What the server says, once: a request between two changes would show neither.
+            for (const path of paths) {
+              try {
+                await api.invalidate({ exact: (await api.where(path.url, path.base)).url })
+              } catch (error) {
+                console.error(error)
+              }
+            }
+          }
           if (!busy) arm()
         }
       },

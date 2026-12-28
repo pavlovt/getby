@@ -36,6 +36,10 @@ export interface Events {
   emit(event: ClientEvent): void
   /** How many `invalidate` events there were: who was not listening sees that it missed one. */
   readonly drops: number
+  /** A drop begins: the store is still asked, and the event comes after. */
+  begin(): void
+  /** How many drops have begun, and when the last one did. A count that differs: a drop began since. */
+  readonly begun: { count: number; at: number | undefined }
   /** What happened since `from`, for who follows the events without listening. */
   changes(from?: number): Changes
 }
@@ -46,8 +50,17 @@ export function createEvents(): Events {
   const subscriptions = new Set<{ listener: Listener }>()
   let drops = 0
   let count = 0
+  let begun = 0
+  let begunAt: number | undefined
   const log: Change[] = []
   return {
+    begin() {
+      begun++
+      begunAt = Date.now()
+    },
+    get begun() {
+      return { count: begun, at: begunAt }
+    },
     get drops() {
       return drops
     },

@@ -194,6 +194,11 @@ export interface Fetcher {
   answer(entry: Entry, init?: FetchOptions): Promise<Response>
   /** How many drops there were, in this client and those made with `create()`. */
   drops(): number
+  /**
+   * How many drops have begun, and when the last one did. A drop takes as long as the store does:
+   * what is written back or taken from a page in that time may be from before it.
+   */
+  begun(): { count: number; at: number | undefined }
   /** The events since `from`, for who follows them without listening. */
   changes(from?: number): Changes
   /**
@@ -697,6 +702,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
   async function drop(tags: readonly string[]): Promise<void> {
     if (tags.length === 0) return
+    events.begin()
     detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)))
     await store.deleteTags(tags)
     events.emit({ type: 'invalidate', tags })
@@ -965,6 +971,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       try {
         if ((await run()) === false) return false
         renewal.count++
+        // What runs now was sent with the credential before: no call from here on waits for it.
+        detach(() => true)
         return true
       } catch (error) {
         await report(error, true)
@@ -1081,10 +1089,29 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     return located && { located, request, resolved }
   }
 
+  /**
+   * The safety rule for a `set`: whether an `onRequest` hook adds a credential to a call that a
+   * shared cache would keep for everyone. The call itself is not kept then, so nothing is written
+   * for it by hand either. The hooks get a copy: the key stays that of the call as it is written.
+   */
+  async function signedByHook(found: { located: Located; request: Request; resolved: Resolved }) {
+    const { located, resolved } = found
+    const { options: cache } = resolved.cache
+    if (resolved.hooks.onRequest.length === 0) return false
+    if (!(family.shared || cache.shared === true) || located.scope !== undefined || cache.key) return false
+    let request = found.request.clone()
+    for (const hook of resolved.hooks.onRequest) {
+      const other = await hook({ request, options: resolved.options })
+      if (other instanceof Request) request = other
+    }
+    return hasCredentials(request.headers)
+  }
+
   /** Writes an answer by hand. */
   async function put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined> {
     const found = await find(input, init)
     if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return undefined
+    if (await signedByHook(found)) return undefined
     // The names of what is kept stay: a drop of one of them finds what is written here too.
     const { key, tags, ttl, url, names, scope } = joined(found.located, await read(found.located.key))
     const headers = new Headers(answer.headers)
@@ -1163,6 +1190,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     },
 
     drops: () => events.drops,
+    begun: () => events.begun,
 
     changes: (from) => events.changes(from),
 

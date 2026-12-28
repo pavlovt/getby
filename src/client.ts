@@ -164,6 +164,17 @@ export function forRequest<C extends object>(api: C, first: ClientOptions): C {
   return make(first) as C
 }
 
+/** The fetcher of each client, for what the layers above ask that is not a part of a client. */
+const fetchers = new WeakMap<object, Fetcher>()
+
+/**
+ * How many drops of `api` have begun. A drop takes as long as the store does, and its event comes
+ * after: a count that differs says that one began since, also while it still runs.
+ */
+export function dropsBegun(api: Client): number {
+  return fetchers.get(api)?.begun().count ?? api.drops()
+}
+
 /** The clients whose cache is shared between visitors: they remember nothing. */
 const sharing = new WeakSet<object>()
 
@@ -353,11 +364,17 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   makers.set(members, (first) => {
     // `create()` cannot set these, so they are taken from the first client here.
     const { namespace, maxBodySize } = typeof layers[0]!.cache === 'object' ? layers[0]!.cache : {}
-    return layers.reduce<Client>(
+    const made = layers.reduce<Client>(
       (client, layer) => client.create(layer),
       createClient({ ...first, cache: { shared: false, namespace, maxBodySize } }),
     )
+    // A `baseURL` such as `/api` is of the page, and a server has none: it is of the origin given.
+    const base = layers.reduce<string | URL | undefined>((value, layer) => layer.baseURL ?? value, undefined)
+    return base !== undefined && first.baseURL !== undefined
+      ? made.create({ baseURL: new URL(base, first.baseURL) })
+      : made
   })
   if (fetcher.shared) sharing.add(members)
+  fetchers.set(members, fetcher)
   return members as Client
 }
