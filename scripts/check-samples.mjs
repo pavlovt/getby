@@ -38,6 +38,8 @@ const context = {
   query: "typeof import('torioki/svelte').query",
   selected: '{ id: number | null }',
   answers: "import('torioki').Dehydrated",
+  todos: "import('torioki/svelte').Query<Todo[]>",
+  id: 'number',
   $state: '<T>(value: T) => T',
   apiPaths: "typeof import('./api-paths.ts').apiPaths",
 }
@@ -46,7 +48,8 @@ const known = { ...context, api: "import('torioki').TypedClient<import('./schema
 /** The types a sample uses without declaring them. One that it declares itself is left out. */
 const types = {
   User: '{ id: number; name: string }',
-  Todo: '{ id: number; title: string }',
+  Todo: '{ id: number; title: string; done: boolean }',
+  Job: '{ status: string }',
   Api: 'Record<string, never>',
 }
 

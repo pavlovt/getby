@@ -43,7 +43,25 @@ export interface QueryOptions<T = unknown> extends SharedCache {
    * In a browser the client remembers them too, for every query.
    */
   max?: number
+  /**
+   * While read, and while the page is shown: ask again this many milliseconds after the last answer
+   * or failure, whatever the `staleTime`. A function gets the data and can stop it with `false`.
+   */
+  refetchInterval?: number | ((data: T | undefined) => number | false)
+  /** Only with `SelectOptions`, which give `current` another type. */
+  select?: never
 }
+
+/** The options of a query that shows a part of its answer, or something made of it. */
+export type SelectOptions<T, R> = Omit<QueryOptions<T>, 'initial' | 'select'> & {
+  /** `current` is what this gives for the data. The cache and `set` have the whole of it. */
+  select: (data: T) => R
+  /** What `current` is while there is no answer. It is not given to `select`. */
+  initial?: R
+}
+
+/** A value, or what to make of the old one. A function that gives `undefined` changes nothing. */
+export type NewValue<T> = T | ((old: T | undefined) => T | undefined)
 
 export interface Query<T = unknown, C = T | undefined> {
   /** The data, or `initial`. */
@@ -52,12 +70,24 @@ export interface Query<T = unknown, C = T | undefined> {
   readonly loading: boolean
   /** What the last request threw. The data stays. */
   readonly error: unknown
+  /**
+   * What is shown is known to be old: kept longer than its `staleTime`, of a path that was just
+   * dropped and is not here again yet, or of the source before (`keepPrevious`).
+   */
+  readonly stale: boolean
+  /** When the answer that is shown was stored, in milliseconds since 1970. */
+  readonly storedAt: number | undefined
   /** Always makes a request. Never rejects: a failure is in `error`. */
   refetch(): Promise<void>
   /** Drops the path of this URL with any query, so every page and filter of a list. */
   invalidate(): Promise<void>
   /** Writes the cache: every query of this URL shows it. */
-  set(value: T): Promise<void>
+  set(value: NewValue<T>): Promise<void>
+  /**
+   * Shows `value` now and runs `write`. When it fails, the value before comes back, the path is
+   * fetched again, and the failure is thrown.
+   */
+  change<R>(value: NewValue<T>, write: () => R | PromiseLike<R>): Promise<R>
   /**
    * Fetches now for the present source, unless a fresh answer is kept, and gives what `current`
    * is then. Also on a server, and with nobody reading. Never rejects: a failure is in `error`.
@@ -128,6 +158,24 @@ export interface CreateQuery {
     source: () => S,
     options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I },
   ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
+  <A extends Client | TypedClient<any>, const S extends SourceOf<A>, R>(
+    api: A,
+    source: () => S,
+    options: SelectOptions<Held<A, S, undefined>, R> & { initial: R },
+  ): Query<Held<A, S, undefined>, R>
+  <A extends Client | TypedClient<any>, const S extends SourceOf<A>, R>(
+    api: A,
+    source: () => S,
+    options: SelectOptions<Held<A, S, undefined>, R>,
+  ): Query<Held<A, S, undefined>, R | undefined>
+  <T, R>(
+    api: Client,
+    source: () => TypedSource<T>,
+    options: SelectOptions<T, R> & { initial: R },
+  ): Query<T, R>
+  <T, R>(api: Client, source: () => TypedSource<T>, options: SelectOptions<T, R>): Query<T, R | undefined>
+  <T, R>(api: Client, source: () => QuerySource, options: SelectOptions<T, R> & { initial: R }): Query<T, R>
+  <T, R>(api: Client, source: () => QuerySource, options: SelectOptions<T, R>): Query<T, R | undefined>
   <T>(api: Client, source: () => TypedSource<T>, options: QueryOptions<T> & { initial: T }): Query<T, T>
   <T>(api: Client, source: () => TypedSource<T>, options?: QueryOptions<T>): Query<T>
   <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> & { initial: T }): Query<T, T>
@@ -145,6 +193,7 @@ interface Remembered<T> {
   key: string | undefined
   tags: readonly string[]
   scope: string | undefined
+  at: number | undefined
 }
 
 type Kept = Pick<Whereabouts, 'key' | 'tags' | 'scope'>
@@ -207,8 +256,23 @@ function watchReturn(again: () => void): () => void {
  * query knows is in plain variables, and the readers are told to read again.
  */
 export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
-  const query = <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> = {}): Query<T, any> => {
-    const { initial, keepPrevious = false, refetchOnFocus = false, max = 50, ...shared } = options
+  const query = <T>(
+    api: Client,
+    source: () => QuerySource,
+    options: Omit<QueryOptions<T>, 'select' | 'initial'> & {
+      select?: (data: T) => unknown
+      initial?: unknown
+    } = {},
+  ): Query<T, any> => {
+    const {
+      initial,
+      keepPrevious = false,
+      refetchOnFocus = false,
+      max = 50,
+      refetchInterval,
+      select,
+      ...shared
+    } = options
 
     /** The answers by the identity of their source, the one used last at the end. */
     const remembered = new Map<string, Remembered<T>>()
@@ -235,6 +299,16 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     let latest: Entry | undefined
     let running: Promise<void> = Promise.resolve()
     let writing = 0
+    /** Writes of `change` that run: nothing is asked in between them by itself. */
+    let changing = 0
+    /** One write after another, so that a function gets what the one before left. */
+    let writes: Promise<unknown> = Promise.resolve()
+
+    /** When the answer that is shown was stored, and whether it is known to be old. */
+    let at: number | undefined
+    let old = false
+    let chosen: { value: unknown } | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
 
     let active = false
     let due = false
@@ -243,6 +317,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     let seen = api.drops()
 
     const next = () => {
+      clearTimeout(timer)
       busy = false
       latest = undefined
       controller?.abort()
@@ -274,9 +349,9 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       }
     }
 
-    const remember = (name: string, value: T, where: Kept) => {
+    const remember = (name: string, value: T, where: Kept, stored: number | undefined) => {
       remembered.delete(name)
-      remembered.set(name, { data: value, key: where.key, tags: where.tags, scope: where.scope })
+      remembered.set(name, { data: value, key: where.key, tags: where.tags, scope: where.scope, at: stored })
       for (const oldest of remembered.keys()) {
         if (remembered.size <= max) break
         remembered.delete(oldest)
@@ -287,12 +362,34 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
      * Of the source that `id` names. An answer that says the same as the one shown keeps its
      * object, so that who compares `current` sees no change. `exact`: the value itself.
      */
-    const show = (name: string, value: T, where: Kept, exact = false) => {
+    const show = (name: string, value: T, where: Kept, stored = Date.now(), isOld = false, exact = false) => {
       if (!exact && has && owner?.id === name && sameData(data, value)) value = data as T
       has = true
       data = value
+      at = stored
+      old = isOld
       owner = { id: name, key: where.key, scope: where.scope, frame, adopt: false, fresh: false }
-      remember(name, value, where)
+      remember(name, value, where, stored)
+    }
+
+    /** How long until the next request of `refetchInterval`. 0: none. */
+    const interval = () => {
+      const ms =
+        typeof refetchInterval === 'function' ? refetchInterval(has ? data : undefined) : refetchInterval
+      return ms && ms > 0 ? ms : 0
+    }
+
+    /** Starts the wait for the next request of `refetchInterval`, after an answer or a failure. */
+    const arm = () => {
+      clearTimeout(timer)
+      const ms = active && id !== undefined ? interval() : 0
+      if (!ms) return
+      timer = setTimeout(() => {
+        // A hidden page asks nothing: it catches up when it is shown.
+        if (!active || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
+        if (busy || changing > 0) arm()
+        else void load(true)
+      }, ms)
     }
 
     /** The options of the present call as the client gets them, without what a request adds. */
@@ -317,6 +414,8 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       if (!found) return false
       has = true
       data = found.data
+      at = theirs ? theirs.storedAt : own!.at
+      old = false
       owner = {
         id: name,
         key: found.key,
@@ -325,7 +424,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
         adopt: theirs?.hydrated ?? false,
         fresh: theirs?.fresh ?? false,
       }
-      if (own) remember(name, own.data, own)
+      if (own) remember(name, own.data, own, own.at)
       return true
     }
 
@@ -400,6 +499,8 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       if (took) {
         has = true
         data = news!.data
+        at = news!.storedAt
+        old = false
         owner = { id: name, key: undefined, scope: undefined, frame, adopt: true, fresh: true }
         error = undefined
       }
@@ -450,13 +551,13 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             const kept = await api.peek<T>(url, base)
             if (!current()) return
             if (kept) {
-              show(name, kept.data, where)
+              show(name, kept.data, where, kept.storedAt, kept.stale)
               if (!kept.stale) {
                 // Written while it was read, and newer than what was read.
                 for (let entry = latest; entry; entry = latest === entry ? undefined : latest) {
                   const value = await api.read<T>(entry, rest)
                   if (!current()) return
-                  show(name, value, where)
+                  show(name, value, where, entry.storedAt)
                 }
                 error = undefined
                 return
@@ -467,6 +568,8 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
 
           let value: T | undefined
           let from: Entry | undefined
+          let stored: number | undefined
+          let dated = false
           let failure: unknown
           let failed = false
           try {
@@ -477,7 +580,10 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             const call = { ...rest, cache, invalidates: false, signal, ignoreResponseError: false } as const
             const raw = await api.raw<T>(url, call)
             value = raw.data
-            from = cacheInfo(raw.response)?.entry
+            const info = cacheInfo(raw.response)
+            from = info?.entry
+            stored = info?.storedAt
+            dated = info?.stale ?? false
           } catch (thrown) {
             failed = true
             failure = thrown
@@ -488,10 +594,12 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             value = await api.read<T>(entry, rest)
             if (!current()) return
             from = entry
+            stored = entry.storedAt
+            dated = false
             failed = false
           }
           if (failed) throw failure
-          show(name, value as T, where)
+          show(name, value as T, where, stored, dated)
           error = undefined
         } catch (thrown) {
           if (current()) error = thrown
@@ -502,6 +610,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             controller = undefined
             loading = false
             if (!silent) update()
+            arm()
           }
         }
       })()
@@ -518,7 +627,11 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
           if (touches(answer.tags, event.tags)) remembered.delete(name)
         }
         // The old data stays while the new is fetched.
-        if (id !== undefined && place && touches(place.tags, event.tags)) void load(false)
+        if (id !== undefined && place && touches(place.tags, event.tags)) {
+          old = true
+          void load(false)
+          update()
+        }
         return
       }
       // What this query writes, it shows itself.
@@ -539,11 +652,12 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
         apply()
         loading = false
         update()
+        arm()
       }
       api.read<T>(event.entry, call).then(
         (value) =>
           settle(() => {
-            show(name, value, where)
+            show(name, value, where, event.entry.storedAt)
             error = undefined
           }),
         (thrown) =>
@@ -570,11 +684,15 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       schedule()
       const off = api.subscribe(hear)
       const offHydrate = api.onHydrate(hydrated)
-      const stop = refetchOnFocus
-        ? watchReturn(() => {
-            if (active && id !== undefined) void load(false)
-          })
-        : undefined
+      const stop =
+        refetchOnFocus || refetchInterval !== undefined
+          ? watchReturn(() => {
+              if (!active || id === undefined || changing > 0) return
+              // What an interval would have asked while the page was away is asked now.
+              if (interval()) void load(true)
+              else if (refetchOnFocus) void load(false)
+            })
+          : undefined
       return () => {
         active = false
         update = () => {}
@@ -593,10 +711,82 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       sync()
     }
 
+    /** What `current` is. An answer of `select` that says the same as the last keeps its object. */
+    const shown = () => {
+      if (!has) return initial
+      if (!select) return data
+      const value = select(data as T)
+      if (!chosen || !sameData(chosen.value, value)) chosen = { value }
+      return chosen.value
+    }
+
+    /**
+     * Writes the cache and shows it, after the writes before. `name`, `url` and `base` are those of
+     * the source when it was asked. Gives what was there and what is there now.
+     */
+    const write = (name: string, url: string | URL, base: ClientOptions, value: NewValue<T>) => {
+      const run = async () => {
+        const before =
+          has && owner?.id === name
+            ? (data as T)
+            : (api.known<T>(url, base)?.data ?? (await api.peek<T>(url, base))?.data)
+        const next = typeof value === 'function' ? (value as (old?: T) => T | undefined)(before) : value
+        if (next === undefined) return undefined
+        await put(name, url, base, next)
+        return { before, next }
+      }
+      const done = writes.then(run, run)
+      writes = done.catch(() => {})
+      return done
+    }
+
+    const put = async (name: string, url: string | URL, base: ClientOptions, value: T) => {
+      let where: Whereabouts
+      writing++
+      try {
+        where = await api.where(url, base)
+        await api.set(url, value, base)
+      } finally {
+        writing--
+      }
+      if (id !== name) {
+        if (active) remember(name, value, where, Date.now())
+        return
+      }
+      next()
+      place = where
+      show(name, value, where, Date.now(), false, true)
+      error = undefined
+      loading = false
+      update()
+      arm()
+    }
+
+    /** After a write that failed: what was there before, and then what the server says. */
+    const undo = async (
+      name: string,
+      url: string | URL,
+      base: ClientOptions,
+      done: { before: T | undefined; next: T },
+    ) => {
+      if (done.before !== undefined) await put(name, url, base, done.before)
+      else {
+        api.forget(url, base)
+        remembered.delete(name)
+        if (has && owner?.id === name && data === done.next) {
+          has = false
+          data = undefined
+          owner = undefined
+          update()
+        }
+      }
+      await api.invalidate({ exact: (await api.where(url, base)).url })
+    }
+
     return {
       get current() {
         read()
-        return has ? data : initial
+        return shown()
       },
       get loading() {
         read()
@@ -605,6 +795,14 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       get error() {
         read()
         return error
+      },
+      get stale() {
+        read()
+        return has && (old || owner?.id !== id)
+      },
+      get storedAt() {
+        read()
+        return has ? at : undefined
       },
 
       async refetch() {
@@ -622,40 +820,103 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
         if (active) await running
       },
 
-      async set(value: T) {
+      set(value: NewValue<T>) {
         sync()
-        if (id === undefined) return
+        if (id === undefined) return Promise.resolve()
+        const { url, ...rest } = call!
+        return write(id, url, { ...rest, cache: cacheOf(rest.cache, shared, false) }, value).then(() => {})
+      },
+
+      async change<R>(value: NewValue<T>, send: () => R | PromiseLike<R>): Promise<R> {
+        sync()
+        // With the source off nothing is shown, and nothing has to come back.
+        if (id === undefined) return send()
         const name = id
         const { url, ...rest } = call!
         const base = { ...rest, cache: cacheOf(rest.cache, shared, false) }
-        let where: Whereabouts
-        writing++
+        changing++
         try {
-          where = await api.where(url, base)
-          await api.set(url, value, base)
+          const done = await write(name, url, base, value)
+          try {
+            return await send()
+          } catch (failure) {
+            if (done) await undo(name, url, base, done)
+            throw failure
+          }
         } finally {
-          writing--
+          changing--
+          if (!busy) arm()
         }
-        if (id !== name) {
-          if (active) remember(name, value, where)
-          return
-        }
-        next()
-        place = where
-        show(name, value, where, true)
-        error = undefined
-        loading = false
-        update()
       },
 
       async load() {
         sync()
         // A load that runs for this source is the one to wait for.
         if (id !== undefined) await (busy ? running : load(false))
-        return has ? data : initial
+        return shown()
       },
     }
   }
   // The types of a client that knows its API are checked where it is called: it runs as any other.
   return query as CreateQuery
+}
+
+/** The state of a write, such as a form that is sent. */
+export interface Action<Input = void, Out = unknown> {
+  /** Runs it. It never rejects: a failure is in `error`, and the promise gives `undefined`. */
+  run(input: Input): Promise<Out | undefined>
+  /** A run has not ended. */
+  readonly pending: boolean
+  /** What the run that was started last threw. */
+  readonly error: unknown
+}
+
+export type CreateAction = <A extends Client | TypedClient<any>, Input = void, Out = unknown>(
+  api: A,
+  write: (input: Input, api: A) => Out | PromiseLike<Out>,
+) => Action<Input, Out>
+
+/** Makes `action` for a framework, as `createQuery` makes `query`. */
+export function createAction(createSubscriber: CreateSubscriber): CreateAction {
+  return <A extends Client | TypedClient<any>, Input, Out>(
+    api: A,
+    write: (input: Input, api: A) => Out | PromiseLike<Out>,
+  ): Action<Input, Out> => {
+    let runs = 0
+    let latest = 0
+    let error: unknown
+    let update: () => void = () => {}
+    const subscribe = createSubscriber((notify) => {
+      update = notify
+      return () => {
+        update = () => {}
+      }
+    })
+
+    return {
+      async run(input) {
+        const mine = ++latest
+        runs++
+        error = undefined
+        update()
+        try {
+          return await write(input, api)
+        } catch (thrown) {
+          if (mine === latest) error = thrown
+          return undefined
+        } finally {
+          runs--
+          update()
+        }
+      },
+      get pending() {
+        subscribe()
+        return runs > 0
+      },
+      get error() {
+        subscribe()
+        return error
+      },
+    }
+  }
 }

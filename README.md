@@ -155,7 +155,10 @@ with `url` and the options of a call, or `null`, `undefined` or `false` for "do 
 - `refetch()`, `invalidate()` and `set(value)` do what they say. `invalidate()` drops the path with any query.
 - A query that is made later shows a known answer at its first read. For a page that a server renders,
   `api.dehydrate()` and `api.hydrate()` hand the answers to the browser.
-- Options: `initial`, `keepPrevious`, `refetchOnFocus`, `max` (50 kept answers), and the cache options.
+- Options: `initial`, `keepPrevious`, `refetchOnFocus`, `refetchInterval`, `select`, `max` (50 kept answers), and
+  the cache options.
+- `change(value, write)` shows a value while the write runs, and `action(api, write)` gives a form its `pending`
+  and `error`.
 
 ## With Hino
 
@@ -220,7 +223,7 @@ export const todos = resource(
   asks without end.
 - On Cloudflare Workers, make the client in the request. A client shared between requests has not been tried.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
-  infinite queries, optimistic updates, devtools, entries for Next.js and Nuxt, events between tabs.
+  infinite queries, devtools, entries for Next.js and Nuxt, events between tabs.
 
 ## License
 

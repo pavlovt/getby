@@ -13,12 +13,14 @@ export interface Known<T = unknown> {
   hydrated: boolean
   /** It came with `hydrate()` a moment ago: the server has just fetched it. */
   fresh: boolean
+  /** When the answer was stored, in milliseconds since 1970. */
+  storedAt?: number | undefined
 }
 
 /** What `api.dehydrate()` gives and `api.hydrate()` takes: plain data, for the framework to carry. */
 export interface Dehydrated {
   v: 1
-  answers: { name: string; url: string; data: unknown }[]
+  answers: { name: string; url: string; data: unknown; at?: number | undefined }[]
 }
 
 /** Where an answer is kept, and the entry it was parsed from. */
@@ -39,6 +41,7 @@ interface Slot {
   entry?: WeakRef<Entry>
   /** Of `hydrate()`: until when it counts as fresh. */
   fresh?: number
+  at?: number | undefined
 }
 
 /** How many answers a client remembers. The one used longest ago goes first. */
@@ -172,9 +175,9 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       const slot = slots.get(name)
       if (!slot) return undefined
       put(name, slot)
-      const { data, key, tags, scope } = slot
+      const { data, key, tags, scope, at } = slot
       const fresh = slot.fresh !== undefined && Date.now() < slot.fresh
-      return { data, key, tags, scope, hydrated: key === undefined, fresh }
+      return { data, key, tags, scope, hydrated: key === undefined, fresh, storedAt: at }
     },
 
     take(url, options, data, origin, before) {
@@ -199,6 +202,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         tags,
         scope,
         entry: new WeakRef(origin.entry),
+        at: origin.entry.storedAt,
       })
     },
 
@@ -209,7 +213,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
 
     dehydrate() {
       catchUp()
-      return { v: 1, answers: [...slots].map(([name, { url, data }]) => ({ name, url, data })) }
+      return { v: 1, answers: [...slots].map(([name, { url, data, at }]) => ({ name, url, data, at })) }
     },
 
     hydrate(data) {
@@ -217,8 +221,9 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       // First what happened before: it says nothing of answers that come now.
       catchUp()
       const fresh = Date.now() + HYDRATED_FRESH
-      for (const { name, url, data: answer } of data.answers)
-        put(name, { data: answer, url, tags: [], fresh })
+      // A page built long ago says when: without it, the answer is from now.
+      for (const { name, url, data: answer, at } of data.answers)
+        put(name, { data: answer, url, tags: [], fresh, at: at ?? Date.now() })
       return true
     },
   }

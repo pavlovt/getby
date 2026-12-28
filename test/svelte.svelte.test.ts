@@ -3,8 +3,8 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import type { QueryOptions, QuerySource } from '../src/reactive.js'
-import { type Query, query } from '../src/svelte.js'
-import { contract, type Seen } from './contract.js'
+import { action, type Query, query } from '../src/svelte.js'
+import { contract, type Options, type Seen } from './contract.js'
 
 interface Row {
   at: string
@@ -270,8 +270,8 @@ contract('torioki/svelte', () => ({
       },
     }
   },
-  mount<T>(api: Client, source: () => QuerySource, options?: QueryOptions<T>) {
-    const q: Query<T> = query<T>(api, source, options)
+  mount<T>(api: Client, source: () => QuerySource, options?: Options<T>) {
+    const q: Query<T> = query<T>(api, source, options as QueryOptions<T>)
     const seen: Seen<T>[] = []
     const unmount = $effect.root(() => {
       $effect(() => {
@@ -286,6 +286,27 @@ contract('torioki/svelte', () => ({
         flushSync()
         return seen.at(-1)!
       },
+      unmount,
+    }
+  },
+  action<I, O>(api: Client, write: (input: I) => Promise<O>) {
+    const state = action(api, write)
+    const seen: { pending: boolean; error: unknown }[] = []
+    const unmount = $effect.root(() => {
+      $effect(() => {
+        seen.push({ pending: state.pending, error: state.error })
+      })
+    })
+    flushSync()
+    return {
+      action: {
+        run(input: I) {
+          const done = state.run(input)
+          flushSync()
+          return done.finally(() => flushSync())
+        },
+      },
+      seen,
       unmount,
     }
   },

@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { type ClientOptions, createClient, ToriokiError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import { type CreateSubscriber, createQuery, type Query, type QuerySource } from '../src/reactive.js'
+import {
+  type CreateSubscriber,
+  createQuery,
+  type NewValue,
+  type Query,
+  type QuerySource,
+} from '../src/reactive.js'
 
 interface Row {
   at: string
@@ -583,6 +589,28 @@ describe('`set`', () => {
   })
 })
 
+describe('`refetchInterval` on a page', () => {
+  it('asks nothing while the page is hidden, and at once when it is shown', async () => {
+    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    vi.stubGlobal('document', document)
+    const { api, query, watch, gets } = setup()
+    const q = query<Row>(api, () => '/todos', { refetchInterval: 10 })
+    const view = watch(q)
+    await view.idle()
+    document.visibilityState = 'hidden'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const hidden = gets()
+    await new Promise((resolve) => setTimeout(resolve, 40))
+    expect(gets()).toBe(hidden)
+    document.visibilityState = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.waitFor(() => expect(gets()).toBeGreaterThan(hidden + 1))
+    view.stop()
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('`refetchOnFocus`', () => {
   /** A page whose tab can be hidden and shown, and whose network can return. */
   function page() {
@@ -732,7 +760,7 @@ describe('the types', () => {
     const plain = query<Row>(api, () => '/todos')
     expectTypeOf(plain.current).toEqualTypeOf<Row | undefined>()
     expectTypeOf(plain).toEqualTypeOf<Query<Row>>()
-    expectTypeOf(plain.set).parameter(0).toEqualTypeOf<Row>()
+    expectTypeOf(plain.set).parameter(0).toEqualTypeOf<NewValue<Row>>()
     expectTypeOf(plain.loading).toEqualTypeOf<boolean>()
     expectTypeOf(plain.error).toEqualTypeOf<unknown>()
     expectTypeOf(plain.refetch()).toEqualTypeOf<Promise<void>>()

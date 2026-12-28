@@ -10,7 +10,7 @@ import {
 } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import { fillPath } from '../src/path.js'
-import { createQuery } from '../src/reactive.js'
+import { createAction, createQuery, type Query } from '../src/reactive.js'
 
 interface Todo {
   id: number
@@ -348,6 +348,27 @@ describe('a client that knows its API', () => {
       query(api, () => ({ url: '/api/todos', query: { status: 'closed' } }))
       // @ts-expect-error: a write is not a query
       query(api, () => '/api/sign-in')
+    }
+  })
+
+  it('types a query with `select`, and an action', () => {
+    ;() => {
+      const count = query(api, () => '/api/todos', { select: (todos) => todos.length })
+      expectTypeOf(count.current).toEqualTypeOf<number | undefined>()
+      expectTypeOf(
+        query(api, () => '/api/todos', { select: (todos) => todos[0]!.title, initial: '' }).current,
+      ).toEqualTypeOf<string>()
+
+      const plain = createClient()
+      const at = query(plain, () => '/anything', { select: (todo: Todo) => todo.id })
+      expectTypeOf(at.current).toEqualTypeOf<number | undefined>()
+      expectTypeOf(at.set).parameter(0).toEqualTypeOf<Parameters<Query<Todo>['set']>[0]>()
+
+      const action = createAction(() => () => {})
+      const add = action(api, (title: string, client) => client.post('/api/todos', { title }))
+      expectTypeOf(add.run).parameter(0).toEqualTypeOf<string>()
+      expectTypeOf(add.run).returns.resolves.toEqualTypeOf<Todo | undefined>()
+      void action(plain, () => plain.post('/sign-out')).run()
     }
   })
 

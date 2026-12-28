@@ -68,7 +68,7 @@ describe('what a client knows', () => {
     await api('/kept')
     expect(api.dehydrate()).toEqual({
       v: 1,
-      answers: [{ name: expect.any(String), url: '/kept', data: { at: '/kept' } }],
+      answers: [{ name: expect.any(String), url: '/kept', data: { at: '/kept' }, at: expect.any(Number) }],
     })
 
     api.cache.enabled = false
@@ -289,6 +289,7 @@ describe('dehydrate and hydrate', () => {
     const browser = createClient({ baseURL: 'https://site.example/api', cache: { shared: false }, fetch })
     browser.hydrate(JSON.parse(JSON.stringify(data)))
     expect(browser.known('/todos?status=open')).toEqual({
+      storedAt: expect.any(Number),
       data: { at: '/api/todos' },
       key: undefined,
       tags: [],

@@ -702,6 +702,15 @@ Step 12, with a SvelteKit app on what 0.2.1 has. All the browser cases passed. W
 - Without runes in the library, a component writes two lines to take the answers (`hydrate`, then in
   `$effect.pre`). A rune file in the package would save one, at the cost of a second kind of build.
 
+### Choices made in step 18
+
+- `set` and `change` write one after another, so a function of the old value loses nothing.
+- `change` puts the value before back and then drops the path, so that the server says what is so.
+- `run` of an action never rejects, as `refetch` does; `change` throws, so that an action around it sees it.
+- Types: a query with `select` has signatures of its own, between the first and the last of `CreateQuery`.
+- `select` runs at each read and keeps its object while the result says the same.
+- `refetchInterval` asks with `reload`, waits from the end of the last request, and pauses on a hidden page.
+
 ### Examples
 
 Asked by the user on 2026-12-28: an example for each integration, and enough of them for everything. An

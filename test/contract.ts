@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { type Client, type ClientOptions, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import type { Query, QueryOptions, QuerySource } from '../src/reactive.js'
+import type { Action, Query, QueryOptions, QuerySource, SelectOptions } from '../src/reactive.js'
 
 /**
  * The cases that the query of every entry has to pass: `torioki/svelte`, and each one that comes.
@@ -15,7 +15,17 @@ export interface Entry {
    * Makes a query and reads `current`, `loading` and `error` where reads are followed, as a
    * component that is shown does. Where a query is a hook, `source` is called at each render.
    */
-  mount<T>(api: Client, source: () => QuerySource, options?: QueryOptions<T>): Mounted<T>
+  mount<T>(api: Client, source: () => QuerySource, options?: Options<T>): Mounted<T>
+  /** Makes an action and reads `pending` and `error` where reads are followed. */
+  action<I, O>(api: Client, write: (input: I) => Promise<O>): MountedAction<I, O>
+}
+
+export type Options<T> = QueryOptions<T> | SelectOptions<T, unknown>
+
+export interface MountedAction<I, O> {
+  action: Pick<Action<I, O>, 'run'>
+  seen: { pending: boolean; error: unknown }[]
+  unmount(): void
 }
 
 export interface State<V> {
@@ -32,7 +42,7 @@ export interface Seen<T> {
 
 export interface Mounted<T> {
   /** The functions of the query. */
-  query: Pick<Query<T>, 'refetch' | 'invalidate' | 'set' | 'load'>
+  query: Pick<Query<T>, 'refetch' | 'invalidate' | 'set' | 'load' | 'change' | 'stale' | 'storedAt'>
   /** What each read saw, the first one first. */
   seen: Seen<T>[]
   /** What the last read saw, after the framework has done what was waiting. */
@@ -332,6 +342,136 @@ export function contract(name: string, make: () => Entry): void {
       await tick()
       expect(gets()).toBe(1)
       expect(view.last.loading).toBe(false)
+      view.unmount()
+    })
+
+    it('asks again after `refetchInterval`, until a function says no or nobody reads', async () => {
+      const { api, gets } = setup()
+      const entry = make()
+      const done = entry.mount<Row>(api, () => '/jobs', {
+        refetchInterval: (data: Row | undefined) => (data && data.n >= 3 ? false : 5),
+      })
+      await vi.waitFor(() => expect(done.last.current).toEqual({ at: '/jobs', n: 3 }))
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(gets()).toBe(3)
+      done.unmount()
+
+      const forever = entry.mount<Row>(api, () => '/todos', { refetchInterval: 5, staleTime: 60_000 })
+      await vi.waitFor(() => expect(gets()).toBeGreaterThan(6))
+      forever.unmount()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      const after = gets()
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(gets()).toBe(after)
+    })
+
+    it('shows what `select` gives, keeps the same object, and writes the whole answer', async () => {
+      const { api, server } = setup()
+      server.same = true
+      const entry = make()
+      const take = entry.state(1)
+      type List = { at: string; list: unknown[] }
+      const view = entry.mount<unknown[]>(api, () => '/todos', {
+        initial: [],
+        staleTime: 60_000,
+        select: (data: unknown) => (data as List).list.slice(0, take.get()),
+      })
+      expect(view.seen[0]!.current).toEqual([])
+      expect((await idle(view)).current).toEqual([1])
+      const first = view.last.current
+      await view.query.refetch()
+      expect(view.last.current).toBe(first)
+      take.set(2)
+      expect(view.last.current).toEqual([1, { two: 2 }])
+      await view.query.set({ at: '/todos', list: [3] } as never)
+      expect(view.last.current).toEqual([3])
+      expect(await view.query.load()).toEqual([3])
+      view.unmount()
+    })
+
+    it('takes a function of the old value in `set`, one after another', async () => {
+      const { api } = setup()
+      const view = make().mount<Row>(api, () => '/todos', { staleTime: 60_000 })
+      await idle(view)
+      const more = (old: Row | undefined) => ({ at: old!.at, n: old!.n + 10 })
+      await Promise.all([view.query.set(more), view.query.set(more)])
+      expect(view.last.current).toEqual({ at: '/todos', n: 21 })
+      expect((await api.peek<Row>('/todos'))!.data).toEqual({ at: '/todos', n: 21 })
+      await view.query.set(() => undefined)
+      expect(view.last.current).toEqual({ at: '/todos', n: 21 })
+      view.unmount()
+    })
+
+    it('says when the answer is old, and when it was stored', async () => {
+      const { api, hold } = setup()
+      const entry = make()
+      const page = entry.state(1)
+      const view = entry.mount<Row>(api, () => `/todos?page=${page.get()}`, { keepPrevious: true })
+      expect(view.query.storedAt).toBeUndefined()
+      const before = Date.now()
+      await idle(view)
+      expect(view.query.stale).toBe(false)
+      expect(view.query.storedAt).toBeGreaterThanOrEqual(before)
+
+      let open = hold()
+      const dropped = api.invalidate('/todos')
+      await vi.waitFor(() => expect(view.query.stale).toBe(true))
+      open()
+      await dropped
+      await idle(view)
+      expect(view.query.stale).toBe(false)
+
+      open = hold()
+      page.set(2)
+      expect(view.query.stale).toBe(true)
+      open()
+      await idle(view)
+      expect(view.query.stale).toBe(false)
+      view.unmount()
+    })
+
+    it('shows the value of `change` at once, and the one before when the write fails', async () => {
+      const { api } = setup()
+      const view = make().mount<Row>(api, () => '/todos')
+      await idle(view)
+
+      let finish = () => {}
+      const written = view.query.change(
+        (old) => ({ at: old!.at, n: 100 }),
+        () => new Promise<string>((resolve) => (finish = () => resolve('saved'))),
+      )
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 100 }))
+      finish()
+      expect(await written).toBe('saved')
+
+      const seen = view.seen.length
+      const refused = new Error('refused')
+      await expect(view.query.change({ at: '/todos', n: 200 }, () => Promise.reject(refused))).rejects.toBe(
+        refused,
+      )
+      // The value before is back, and then the server is asked.
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 2 }))
+      const shown = view.seen.slice(seen).map((read) => read.current?.n)
+      expect(shown.indexOf(200)).toBeLessThan(shown.indexOf(100))
+      view.unmount()
+    })
+
+    it('gives the state of a write', async () => {
+      const { api } = setup()
+      let fail = false
+      const view = make().action<string, string>(api, async (title) => {
+        await api.post('/todos', { title })
+        if (fail) throw new Error('no')
+        return title
+      })
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: undefined })
+      const run = view.action.run('a')
+      expect(view.seen.at(-1)).toEqual({ pending: true, error: undefined })
+      expect(await run).toBe('a')
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: undefined })
+      fail = true
+      expect(await view.action.run('b')).toBeUndefined()
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: new Error('no') })
       view.unmount()
     })
 
