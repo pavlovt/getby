@@ -1568,11 +1568,14 @@ What the trackers add to those steps:
   examples and not apps in use, but they are the first code outside this repository on those entries, and what
   they find is listed under "Found in real use".
 
-Open, and for the user:
+Decided by the user on 2026-12-29: `torioki/vue`, `torioki/nuxt` and `torioki/angular` are experimental
+until the trackers have run on them. 1.0 promises every entry of a framework "that is there on that day",
+and these three are not in that promise if they are built before 1.0.0: their docs and their doc comments
+say so, and the page "Versions" lists them as outside it. They enter the promise in a minor version, after
+the trackers, when the user says.
 
-- 1.0 promises every entry of a framework "that is there on that day". If these three are built before
-  1.0.0, either they are in the promise, with less use behind them than Svelte and React have, or they are
-  marked as experimental until the trackers have run on them. Proposed: experimental.
+Known, and not a fault:
+
 - The tracker with Next.js is Server Components and server actions, so most of its calls are made on the
   server, where torioki saves a request only when two calls for the same thing run in one request (point 10
   of "Found in real use"). The tracker may show one way to write calls and few saved requests.
