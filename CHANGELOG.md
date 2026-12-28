@@ -12,6 +12,7 @@
 - `timeout` must be above 0 and at most 2 147 483 647, or the call throws a `TypeError`. Such a value ended the call at once.
 - No copy of a `401` is left unread with `onUnauthorized`: an unread copy held its connection in Node until it was collected. The `response` of the hook can be read until the hook ends.
 - An `onResponse` hook that throws lets the body of the answer go.
+- `torioki/react`: a source with a `File`, a `Blob` or another object that is not plain, changed twice with no render between (a file picked again while the first is sent), no longer shows the error of a source that is made at each render. It showed for one render and went. Three such changes in a row still show it for one render.
 - An entry of a shared store that is damaged (a status that is none, headers that are not pairs) is a miss, where it made the call throw.
 
 ## 0.11.0 (2026-12-28)

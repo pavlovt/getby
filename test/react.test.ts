@@ -199,6 +199,75 @@ describe.each([
     view.unmount()
   })
 
+  /** A source with a `File` that is picked, and what each render that stayed has shown. */
+  function upload(api: ReturnType<typeof setup>['api'], first: File) {
+    const shown: { error: unknown; loading: boolean }[] = []
+    const seen = { shown, pick: (_: File) => {} }
+    function Upload(): ReactNode {
+      const [file, set] = useState(first)
+      seen.pick = set
+      const { error, loading } = useQuery<Row>(api, { url: '/scan', method: 'POST', body: file })
+      useEffect(() => {
+        shown.push({ error, loading })
+      })
+      return null
+    }
+    return { seen, Upload }
+  }
+  const file = (name: string) => new File([name], `${name}.txt`)
+  const bodies = (requests: Request[]) => Promise.all(requests.map((request) => request.clone().text()))
+
+  it('takes another object for the source twice while a request runs, and loses nothing', async () => {
+    const { api, requests, hold } = setup()
+    const { seen, Upload } = upload(api, file('one'))
+    const view = show(h(Upload))
+    await vi.waitFor(() => {
+      view.flush()
+      expect(seen.shown.at(-1)).toEqual({ error: undefined, loading: false })
+    })
+
+    const open = hold()
+    view.flush(() => seen.pick(file('two')))
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
+    seen.shown.length = 0
+    view.flush(() => seen.pick(file('three')))
+    await sleep(10)
+    open()
+    await vi.waitFor(() => {
+      view.flush()
+      expect(seen.shown.at(-1)).toEqual({ error: undefined, loading: false })
+    })
+    expect(seen.shown.filter((one) => one.error !== undefined)).toEqual([])
+    expect(await bodies(requests)).toEqual(['one', 'two', 'three'])
+    view.unmount()
+  })
+
+  it('shows the error for one render when the object changes three times in a row, and then asks', async () => {
+    const { api, requests, hold } = setup()
+    const { seen, Upload } = upload(api, file('one'))
+    const view = show(h(Upload))
+    await vi.waitFor(() => {
+      view.flush()
+      expect(seen.shown.at(-1)).toEqual({ error: undefined, loading: false })
+    })
+
+    const open = hold()
+    seen.shown.length = 0
+    for (const name of ['two', 'three', 'four']) view.flush(() => seen.pick(file(name)))
+    await sleep(10)
+    open()
+    await vi.waitFor(() => {
+      view.flush()
+      expect(seen.shown.at(-1)).toEqual({ error: undefined, loading: false })
+    })
+    // The render after the error has the same object, so it is no longer taken as made each time.
+    const failed = seen.shown.filter((one) => one.error !== undefined)
+    expect(failed).toHaveLength(1)
+    expect(String(failed[0]!.error)).toContain('new object')
+    expect((await bodies(requests)).at(-1)).toBe('four')
+    view.unmount()
+  })
+
   it('runs the write of the last render, with a `run` that stays', async () => {
     const { api } = setup()
     let rename!: (name: string) => void

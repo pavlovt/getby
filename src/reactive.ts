@@ -292,9 +292,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     let shared = sharedOf(options as Loose<never>)
     /** Of a hook: the options of the cache, which are a part of what the source is. */
     let tail = hook ? identityOf(shared) : ''
-    /** Of a hook: the source gave another object at two renders, one after another. */
+    /** Of a hook: the source gave another object at three renders, one after another. */
     let verdict = false
-    let suspect = false
+    /** How many renders in a row have given another object. */
+    let suspect = 0
     let lastName: string | undefined
     let lastShape: string | undefined
 
@@ -991,15 +992,16 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       const { name } = named(to, opts)
       const shape = name === undefined ? undefined : shapeOf(name)
       if (name === lastName) {
-        suspect = false
+        suspect = 0
         verdict = false
       } else if (name !== undefined && shape === lastShape) {
-        // The same but for an object that is not plain. Once, it may be another one that stays. At
-        // the next render too, the component makes one each time, and each answer would ask again.
-        verdict ||= suspect
-        suspect = true
+        // The same but for an object that is not plain. Once or twice, it may be another one that
+        // stays: a file that is picked again while the first is sent. At a third render in a row,
+        // the component makes one each time, and each answer would ask again.
+        verdict ||= suspect >= 2
+        suspect++
       } else {
-        suspect = false
+        suspect = 0
         verdict = false
       }
       lastName = name

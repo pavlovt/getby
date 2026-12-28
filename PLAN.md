@@ -321,6 +321,9 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   there are any. Each takes a copy of the spare, and the last one the spare itself; one who left
   while waiting has theirs let go. The first `401` is also let go when the caller leaves during the
   sign-in.
+- **A hook's source is taken as made at each render at the third new object in a row**, not at the
+  second: two renders in a row that differ only in an object that is not plain may be a file that was
+  picked again while the first was sent. The rule that replaces the count is step 36's.
 - `vary` and `tags` are joined, not replaced: the lists of the client, of `create()` and of the call are
   one list without repeats, and so are those of a query's options and of the `cache` of its source. A
   longer `vary` can only miss; a shorter one gave the answer of another language. No layer can take a
@@ -1130,6 +1133,18 @@ A page of the docs that is new is also on the website and in its `sitemap.xml`.
 | 38 | **The docs of a stable release.** `SECURITY.md`: how to report, and what counts first (an answer that reaches another visitor). A page "Versions": what 1.0 promises, as above, what a major version is, and that a store may hold entries of an older version. A test that an entry and a hand-over with another `v` are not used. `docs/limits.md` read line by line against the code, `Retry-After` among them. The sizes of the entries in the README, from a script that CI runs. | Sonnet | The files are there, the samples compile, and the live pages show them. |
 | 39 | **Real use.** Two apps of the user's, each for two weeks or longer: see "The apps of step 39" below. First the dashboard of qa-gard: `call()` of its `src/lib/api.ts` becomes a client with the `401` hook, then its pages go over to `query()`, and `poll.ts` to `refetchInterval` when step 18 has it. Then, after step 17, the admin of brace-cms: a client for each request with the visitor's token, the hand-over to the browser, `ETag`, and what a write drops. What was awkward or broke is listed here under "Found in real use", as for step 12, and is fixed or goes to step 36's list. | Sonnet moves each app and fixes what is small; a problem of design goes to Fable. | Both apps run on torioki, the list is here, and nothing on it is open. `docs/limits.md` no longer says that torioki has had little use. Ask the user before starting each app: it changes another repository. |
 | 40 | **The last read, and 1.0.0.** An independent read of `dist/*.d.ts` and the docs as one: a name that does not fit the others, two options that do the same, a type that is exported and should not be, an `unknown` that could be a type, a rule that the docs and the code say differently. Then the changelog, the README, the website, the tag and the release. | Opus reads. Sonnet fixes and releases. | A list of real problems, or none, and none open. Ask the user before the release: 1.0.0 is theirs to call. |
+
+**For step 36, found by A10 of `AUDIT-PLAN.md` (the audit of 0.11.0).** The audit said that state with
+a `File` that changes twice while a request runs turns a `useQuery` off for good. It did not: `go` took
+the second new object in a row as a component that makes one at each render, the error showed for one
+render, the render after it had the same object, and the last file was asked for. Nothing was lost but
+that render. Now the third new object in a row is the one that counts, so two changes without a render
+between them show no error, and three still show it for one render and then ask
+(`test/react.test.ts`). A component that makes an object at each render is still stopped, after
+fewer than four requests. This counts renders, not time or answers: the rule of step 36, for a source that went over
+many times in a row without an answer, should take the place of the count, since an object that changes
+at the user's hand and one that changes at each render differ in that only the second never gets an
+answer shown.
 
 ### The apps of step 39
 
