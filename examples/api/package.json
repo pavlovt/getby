@@ -18,7 +18,7 @@
   "dependencies": {
     "@hono/node-server": "^2.2.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
-    "hinojs": "^0.61.0",
+    "hinojs": "^0.62.0",
     "hono": "^5.0.6",
     "zod": "^4.6.7"
   }

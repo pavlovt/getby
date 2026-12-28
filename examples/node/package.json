@@ -7,7 +7,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "hinojs": "^0.61.0",
+    "hinojs": "^0.62.0",
     "hono": "^5.0.6",
     "torioki": "workspace:*"
   }

@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "example-api": "workspace:*",
-    "hinojs": "^0.61.0",
+    "hinojs": "^0.62.0",
     "openapi-fetch": "^0.17.0",
     "torioki": "workspace:*"
   }

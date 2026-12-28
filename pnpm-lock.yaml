@@ -21,8 +21,8 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
       hinojs:
-        specifier: ^0.61.0
-        version: 0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.62.0
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
@@ -87,8 +87,8 @@ importers:
         specifier: ^1.32.3
         version: 1.32.3(supports-color@10.2.2)(zod@4.6.7)
       hinojs:
-        specifier: ^0.61.0
-        version: 0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.62.0
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
@@ -102,8 +102,8 @@ importers:
         specifier: workspace:*
         version: link:../api
       hinojs:
-        specifier: ^0.61.0
-        version: 0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.62.0
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       torioki:
         specifier: workspace:*
         version: link:../..
@@ -111,8 +111,8 @@ importers:
   examples/node:
     dependencies:
       hinojs:
-        specifier: ^0.61.0
-        version: 0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.62.0
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
@@ -126,8 +126,8 @@ importers:
         specifier: workspace:*
         version: link:../api
       hinojs:
-        specifier: ^0.61.0
-        version: 0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        specifier: ^0.62.0
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
@@ -1371,14 +1371,14 @@ packages:
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
 
-  hinojs@0.61.0:
-    resolution: {integrity: sha512-2K9GaW1z5ILC60uX2pVNsweTnB2nfZy+YjYAf4wGygjfFYcbFzDjVY1hsDhMmnDmRJJfO28j2EVqnnQoNIGaJQ==}
+  hinojs@0.62.0:
+    resolution: {integrity: sha512-9Wc/tP0p6hH3EIEgXdTycDFgXzPgpOPx/qYwWYGP+oPJZWfoQIeU6ONPLiBUTWCWBBS4cTmWYosOsCUb64sS/w==}
     engines: {node: '>=22.12'}
     peerDependencies:
       '@braceml/html': '>=0.8.0'
       '@electric-sql/pglite': '>=0.3.0'
       '@fastify/busboy': ^3.2.7
-      '@hono/node-server': '>=1.13.0'
+      '@hono/node-server': '>=2.1.4'
       '@hono/swagger-ui': '>=0.5.0'
       '@libsql/client': '>=0.18.0'
       '@modelcontextprotocol/sdk': '>=1.32.0'
@@ -3069,7 +3069,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
 
-  hinojs@0.61.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7):
+  hinojs@0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7):
     dependencies:
       '@standard-schema/spec': 1.1.0
       hono: 5.0.6

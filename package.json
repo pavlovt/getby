@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -77,7 +77,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "hinojs": "^0.61.0",
+    "hinojs": "^0.62.0",
     "hono": "^5.0.6",
     "marked": "^18.4.4",
     "miniflare": "^5.20261217.1",

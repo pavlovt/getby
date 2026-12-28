@@ -245,6 +245,6 @@ export interface TypedKept<Paths> {
  * A `GET` of the document as the source of a query: the URL with the options of the call, or the
  * URL alone when the call needs none of them.
  */
-export type TypedSource<Paths, P extends PathsOf<Paths, 'get'>> =
+export type PathSource<Paths, P extends PathsOf<Paths, 'get'>> =
   | ({ url: P } & OptionsOf<Paths, P, 'get'>)
   | ([RequiredKeys<OptionsOf<Paths, P, 'get'>>] extends [never] ? P : never)

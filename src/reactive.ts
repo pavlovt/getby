@@ -3,7 +3,7 @@ import type { Client, ClientOptions, TypedClient } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
-import type { DataOf, PathsOf, TypedSource } from './typed.js'
+import type { DataOf, PathSource, PathsOf } from './typed.js'
 
 /**
  * The one function of a framework that a query needs. `start` runs when the first reader comes and
@@ -16,6 +16,12 @@ export type CreateSubscriber = (start: (update: () => void) => () => void) => ()
 export type QuerySource = string | URL | QueryCall | null | undefined | false
 
 export type QueryCall = ClientOptions & { url: string | URL }
+
+/**
+ * A call that another typed client made, such as the `request()` of Hino's client. It carries the
+ * type of the answer in `~data`, and the query takes it from there.
+ */
+export type TypedSource<T> = (QueryCall & { '~data'?: T }) | null | undefined | false
 
 type SharedCache = Pick<
   CacheOptions,
@@ -65,7 +71,7 @@ type Nothing = null | undefined | false
 type PathsIn<A> = A extends TypedClient<infer Paths> ? (unknown extends Paths ? never : Paths) : never
 
 /** What a source may give when the client knows its API: a `GET` of the document, or nothing. */
-type Sources<Paths> = { [P in PathsOf<Paths, 'get'>]: TypedSource<Paths, P> }[PathsOf<Paths, 'get'>]
+type Sources<Paths> = { [P in PathsOf<Paths, 'get'>]: PathSource<Paths, P> }[PathsOf<Paths, 'get'>]
 
 /** A source is read as it is written, so its lists are read-only ones: they are taken too. */
 type Written<T> = T extends (...args: never[]) => unknown
@@ -85,30 +91,45 @@ type Answer<Paths, S> = S extends { url: infer P }
     ? DataOf<Paths, S, 'get'>
     : never
 
-/** What a query holds: the answer of the document, or for any other client the type of `initial`. */
+/** The type that a call of another typed client carries in `~data`. `never` when it carries none. */
+type Carried<S> = S extends { '~data'?: infer T } ? (unknown extends T ? never : T) : never
+
+/**
+ * What a query holds: the answer of the document. For any other client: the type that the source
+ * carries, or else the type of `initial`.
+ */
 type Held<A, S, I> = [PathsIn<A>] extends [never]
-  ? [I] extends [undefined]
-    ? unknown
-    : I
+  ? [Carried<S>] extends [never]
+    ? [I] extends [undefined]
+      ? unknown
+      : I
+    : Carried<S>
   : Answer<PathsIn<A>, S>
-type InitialOf<A, S> = [PathsIn<A>] extends [never] ? unknown : Answer<PathsIn<A>, S> | undefined
+type InitialOf<A, S> = [PathsIn<A>] extends [never]
+  ? [Carried<S>] extends [never]
+    ? unknown
+    : Carried<S> | undefined
+  : Answer<PathsIn<A>, S> | undefined
 
 /*
  * The signature that reads the type from what it is given is the first, so that a source is read
  * as it is written (`const`: `status: 'open'` is not any string) before another signature reads it
  * as any string. It is the last too: the compiler shows the error of the last one, and this one
- * says what a source may be with either kind of client. Between them: the type that is named.
+ * says what a source may be with either kind of client. Between them: the type that is named, with
+ * a source that carries its type and with a plain one.
  */
 export interface CreateQuery {
   /**
    * With a client that knows its API, the path that the source gives says the type of the answer.
-   * With any other client the answer is `unknown`, or has the type of `initial`.
+   * With any other client it is the type that the source carries, that of `initial`, or `unknown`.
    */
   <A extends Client | TypedClient<any>, const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
     api: A,
     source: () => S,
     options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I },
   ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
+  <T>(api: Client, source: () => TypedSource<T>, options: QueryOptions<T> & { initial: T }): Query<T, T>
+  <T>(api: Client, source: () => TypedSource<T>, options?: QueryOptions<T>): Query<T>
   <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> & { initial: T }): Query<T, T>
   <T = unknown>(api: Client, source: () => QuerySource, options?: QueryOptions<T>): Query<T>
   <A extends Client | TypedClient<any>, const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(

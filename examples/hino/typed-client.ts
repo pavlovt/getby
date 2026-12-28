@@ -1,12 +1,14 @@
 /**
  * Hino's typed client with torioki under it: the calls stay typed by the controllers, and get the
- * cache, the shared requests, the time limit and the retries of torioki.
+ * cache, the shared requests, the time limit and the retries of torioki. A query takes a typed call
+ * as its source.
  */
 import assert from 'node:assert/strict'
 import { buildApp, SessionController, TodoController } from 'example-api'
 import { createClient as createTypedClient } from 'hinojs/client'
 import { createClientManifest } from 'hinojs/client/manifest'
 import { createClient } from 'torioki'
+import { createQuery } from 'torioki/reactive'
 
 const app = await buildApp()
 const controllers = { session: SessionController, todos: TodoController }
@@ -43,4 +45,10 @@ assert.equal(asked, before)
 // A write of the typed client drops what it made old.
 await typed.todos.add({ body: { title: 'Typed' } })
 assert.equal((await typed.todos.list({ query: { status: 'all' } })).length, 3)
+// `request()` gives the call without sending it: a query sends it, and is typed by the controller.
+// Outside a framework nothing follows the query, so `load()` asks.
+const query = createQuery(() => () => {})
+const open = query(api, () => typed.todos.list.request({ query: { status: 'open' } }))
+const titles = (await open.load())?.map((todo) => todo.title)
+assert.deepEqual(titles, ['Try the cache', 'Typed'])
 console.log('typed client: ok')
