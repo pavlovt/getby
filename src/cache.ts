@@ -187,10 +187,11 @@ export function placeOf(url: URL): string {
 function placesOf(url: URL): string[] {
   const places = [url.origin]
   let place = url.origin
-  for (const part of url.pathname.split('/')) {
-    if (part === '') continue
+  // The first part is the empty one before the leading slash.
+  for (const part of url.pathname.split('/').slice(1)) {
     place += `/${part}`
-    places.push(place)
+    // An empty part, as in `/p/https://host`, is kept in the names of the places below it.
+    if (part !== '') places.push(place)
   }
   return places
 }
@@ -232,7 +233,8 @@ export function dropTags(
 export function writeTags(namespace: string, url: URL): string[] {
   const place = placeOf(url)
   const tags = [`${namespace}:under:${place}`]
-  if (place !== url.origin) tags.push(`${namespace}:exact:${place.slice(0, place.lastIndexOf('/'))}`)
+  if (place !== url.origin)
+    tags.push(`${namespace}:exact:${place.slice(0, place.lastIndexOf('/')).replace(/\/+$/, '')}`)
   return tags
 }
 
@@ -240,8 +242,14 @@ export function writeTags(namespace: string, url: URL): string[] {
 export function keyUrl(url: URL): string {
   const sorted = new URL(url)
   sorted.hash = ''
-  const pairs = [...sorted.searchParams].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  sorted.search = new URLSearchParams(pairs).toString()
+  // Sorted as written: decoding would give one key to bytes that are not UTF-8.
+  const name = (pair: string) => pair.split('=', 1)[0]!
+  sorted.search = sorted.search
+    .slice(1)
+    .split('&')
+    .filter(Boolean)
+    .sort((a, b) => (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0))
+    .join('&')
   return sorted.href
 }
 
@@ -268,11 +276,11 @@ export function keyOf(parts: {
   vary?: readonly string[] | undefined
   headers: Headers
   hash?: string | undefined
-  /** What the caller's `key` function gave, in place of the method, the URL, the headers and the body. */
+  /** What the caller's `key` function gave, in place of the URL, the headers and the body. */
   custom?: string | undefined
 }): string {
   const { namespace, scope = '', method, url, vary = [], headers, hash = '', custom } = parts
-  if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, custom])}`
+  if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, method, custom])}`
   const varied = [...new Set(vary.map((name) => name.toLowerCase()))]
     .sort()
     .map((name) => [name, headers.get(name)])

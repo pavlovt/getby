@@ -238,7 +238,9 @@ describe('the key', () => {
   it('takes the key of the caller in place of the built-in one, after the namespace and the scope', () => {
     const custom = keyOf({ ...base, custom: 'mine' })
     expect(custom.startsWith('ns:')).toBe(true)
-    expect(keyOf({ ...base, custom: 'mine', method: 'HEAD', url: new URL('http://x/y') })).toBe(custom)
+    expect(keyOf({ ...base, custom: 'mine', url: new URL('http://x/y') })).toBe(custom)
+    // A `HEAD` stores no body, so it must not give a `GET` its answer.
+    expect(keyOf({ ...base, custom: 'mine', method: 'HEAD' })).not.toBe(custom)
     expect(keyOf({ ...base, custom: 'mine', scope: 'ada' })).not.toBe(custom)
     expect(keyOf({ ...base, custom: 'other' })).not.toBe(custom)
   })

@@ -253,6 +253,12 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
 - The lowest layer is `createFetcher` in `src/fetch.ts`. It merges the options and makes a plain object
   JSON; `set` takes `{ body, status, headers }` and `peek` gives the entry and a `Response`.
 
+### Choices made after the review
+
+- A query is a read whatever its method: its request drops nothing.
+- A `cache` string in the source of a query keeps the cache options of the query.
+- The query of a URL is sorted as it is written, not decoded. A custom `key` is joined with the method.
+
 ## The store
 
 The same shape as `CacheStore` in `D:\work\hino\src\cache\store.ts`. Values are JSON text.

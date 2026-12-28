@@ -265,7 +265,10 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     if (typeof setting === 'object') {
       for (const [name, value] of Object.entries(setting)) {
         if (name === 'mode') cache.mode = value === 'default' ? undefined : (value as RequestCache)
-        else if (value !== undefined) (cache.options as Record<string, unknown>)[name] = value
+        // `shared` can only be made true: `false` would turn the safety rule off.
+        else if (value !== undefined && !(name === 'shared' && !value)) {
+          ;(cache.options as Record<string, unknown>)[name] = value
+        }
       }
     }
     if (call) cache.explicit = setting === true || typeof setting === 'object'

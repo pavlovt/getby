@@ -95,8 +95,11 @@ function cacheOf(
   reload: boolean,
 ): CacheSetting | undefined {
   if (own === false) return own
-  // A string leaves no room for options. `'no-store'` asks every time as it is.
-  if (typeof own === 'string') return reload && own !== 'no-store' ? 'reload' : own
+  // A string says how to read the cache. The options of the query, the `scope` among them, stay.
+  if (typeof own === 'string') {
+    const mode = reload && own !== 'no-store' ? 'reload' : own
+    return Object.values(shared).some((value) => value !== undefined) ? { ...shared, mode } : mode
+  }
   const options: CacheOptions = { ...shared, ...(typeof own === 'object' ? own : undefined) }
   if (reload) options.mode = 'reload'
   return Object.values(options).some((value) => value !== undefined) ? options : own
@@ -274,6 +277,8 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             remembered.delete(name)
             update()
           }
+          // Heard while the key was asked for, under the old one: it may be another user's.
+          if (place && place.key !== where.key) latest = undefined
           place = where
           if (!reload && where.key !== undefined) {
             const kept = await api.peek<T>(url, base)
@@ -281,6 +286,12 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             if (kept) {
               show(name, kept.data, where)
               if (!kept.stale) {
+                // Written while it was read, and newer than what was read.
+                for (let entry = latest; entry; entry = latest === entry ? undefined : latest) {
+                  const value = await api.read<T>(entry, rest)
+                  if (!current()) return
+                  show(name, value, where)
+                }
                 error = undefined
                 return
               }
@@ -293,7 +304,10 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
           let failure: unknown
           let failed = false
           try {
-            const raw = await api.raw<T>(url, { ...rest, cache: cacheOf(rest.cache, shared, reload), signal })
+            // A query reads, whatever its method: were its POST taken for a write, it would drop itself and
+            // load again without end.
+            const cache = cacheOf(rest.cache, shared, reload)
+            const raw = await api.raw<T>(url, { ...rest, cache, invalidates: false, signal })
             value = raw.data
             from = cacheInfo(raw.response)?.entry
           } catch (thrown) {
