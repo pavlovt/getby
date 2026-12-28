@@ -58,7 +58,9 @@
     "@biomejs/biome": "^2.6.12",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
     "hinojs": "^0.48.0",
+    "hono": "^5.0.6",
     "svelte": "^5.63.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

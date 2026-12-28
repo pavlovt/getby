@@ -1,0 +1,4 @@
+# The native binary of esbuild comes from its optional platform package; its install script is not
+# needed, so it stays disabled.
+allowBuilds:
+  esbuild: false

@@ -1,9 +1,11 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import { decorators } from 'hinojs/vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   // For `*.svelte.test.ts`: runes are compiled, and Svelte's client runtime runs, not the server's.
-  plugins: [svelte()],
+  // The second compiles the decorators of the small Hino API in `test/hino`.
+  plugins: [svelte(), decorators({ include: /[\\/]test[\\/]hino[\\/].*\.ts$/ })],
   resolve: { conditions: ['browser'] },
   test: {
     include: ['test/**/*.test.ts'],
