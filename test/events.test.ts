@@ -1,0 +1,49 @@
+import { describe, expect, it, vi } from 'vitest'
+import { ZapasError } from '../src/errors.js'
+import { createEvents } from '../src/events.js'
+
+describe('events', () => {
+  it('tells every subscriber until it leaves', () => {
+    const events = createEvents()
+    const listener = vi.fn()
+    const first = events.subscribe(listener)
+    events.subscribe(listener)
+    events.emit({ type: 'set', key: 'a' })
+    first()
+    events.emit({ type: 'invalidate', tags: ['t'] })
+    expect(listener).toHaveBeenCalledTimes(3)
+  })
+
+  it('goes on when one subscriber throws', () => {
+    const events = createEvents()
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const listener = vi.fn()
+    events.subscribe(() => {
+      throw new Error('mine')
+    })
+    events.subscribe(listener)
+    events.emit({ type: 'set', key: 'a' })
+    expect(listener).toHaveBeenCalled()
+    expect(report).toHaveBeenCalled()
+    report.mockRestore()
+  })
+})
+
+describe('ZapasError', () => {
+  const request = new Request('http://test/users', { method: 'POST' })
+
+  it('says the method, the URL and the status', () => {
+    const response = new Response(null, { status: 404, statusText: 'Not Found' })
+    const error = new ZapasError('http', request, { response, data: { title: 'no' } })
+    expect(error.message).toBe('zapas: POST http://test/users: 404 Not Found')
+    expect(error).toMatchObject({ name: 'ZapasError', kind: 'http', status: 404, data: { title: 'no' } })
+  })
+
+  it('keeps the cause of a failure without a response', () => {
+    const cause = new TypeError('refused')
+    const error = new ZapasError('network', request, { cause })
+    expect(error.cause).toBe(cause)
+    expect(error.status).toBeUndefined()
+    expect(error.message).toContain('network error')
+  })
+})
