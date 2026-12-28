@@ -45,7 +45,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "website": "node scripts/website.mjs",
-    "prepack": "pnpm build"
+    "prepack": "pnpm build",
+    "e2e": "node scripts/e2e.mjs"
   },
   "peerDependencies": {
     "svelte": ">=5.7"
@@ -60,12 +61,14 @@
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
-    "hinojs": "^0.48.0",
+    "hinojs": "^0.61.0",
     "hono": "^5.0.6",
     "marked": "^18.4.4",
+    "miniflare": "^5.20261217.1",
     "shiki": "^4.8.2",
     "svelte": "^5.63.0",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
   }
 }

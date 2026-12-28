@@ -5,3 +5,5 @@ coverage/
 *.tsbuildinfo
 .env
 .env.*
+.svelte-kit/
+examples/*/build/

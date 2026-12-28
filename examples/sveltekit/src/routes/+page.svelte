@@ -1,0 +1,48 @@
+<script lang="ts">
+  import { untrack } from 'svelte'
+  import { query } from 'torioki/svelte'
+  import { api, type Todo } from '#lib/api'
+
+  let { data } = $props()
+  let status = $state<'all' | 'open'>('all')
+  let title = $state('')
+
+  const todos = query<Todo[]>(api, () => ({ url: '/api/todos', query: { status } }), {
+    initial: untrack(() => data.todos),
+    keepPrevious: true,
+  })
+
+  // Somebody added or changed a todo, in this tab or another.
+  $effect(() => {
+    const changes = new EventSource('/api/changes')
+    changes.onmessage = () => api.invalidate('/api/todos')
+    return () => changes.close()
+  })
+
+  async function add(event: SubmitEvent) {
+    event.preventDefault()
+    await api.post('/api/todos', { title })
+    title = ''
+  }
+</script>
+
+<label>
+  Show
+  <select bind:value={status}>
+    <option value="all">All</option>
+    <option value="open">Open</option>
+  </select>
+</label>
+
+<ul aria-label="Todos">
+  {#each todos.current ?? [] as todo (todo.id)}
+    <li><a href="/todos/{todo.id}">{todo.title}</a> {todo.done ? '(done)' : ''}</li>
+  {:else}
+    <li>{todos.loading ? 'Loading' : 'Nothing yet'}</li>
+  {/each}
+</ul>
+
+<form onsubmit={add}>
+  <label>New todo <input bind:value={title} required /></label>
+  <button>Add</button>
+</form>

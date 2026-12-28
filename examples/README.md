@@ -1,0 +1,20 @@
+# Examples
+
+Each runs against the built package, without an account, a key or the network. Build first:
+
+```sh
+pnpm install
+pnpm build
+pnpm --filter example-api build
+```
+
+| Folder | Shows | Run |
+|---|---|---|
+| [`api`](api) | The Hino API that the apps call | |
+| [`node`](node) | Small scripts: calls, errors, the cache, dropping, hooks, retries, a shared cache on a server, stores | `pnpm --filter example-node test` |
+| [`hino`](hino) | Hino's typed client with torioki under it | `pnpm --filter example-hino test` |
+| [`workers`](workers) | A client shared between requests on Cloudflare Workers | `pnpm --filter example-workers test` |
+| [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |
+
+The apps serve the same pages and pass the same browser test, in [`shared`](shared). The test needs
+Chromium once: `pnpm --filter example-shared exec playwright install chromium`.

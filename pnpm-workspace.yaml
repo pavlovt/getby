@@ -1,4 +1,11 @@
-# The native binary of esbuild comes from its optional platform package; its install script is not
-# needed, so it stays disabled.
+# The library is the root. The apps in `examples/` run against its built package.
+packages:
+  - 'examples/*'
+# The native binaries of esbuild, workerd and sharp come from their optional platform packages;
+# their install scripts are not needed, so they stay disabled.
 allowBuilds:
   esbuild: false
+  sharp: false
+  workerd: false
+minimumReleaseAgeExclude:
+  - hinojs@0.61.0

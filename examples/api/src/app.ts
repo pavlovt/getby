@@ -1,0 +1,174 @@
+/**
+ * The API of the examples: a list of todos for each visitor, one todo, writes, a sign-in with a
+ * cookie, and a stream of events that says when the list changed. It is kept in memory.
+ */
+import {
+  type AppOptions,
+  Controller,
+  createApp,
+  EventLogs,
+  Get,
+  HttpCode,
+  Injectable,
+  type Input,
+  inject,
+  NotFoundException,
+  Patch,
+  Post,
+  Public,
+  Sse,
+} from 'hinojs'
+import { auth, callerKey, SignedIn } from 'hinojs/auth'
+import type { Context } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import { z } from 'zod'
+
+export interface Todo {
+  id: number
+  title: string
+  done: boolean
+}
+
+export const Caller = callerKey<string>()
+
+@Injectable()
+export class Sessions {
+  private names = new Map<string, string>()
+
+  start(name: string): string {
+    const id = crypto.randomUUID()
+    this.names.set(id, name)
+    return id
+  }
+
+  find(id: string | undefined): string | undefined {
+    return id === undefined ? undefined : this.names.get(id)
+  }
+
+  end(id: string | undefined): void {
+    if (id !== undefined) this.names.delete(id)
+  }
+}
+
+@Injectable()
+export class Lists {
+  private lists = new Map<string, Todo[]>()
+  readonly changes = new EventLogs<{ changed: true }>({ size: 20 })
+
+  of(user: string): Todo[] {
+    let list = this.lists.get(user)
+    if (!list) {
+      list = [
+        { id: 1, title: 'Read the guide', done: true },
+        { id: 2, title: 'Try the cache', done: false },
+      ]
+      this.lists.set(user, list)
+    }
+    return list
+  }
+
+  changed(user: string): void {
+    this.changes.add(user, { changed: true })
+  }
+}
+
+const signInInput = { body: z.object({ name: z.string().regex(/^[a-z0-9-]{1,30}$/) }) }
+const listInput = { query: z.object({ status: z.enum(['all', 'open']).default('all') }) }
+const idInput = { params: z.object({ id: z.coerce.number() }) }
+const addInput = { body: z.object({ title: z.string().min(1).max(200) }) }
+const patchInput = { ...idInput, body: z.object({ done: z.boolean() }) }
+
+@Controller()
+export class SessionController {
+  private sessions = inject(Sessions)
+
+  @Public()
+  @Post('sign-in', signInInput)
+  @HttpCode(204)
+  signIn({ body }: Input<typeof signInInput>, c: Context): void {
+    setCookie(c, 'session', this.sessions.start(body.name), { httpOnly: true, sameSite: 'Lax', path: '/' })
+  }
+
+  @Public()
+  @Post('sign-out')
+  @HttpCode(204)
+  signOut(_input: Input, c: Context): void {
+    this.sessions.end(getCookie(c, 'session'))
+    deleteCookie(c, 'session')
+  }
+
+  @Get('me')
+  me(_input: Input, c: Context): { name: string } {
+    return { name: Caller.get(c) }
+  }
+}
+
+@Controller('todos')
+export class TodoController {
+  private lists = inject(Lists)
+
+  @Get('', listInput)
+  list({ query }: Input<typeof listInput>, c: Context): Todo[] {
+    const all = this.lists.of(Caller.get(c))
+    return query.status === 'open' ? all.filter((todo) => !todo.done) : all
+  }
+
+  @Get(':id', idInput)
+  get({ params }: Input<typeof idInput>, c: Context): Todo {
+    return this.find(Caller.get(c), params.id)
+  }
+
+  @Post('', addInput)
+  add({ body }: Input<typeof addInput>, c: Context): Todo {
+    const user = Caller.get(c)
+    const list = this.lists.of(user)
+    const todo = { id: Math.max(0, ...list.map((entry) => entry.id)) + 1, title: body.title, done: false }
+    list.push(todo)
+    this.lists.changed(user)
+    return todo
+  }
+
+  @Patch(':id', patchInput)
+  patch({ params, body }: Input<typeof patchInput>, c: Context): Todo {
+    const user = Caller.get(c)
+    const todo = this.find(user, params.id)
+    todo.done = body.done
+    this.lists.changed(user)
+    return todo
+  }
+
+  private find(user: string, id: number): Todo {
+    const todo = this.lists.of(user).find((entry) => entry.id === id)
+    if (!todo) throw new NotFoundException(`No todo with id ${id}`)
+    return todo
+  }
+}
+
+@Controller('changes')
+export class ChangesController {
+  private lists = inject(Lists)
+
+  @Get()
+  @Sse()
+  async *changes({ signal }: Input, c: Context) {
+    yield* this.lists.changes.read(Caller.get(c), undefined, signal)
+  }
+}
+
+export const options = (): AppOptions => ({
+  prefix: '/api',
+  controllers: [SessionController, TodoController, ChangesController],
+  plugins: [
+    auth<string>({
+      authenticator: () => {
+        const sessions = inject(Sessions)
+        return {
+          authenticate: (c) => sessions.find(getCookie(c, 'session')),
+        }
+      },
+    }),
+  ],
+  guards: [SignedIn],
+})
+
+export const buildApp = () => createApp(options())

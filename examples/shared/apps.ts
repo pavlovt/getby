@@ -1,0 +1,15 @@
+/** The apps the browser test runs against. Every one serves the same pages. */
+export interface App {
+  port: number
+  /** Starts the built app, in its folder. */
+  command: string
+  env?: Record<string, string>
+  /** The HTML of the server has the data. */
+  ssr?: boolean
+  /** And the browser makes no request for it while it takes the page over. */
+  hydrates?: boolean
+}
+
+export const apps: Record<string, App> = {
+  sveltekit: { port: 4301, command: 'node build', env: { ORIGIN: 'http://localhost:4301' }, ssr: true },
+}

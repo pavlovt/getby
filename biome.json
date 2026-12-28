@@ -1,6 +1,21 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "files": { "includes": ["src/**", "test/**", "*.ts", "*.json", "!dist", "!!**/.claude"] },
+  "files": {
+    "includes": [
+      "src/**",
+      "test/**",
+      "*.ts",
+      "*.json",
+      "examples/**/*.ts",
+      "examples/**/*.json",
+      "!dist",
+      "!examples/**/dist",
+      "!examples/**/build",
+      "!examples/**/.svelte-kit",
+      "!examples/**/node_modules",
+      "!!**/.claude"
+    ]
+  },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 110 },
   "javascript": { "formatter": { "quoteStyle": "single", "semicolons": "asNeeded" } },
   "linter": {

@@ -33,7 +33,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter torioki
       - run: pnpm lint
       # Also type-checks the samples of the README and the documentation.
       - run: pnpm typecheck
@@ -54,7 +54,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --filter torioki
       - run: pnpm pack --pack-destination "$RUNNER_TEMP/packed"
       - name: Install it and make a call
         run: |
@@ -70,3 +70,29 @@ jobs:
           assert.equal(typeof query, 'function')
           JS
           node try.mjs
+
+  # Every example, against the built package. No account, key or network.
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter example-api build
+      - name: The scripts
+        run: pnpm --filter "example-*" --if-present run test
+      - name: Their types
+        run: pnpm --filter "example-*" --if-present run typecheck
+      - run: pnpm --filter example-shared exec playwright install --with-deps chromium
+      - name: The apps, in a browser
+        run: pnpm e2e

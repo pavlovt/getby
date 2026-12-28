@@ -620,6 +620,41 @@ A step marked Fable: switch the chat to Fable for it, or start a subagent with t
 | 27 | **The server's word, and the browser's memory.** An option that follows `Cache-Control: max-age`. A store in the browser that survives a reload, emptied when the user signs out. Events between tabs. | Sonnet | Tests, and the pages of the docs. |
 | 28 | **Streams.** A reader for event streams and for lines of JSON, and a helper that drops a path when an event says "changed". | Sonnet | The example's pages follow a change made in another tab. |
 
+### Found in the example
+
+Step 12, with a SvelteKit app on what 0.2.1 has. All the browser cases passed. What was awkward:
+
+- `initial` from `load` is shown for every source of the query, not only the one it was loaded for, so
+  `keepPrevious` is needed to hide it while another filter loads. Step 17 hands the answers over instead.
+- The browser asks again right after a page that came with its data. Step 17.
+- The page data has to be passed through `untrack` to `initial`. Step 17.
+- Following a change made elsewhere is an `EventSource` and an `api.invalidate` by hand. Step 28.
+- A shared client on Cloudflare Workers works in `workerd` (`examples/workers`).
+
+### Examples
+
+Asked by the user on 2026-12-28: an example for each integration, and enough of them for everything. An
+example is part of its step: the step is not done without it. All of them are in `examples/`, run against
+the built package, and are tested in CI without any account, key or network.
+
+| Folder | Shows | Step |
+|---|---|---|
+| `api` | The Hino API that the apps call | 12 |
+| `shared` | The browser test that every app passes | 12 |
+| `node` | Small scripts, one for each subject: calls, errors, the cache, dropping, hooks, retries, signing in again, a shared cache on a server, stores | 12, then with each step that adds something |
+| `workers` | A client shared between requests on Cloudflare Workers | 12 |
+| `hino` | The typed client, Hino's stores, typed calls in a query | 12, 15 |
+| `vanilla` | `torioki/reactive` with no framework | 16 |
+| `svelte`, `sveltekit` | Svelte by itself, and with server rendering | 12, 17 |
+| `react`, `next` | React by itself, and with server rendering | 19, 20 |
+| `vue`, `nuxt` | Vue by itself, and with server rendering | 22, 23 |
+| `angular` | Angular, with server rendering | 24 |
+| `re-runes` | A rune file in React, Vue and Angular | 25 |
+| `offline` | The browser store, and events between tabs | 27 |
+| `live` | Streams, and a page that follows changes | 28 |
+
+The examples of the AI integration are in its own section.
+
 ### Still later
 
 Infinite and paged queries. Devtools. Suspense and `use()` in React, and streaming from the server.
