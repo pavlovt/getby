@@ -10,6 +10,7 @@
 - The safety rule of a server also sees `x-auth-token`, `x-access-token` and `x-session-token`.
 - The timer of `timeout` ends when the body has been read or let go. It stayed until its time was over for every call that had answered, so a busy server held thousands of them. A `Response` of `api.fetch` keeps it, as before.
 - `timeout` must be above 0 and at most 2 147 483 647, or the call throws a `TypeError`. Such a value ended the call at once.
+- No copy of a `401` is left unread with `onUnauthorized`: an unread copy held its connection in Node until it was collected. The `response` of the hook can be read until the hook ends.
 - An `onResponse` hook that throws lets the body of the answer go.
 - An entry of a shared store that is damaged (a status that is none, headers that are not pairs) is a miss, where it made the call throw.
 

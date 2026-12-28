@@ -315,6 +315,12 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   `Response` passes the limit on to it. A `Response` that `api.fetch` gives keeps its timer to the end,
   as before: nothing says when the caller has read it. `timeout` is above 0 and at most 2 147 483 647,
   or the call throws a `TypeError`, as it is and not through `mapError`.
+- **No copy of a `401` is left unread.** The copy for `onUnauthorized` is made when the hook runs, not
+  for a call that waits for the sign-in of another, and is let go when the hook ends: a hook reads it
+  before it returns. A request that others wait for counts them, and makes the spare copy only when
+  there are any. Each takes a copy of the spare, and the last one the spare itself; one who left
+  while waiting has theirs let go. The first `401` is also let go when the caller leaves during the
+  sign-in.
 - `vary` and `tags` are joined, not replaced: the lists of the client, of `create()` and of the call are
   one list without repeats, and so are those of a query's options and of the `cache` of its source. A
   longer `vary` can only miss; a shorter one gave the answer of another language. No layer can take a

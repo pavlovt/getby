@@ -73,7 +73,7 @@ export type ErrorHook = (context: {
  */
 export type UnauthorizedHook = (context: {
   request: Request
-  /** A copy of the `401`, which may be read. */
+  /** A copy of the `401`, which may be read until the hook ends. */
   response: Response
   options: FetchOptions
 }) => unknown
@@ -278,13 +278,16 @@ interface Flight {
   names: readonly string[]
   /** A `set` or a drop happened since it started: no new caller joins it, and it sends no event. */
   old: boolean
+  /** How many callers wait for it, besides the one who started it. */
+  waiting: number
   promise: Promise<Outcome>
 }
 
 type Outcome =
   // `gone`: a `304` gave what was kept and said that it may not be kept. It is the starter's alone.
   | { type: 'entry'; entry: Entry; cached: boolean; gone?: boolean }
-  // `spare` is a copy of a `401` for those who waited: they sign in again with the starter.
+  // `spare` is a copy of a `401` for those who waited, when there are any: they sign in again with
+  // the starter.
   | { type: 'live'; response: Response; spare?: Response }
   | { type: 'failed'; error: unknown; aborted: boolean }
 
@@ -534,6 +537,12 @@ async function build(input: FetchInput, resolved: Resolved): Promise<{ request: 
   return { request: new Request(url, { ...copy, ...init } as RequestInit), body }
 }
 
+/** What one who waited gets of a `401`: a copy of the spare, and the last of them the spare itself. */
+function spareOf(flight: Flight, outcome: Outcome): Response | undefined {
+  if (outcome.type !== 'live' || !outcome.spare) return undefined
+  return --flight.waiting > 0 ? copyOf(outcome.spare) : outcome.spare
+}
+
 /** Waits for a request another caller started, and stops waiting when this caller aborts. */
 function until<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) return Promise.reject(signal.reason)
@@ -709,7 +718,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   ): Flight {
     const { key, tags, ttl, names } = joined(located, previous)
     const named = names.length > 0 ? { tags: [...names] } : undefined
-    const flight: Flight = { tags, names, old: false, promise: undefined as never }
+    const flight: Flight = { tags, names, old: false, waiting: 0, promise: undefined as never }
     flights.set(key, flight)
     flight.promise = (async (): Promise<Outcome> => {
       let fill: StoreFill | undefined
@@ -774,9 +783,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           await end()
           // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
           if (response.status !== 304) await forget()
-          const spare =
-            response.status === 401 && resolved.options.onUnauthorized ? copyOf(response) : undefined
-          return { type: 'live', response, spare }
+          // Nobody joins from here on: the request is taken out of the map before anything else runs.
+          const wanted = response.status === 401 && resolved.options.onUnauthorized && flight.waiting > 0
+          return { type: 'live', response, spare: wanted ? copyOf(response) : undefined }
         }
         let text = ''
         if (method !== 'HEAD' && response.body !== null) {
@@ -884,11 +893,17 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         continue
       }
       const flight = running ?? start(located, request, body, resolved, previous, report)
+      if (running) flight.waiting++
       let outcome: Outcome
       try {
         outcome = running ? await until(flight.promise, request.signal) : await flight.promise
       } catch (error) {
-        // This caller aborted while it waited for the request of another.
+        // This caller aborted while it waited for the request of another. Its copy of a `401` is
+        // let go, or the connection stays taken.
+        void flight.promise.then((ended) => {
+          const mine = spareOf(flight, ended)
+          if (mine) letGo(mine)
+        })
         outcome = { type: 'failed', error, aborted: false }
       }
       if (outcome.type === 'entry') {
@@ -898,7 +913,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
       if (outcome.type === 'live') {
         if (!running) return live(outcome.response, true)
-        if (outcome.spare) return live(copyOf(outcome.spare), true)
+        const mine = spareOf(flight, outcome)
+        if (mine) return live(mine, true)
         // An answer that is not stored has one body, and it is the starter's.
         return live(await network(request, resolved, body), true)
       }
@@ -980,13 +996,25 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       let answer = await run(request, body, resolved, report)
       if (signIn && renewal && answer.response.status === 401 && body.replayable) {
         const refused = answer.response
-        const context = { request, response: copyOf(refused), options }
-        if (
-          await until(
-            renew(renewal, seen, () => signIn(context), report),
-            request.signal,
-          )
-        ) {
+        // The copy is made when the hook runs: a call that waits for the sign-in of another has none.
+        const hook = async () => {
+          const copy = copyOf(refused)
+          try {
+            return await signIn({ request, response: copy, options })
+          } finally {
+            // Read or not, the hook is done with it.
+            letGo(copy)
+          }
+        }
+        let renewed: boolean
+        try {
+          renewed = await until(renew(renewal, seen, hook, report), request.signal)
+        } catch (error) {
+          // The caller left while it waited.
+          letGo(refused)
+          throw error
+        }
+        if (renewed) {
           letGo(refused)
           ;({ request, body } = await prepare(input, resolved))
           answer = await run(request, body, resolved, report)

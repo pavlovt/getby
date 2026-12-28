@@ -169,4 +169,107 @@ describe('onUnauthorized', () => {
     expect(await api('/a')).toBe('ok')
     expect((await api.raw('/a')).cached).toBe(true)
   })
+
+  describe('the copies of a 401', () => {
+    /** A server whose `401`s say whether their body was read or let go. */
+    function refusing(options: { cache: boolean; timeout?: number; signIn?: () => unknown }) {
+      const settled: boolean[] = []
+      const refusal = () => {
+        const index = settled.push(false) - 1
+        const end = () => void settled.splice(index, 1, true)
+        // In many parts: each copy takes one as soon as it is made.
+        const parts = ['{"message":"expired"', ...Array.from({ length: 50 }, () => ' '), '}']
+        const body = new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new TextEncoder().encode(parts.shift()))
+            if (parts.length > 0) return
+            controller.close()
+            end()
+          },
+          cancel: end,
+        })
+        return new Response(body, { status: 401, headers: { 'content-type': 'application/json' } })
+      }
+      let token = 'old'
+      const signIn = vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        if (options.signIn) return options.signIn()
+        token = 'new'
+      })
+      const api = createClient({
+        baseURL: 'https://a.test',
+        headers: () => ({ authorization: token }),
+        fetch: async (request) => {
+          await new Promise((resolve) => setTimeout(resolve, 1))
+          return request.headers.get('authorization') === 'new' ? Response.json('ok') : refusal()
+        },
+        cache: options.cache && { shared: false, staleTime: 60_000 },
+        timeout: options.timeout,
+        onUnauthorized: signIn,
+      })
+      return { api, settled, signIn }
+    }
+    const later = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+    it('are all read or let go after ten calls that shared a request', async () => {
+      const { api, settled, signIn } = refusing({ cache: true })
+      expect(await Promise.all(Array.from({ length: 10 }, () => api('/a')))).toHaveLength(10)
+      await later()
+      expect(signIn).toHaveBeenCalledTimes(1)
+      expect(settled).toEqual([true])
+    })
+
+    it('are all read or let go after ten calls that each got their own', async () => {
+      const { api, settled, signIn } = refusing({ cache: false })
+      await Promise.all(Array.from({ length: 10 }, () => api('/a')))
+      await later()
+      expect(signIn).toHaveBeenCalledTimes(1)
+      expect(settled).toEqual(Array.from({ length: 10 }, () => true))
+    })
+
+    it('are let go when the one who waited for them has left', async () => {
+      const { api, settled } = refusing({ cache: true })
+      const leaving = new AbortController()
+      const calls = [api('/a'), api('/a', { signal: leaving.signal })]
+      leaving.abort(new Error('left'))
+      await expect(calls[1]).rejects.toThrow('left')
+      expect(await calls[0]).toBe('ok')
+      await later()
+      expect(settled).toEqual([true])
+    })
+
+    it('are let go when the caller leaves while the hook runs', async () => {
+      const { api, settled } = refusing({ cache: false })
+      const leaving = new AbortController()
+      const call = api('/a', { signal: leaving.signal })
+      setTimeout(() => leaving.abort(new Error('left')), 3)
+      await expect(call).rejects.toThrow('left')
+      await later()
+      expect(settled).toEqual([true])
+    })
+
+    it('are given to all who shared the request when signing in fails', async () => {
+      const { api } = refusing({ cache: true, signIn: () => false })
+      const calls = await Promise.allSettled(Array.from({ length: 3 }, () => api('/a')))
+      for (const call of calls) {
+        expect((call as PromiseRejectedResult).reason).toMatchObject({
+          status: 401,
+          data: { message: 'expired' },
+        })
+      }
+    })
+
+    it.each([true, false])('leave no time limit behind (cache: %s)', async (cache) => {
+      vi.useFakeTimers()
+      try {
+        const { api } = refusing({ cache, timeout: 30_000 })
+        const calls = Promise.all(Array.from({ length: 10 }, () => api('/a')))
+        await vi.advanceTimersByTimeAsync(20)
+        expect(await calls).toHaveLength(10)
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
 })
