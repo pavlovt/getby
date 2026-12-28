@@ -117,6 +117,16 @@ export interface Place {
   url: string
 }
 
+/**
+ * Where a call is or would be kept. The tags are those a drop names, also for a call that is not
+ * cached, so that what shows it can still hear that it is old. No `key`: it is not cached.
+ */
+export interface Whereabouts {
+  url: string
+  tags: readonly string[]
+  key?: string
+}
+
 export type FetchInput = string | URL | Request
 
 export interface Fetcher {
@@ -130,6 +140,10 @@ export interface Fetcher {
   set(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<boolean>
   /** The key and the tags a call has in the cache, or nothing when it is not one that is cached. */
   keyOf(input: FetchInput, init?: FetchOptions): Promise<Place | undefined>
+  /** As `keyOf`, with the URL and the tags of a call that is not cached too. Runs no hook. */
+  where(input: FetchInput, init?: FetchOptions): Promise<Whereabouts>
+  /** How many drops there were, in this client and those made with `create()`. */
+  drops(): number
   /** `set` and `invalidate` events of this client and of those made with `create()`. */
   subscribe(listener: Listener): () => void
   /** Runs the `onError` hooks of the client and of `init`, for an error the layer above makes. */
@@ -188,6 +202,7 @@ interface Result {
   cached: boolean
   stale: boolean
   storedAt: number | undefined
+  entry?: Entry
 }
 
 interface Resolved {
@@ -249,7 +264,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     cache.on = setting !== false
     if (typeof setting === 'object') {
       for (const [name, value] of Object.entries(setting)) {
-        if (value !== undefined) (cache.options as Record<string, unknown>)[name] = value
+        if (name === 'mode') cache.mode = value === 'default' ? undefined : (value as RequestCache)
+        else if (value !== undefined) (cache.options as Record<string, unknown>)[name] = value
       }
     }
     if (call) cache.explicit = setting === true || typeof setting === 'object'
@@ -583,6 +599,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       cached,
       stale,
       storedAt: entry.storedAt,
+      entry,
       kept: true,
     })
 
@@ -681,8 +698,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       throw mapped
     }
 
-    const { cached, stale, storedAt } = result
-    const info: CacheInfo = { cached, stale, storedAt, url: request.url, request }
+    const { cached, stale, storedAt, entry } = result
+    const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
     let response = remember(result.response, info)
     for (const hook of hooks.onResponse) {
       const other = await hook({ request, response, cached, stale, options })
@@ -721,6 +738,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         storedAt,
         url: request.url,
         request,
+        entry,
       })
       return { entry, response, stale, storedAt, key: located.key, tags: located.tags }
     },
@@ -750,6 +768,16 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const found = await find(input, init)
       return found && { key: found.located.key, tags: found.located.tags, url: found.located.url }
     },
+
+    async where(input, init) {
+      const resolved = optionsOf(input, init)
+      const { request, body } = await build(input, resolved)
+      const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
+      if (located) return { url: located.url, tags: located.tags, key: located.key }
+      return { url: request.url, tags: tagsOf(namespace, new URL(request.url), resolved.cache.options.tags) }
+    },
+
+    drops: () => events.drops,
 
     subscribe: (listener) => events.subscribe(listener),
 

@@ -28,6 +28,8 @@ export interface CacheOptions {
   maxBodySize?: number
   /** In place of the built-in key. The namespace and the scope are still put before it. */
   key?: (request: Request) => string | PromiseLike<string>
+  /** One of fetch's strings, for a call that needs it together with other options. */
+  mode?: RequestCache
 }
 
 /** `false`, `true`, cache options, or one of fetch's own strings. */
@@ -56,6 +58,8 @@ export interface CacheInfo {
   url: string
   /** The request as it was sent, or would have been. */
   request: Request
+  /** What the answer was made from: the object that a `set` event for it carries. */
+  entry?: Entry | undefined
 }
 
 /** What is dropped: a path and everything below it, a path with any query, or names. */

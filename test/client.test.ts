@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createClient, type RequestHook, ZapasError } from '../src/index.js'
+import { cacheInfo, createClient, type RequestHook, ZapasError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
 const json = (value: unknown, init?: ResponseInit) => Response.json(value, init)
@@ -282,5 +282,55 @@ describe('an answer without a content type', () => {
     const kept = await api.raw('/a')
     expect(kept.cached).toBe(true)
     expect(kept.headers.has('content-type')).toBe(false)
+  })
+})
+
+describe('for the reactive layer', () => {
+  const counted = (options = {}) => {
+    let n = 0
+    return client(() => json(++n), options)
+  }
+
+  it('`where` gives the URL and the tags of a call, and its key when it is cached', async () => {
+    const { api } = counted()
+    const place = await api.where('/a/b', { query: { x: 1 }, cache: { tags: ['t'] } })
+    expect(place).toEqual(await api.keyOf('/a/b', { query: { x: 1 }, cache: { tags: ['t'] } }))
+    expect(place.url).toBe('http://test/a/b?x=1')
+
+    const off = await api.where('/a/b', { cache: false })
+    expect(off.key).toBeUndefined()
+    expect(off.url).toBe('http://test/a/b')
+    expect(off.tags).toEqual(place.tags.filter((tag) => !tag.endsWith(':tag:t')))
+    api.cache.enabled = false
+    expect((await api.where('/a/b', { cache: { tags: ['t'] } })).tags).toEqual(place.tags)
+  })
+
+  it('`drops` counts the drops, and `read` parses the entry of a `set` event', async () => {
+    const { api } = counted()
+    const entries: Parameters<typeof api.read>[0][] = []
+    api.subscribe((event) => void (event.type === 'set' && entries.push(event.entry)))
+    expect(api.drops()).toBe(0)
+    const raw = await api.raw('/a')
+    expect(api.drops()).toBe(0)
+    await api.invalidate('/a')
+    await api.create().post('/a')
+    expect(api.drops()).toBe(2)
+
+    expect(entries).toHaveLength(1)
+    expect(await api.read(entries[0]!)).toBe(1)
+    expect(await api.read(entries[0]!, { responseType: 'text' })).toBe('1')
+    // The answer of the request that stored it is made from that same entry.
+    expect(cacheInfo(raw.response)?.entry).toBe(entries[0])
+  })
+
+  it("`mode` in the cache options is one of fetch's strings with the other options", async () => {
+    const { api, seen } = counted()
+    const cache = { staleTime: 60_000, scope: 'me' }
+    expect(await api('/a', { cache })).toBe(1)
+    expect(await api('/a', { cache })).toBe(1)
+    expect(await api('/a', { cache: { ...cache, mode: 'reload' } })).toBe(2)
+    expect(seen[1]!.cache).toBe('reload')
+    expect(await api('/a', { cache })).toBe(2)
+    expect(seen).toHaveLength(2)
   })
 })

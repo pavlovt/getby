@@ -1,5 +1,5 @@
 import { failureOf, type ParseOptions, parseAnswer } from './body.js'
-import { cacheInfo, type Invalidation } from './cache.js'
+import { cacheInfo, type Entry, entryResponse, type Invalidation } from './cache.js'
 import { ZapasError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
@@ -48,6 +48,12 @@ export interface Client {
   /** Writes an answer by hand. False when the call is not one that is cached. */
   set(url: FetchInput, value: unknown, options?: ClientOptions): Promise<boolean>
   keyOf(url: FetchInput, options?: ClientOptions): Promise<Place | undefined>
+  /** As `keyOf`, with the URL and the tags of a call that is not cached too. */
+  where: Fetcher['where']
+  /** How many drops there were: who was not listening to `subscribe` sees that it missed one. */
+  drops(): number
+  /** The parsed body of the entry of a `set` event. */
+  read<T = unknown>(entry: Entry, options?: ClientOptions): Promise<T>
   subscribe(listener: Listener): () => void
   readonly cache: { enabled: boolean }
   /** The same store, events and switch, with these defaults over the present ones. */
@@ -144,6 +150,14 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     },
 
     keyOf: fetcher.keyOf,
+    where: fetcher.where,
+    drops: fetcher.drops,
+
+    async read<T>(entry: Entry, options: ClientOptions = {}): Promise<T> {
+      const method = (options.method ?? 'GET').toUpperCase()
+      const request = new Request(entry.url, { method })
+      return (await parseAnswer(entryResponse(entry, method), request, parsing(options))) as T
+    },
     subscribe: fetcher.subscribe,
     cache: fetcher.cache,
     create: (defaults: ClientOptions = {}) => wrap(fetcher.create(defaults), [...layers, defaults]),

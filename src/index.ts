@@ -4,6 +4,7 @@ export {
   type CacheOptions,
   type CacheSetting,
   cacheInfo,
+  type Entry,
   type Invalidation,
 } from './cache.js'
 export { type Client, type ClientOptions, createClient, type Kept, type RawResponse } from './client.js'
@@ -18,6 +19,7 @@ export type {
   Query,
   RequestHook,
   ResponseHook,
+  Whereabouts,
 } from './fetch.js'
 export type { Fetch, Retry, RetryOptions } from './network.js'
 export { memoryStore, type Store, type StoreFill } from './store.js'

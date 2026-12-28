@@ -337,6 +337,43 @@ entry in a `*.svelte.test.ts` file with `$effect.root` and `flushSync`, with
 `@sveltejs/vite-plugin-svelte` in the vitest config and `resolve.conditions: ['browser']`, so that
 Svelte's client runtime runs.
 
+### Choices made in step 6
+
+Where the text above was silent. Each takes the side that cannot show a wrong or another user's data.
+
+- The cache options of a query are beside its other options (`{ staleTime, tags, scope, keepPrevious }`),
+  under the `cache` of the source, which wins. A source is a URL or `{ url, ...options of a call }`.
+- **Which source it is** is worked out where it is read, from its value: equal values are one source,
+  whatever the order of the fields. Functions in it do not count (a source makes new ones each time);
+  an object that is not plain, such as a `Blob`, counts as itself. The key of the cache is asked at each
+  load. When the same source is kept under another key (a `scope` or a `vary` header changed, the
+  cache was switched), what is shown is dropped before anything else. A scope given as a function is
+  not followed: the source has to read the state that says whose data it is.
+- A source that is off shows `initial`, also with `keepPrevious`: it may be a user who left.
+  A change of source clears `error`.
+- **A call that is not cached** (`cache: false`, the safety rule, `api.cache.enabled = false`) is a
+  query like any other: it loads, `refetch` and `invalidate` work, and a write of the client fetches it
+  again, because its tags are known. Nothing says whose its answers are, so the query keeps them only
+  while it is read: they go with the last reader. `set` then shows the value in that query alone.
+- While nobody reads, events are not heard. A drop that was missed (`api.drops()` is not what it was)
+  makes the query forget every answer it remembers; the one that is shown stays until the check.
+  With `api.cache.enabled = false` a write drops nothing, so it does not fetch queries again.
+- A `set` event while the query's own request runs: an entry that is not the one its answer was made
+  from was written after the request began, and it is shown, not the answer.
+- `refetch()` works with nobody reading. `invalidate()` ends when the query's own load has ended, if it
+  is read. `set(value)` shows the value itself, not a copy of it. `error` is typed `unknown`.
+- `loading` is true from the read that finds another source, not from the microtask after it.
+- A source that throws, throws where it is read. A URL that cannot be resolved is in `error`.
+- A `$derived` that reads a query is a reader for Svelte also when nothing reads the `$derived` in an
+  effect: that is how `createSubscriber` of Svelte counts, and the query then loads.
+- For the layer above, the lower ones got: `api.where(url, options)` (`{ url, tags, key? }`, the tags
+  also of a call that is not cached), `api.drops()`, `api.read(entry, options)` (the parsed body of the
+  entry of a `set` event), `mode` in the cache options (one of fetch's strings together with other
+  options; `refetch` is `mode: 'reload'`), and `entry` in `cacheInfo`.
+- Vitest transforms for Node as for a server, where the Svelte compiler leaves `$effect` out, and
+  the plugin does not let `generate` be set. `test/support/environment.ts` is Node with the files
+  transformed as for a browser (`viteEnvironment: 'client'`); it is the environment of all tests.
+
 ## With Hino
 
 - **Front end.** `createClient<Api>(manifest, { fetch: api.fetch })`. Hino's client calls

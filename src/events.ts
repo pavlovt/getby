@@ -16,19 +16,26 @@ export interface Events {
   /** Returns the function that ends the subscription. */
   subscribe(listener: Listener): () => void
   emit(event: ClientEvent): void
+  /** How many `invalidate` events there were: who was not listening sees that it missed one. */
+  readonly drops: number
 }
 
 /** The events of one client and of those made from it. They stay in the process. */
 export function createEvents(): Events {
   // An object for each subscription, so that one function can listen twice and leave once.
   const subscriptions = new Set<{ listener: Listener }>()
+  let drops = 0
   return {
+    get drops() {
+      return drops
+    },
     subscribe(listener) {
       const subscription = { listener }
       subscriptions.add(subscription)
       return () => void subscriptions.delete(subscription)
     },
     emit(event) {
+      if (event.type === 'invalidate') drops++
       for (const { listener } of [...subscriptions]) {
         try {
           listener(event)
