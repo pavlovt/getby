@@ -23,7 +23,10 @@ type SharedCache = Pick<
 export interface QueryOptions<T = unknown> extends SharedCache {
   /** What `current` is while there is no answer. */
   initial?: T
-  /** While another source loads, show the answer of the one before. */
+  /**
+   * While another source loads, show the answer of the one before. Only while the URL, the query
+   * or the body is what changed: with another `scope`, header or option it may be another user's.
+   */
   keepPrevious?: boolean
   /** While read: fetch again, if stale, when the tab is shown again or the network returns. */
   refetchOnFocus?: boolean
@@ -56,7 +59,17 @@ interface Remembered<T> {
   data: T
   key: string | undefined
   tags: readonly string[]
+  scope: string | undefined
 }
+
+type Kept = Pick<Whereabouts, 'key' | 'tags' | 'scope'>
+
+const callOf = (value: QuerySource): QueryCall | undefined =>
+  value ? (typeof value === 'string' || value instanceof URL ? { url: value } : value) : undefined
+
+const UNSTABLE =
+  'zapas: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
+  'so every read would be another query. Make the object once, outside the source. For a time limit there is `timeout`.'
 
 const numbers = new WeakMap<object, number>()
 let count = 0
@@ -133,6 +146,10 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     /** The answers by the identity of their source, the one used last at the end. */
     const remembered = new Map<string, Remembered<T>>()
     let id: string | undefined
+    /** The source without its URL, query and body: what `keepPrevious` needs to be the same. */
+    let frame: string | undefined
+    /** The source gives another object at each run: it is off, with an error. */
+    let broken = false
     let call: QueryCall | undefined
     /** Where the call of `id` is kept. Known once a load has asked. */
     let place: Whereabouts | undefined
@@ -140,7 +157,9 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     let has = false
     let data: T | undefined
     /** Whose answer `data` is. With `keepPrevious` it may be that of another source. */
-    let owner: { id: string; key: string | undefined } | undefined
+    let owner:
+      | { id: string; key: string | undefined; scope: string | undefined; frame: string | undefined }
+      | undefined
     let loading = false
     let error: unknown
 
@@ -187,19 +206,20 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       }
     }
 
-    const remember = (name: string, value: T, where: Pick<Whereabouts, 'key' | 'tags'>) => {
+    const remember = (name: string, value: T, where: Kept) => {
       remembered.delete(name)
-      remembered.set(name, { data: value, key: where.key, tags: where.tags })
+      remembered.set(name, { data: value, key: where.key, tags: where.tags, scope: where.scope })
       for (const oldest of remembered.keys()) {
         if (remembered.size <= max) break
         remembered.delete(oldest)
       }
     }
 
-    const show = (name: string, value: T, where: Pick<Whereabouts, 'key' | 'tags'>) => {
+    /** Of the source that `id` names. */
+    const show = (name: string, value: T, where: Kept) => {
       has = true
       data = value
-      owner = { id: name, key: where.key }
+      owner = { id: name, key: where.key, scope: where.scope, frame }
       remember(name, value, where)
     }
 
@@ -209,28 +229,34 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
      * framework refuses a change of its state while a value is being worked out.
      */
     const sync = () => {
-      const value = source()
-      const to: QueryCall | undefined = value
-        ? typeof value === 'string' || value instanceof URL
-          ? { url: value }
-          : value
-        : undefined
-      const name = to && identityOf(to)
+      let to = callOf(source())
+      const objects = count
+      let name = to && identityOf(to)
+      // An object that was not seen before. If a second run gives yet another one, every read is
+      // another source: each answer would make the readers read again, and ask again, without end.
+      const unstable = count !== objects && identityOf(callOf(source())) !== name
+      if (unstable) {
+        to = undefined
+        name = undefined
+      }
       call = to
-      if (name === id) return
+      if (name === id && unstable === broken) return
       if (!active) catchUp()
       id = name
+      broken = unstable
       next()
       place = undefined
-      error = undefined
+      error = unstable ? new TypeError(UNSTABLE) : undefined
+      frame = to && identityOf({ ...to, url: undefined, query: undefined, body: undefined })
       const known = name === undefined ? undefined : remembered.get(name)
       if (known) {
         has = true
         data = known.data
-        owner = { id: name!, key: known.key }
+        owner = { id: name!, key: known.key, scope: known.scope, frame }
         remember(name!, known.data, known)
-      } else if (name === undefined || !keepPrevious) {
+      } else if (name === undefined || !keepPrevious || owner?.frame !== frame) {
         // A source that is off shows nothing, also with `keepPrevious`: it may be a user who left.
+        // So does one that differs in more than what it asks for: it may be another user's.
         has = false
         data = undefined
         owner = undefined
@@ -269,8 +295,9 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
           const base = { ...rest, cache: cacheOf(rest.cache, shared, false) }
           const where = await api.where(url, base)
           if (!current()) return
-          if (has && owner?.id === name && owner.key !== where.key) {
-            // The same source is kept elsewhere now: another scope or header. It may be another user's.
+          if (has && owner && (owner.id === name ? owner.key !== where.key : owner.scope !== where.scope)) {
+            // The same source is kept elsewhere now: another scope or header. Or what is shown is
+            // the answer of the source before, and the scope is another. It may be another user's.
             has = false
             data = undefined
             owner = undefined

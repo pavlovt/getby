@@ -140,13 +140,18 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
 4. **Key.** `namespace`, `scope`, the method, the URL without its fragment and with the query sorted by
    name (stable, so repeated names keep their order), the values of the `vary` headers, the body hash.
 5. **Read.** `store.get(key)`. A store that throws counts as a miss.
+   - An answer stored without one of the call's `tags` counts as stale, also for `'force-cache'`: a
+     drop of that name would leave it. It is asked for again and stored with the name.
    - Fresh (`now < storedAt + staleTime`, and not `'reload'`): answer from the cache. Done.
    - `'force-cache'` and there is an answer: give it. Done.
    - Stale with `staleWhileRevalidate`: give it now, and run step 6 behind it; a failure there is only
      reported to `onError`.
    - Otherwise go on, and remember the stale answer as `previous`.
 6. **One request per key.** A map of key to the running request. A caller that finds one waits for it and
-   gets its own `Response` made from the same stored answer. Otherwise it starts one:
+   gets its own `Response` made from the same stored answer. Two callers do not share it: one with
+   `'reload'` when the request ran before the call (it may give what was there before), and one whose
+   `tags` the request does not store with. They wait for its end and then ask themselves. Otherwise the
+   caller starts one:
    1. `fill = await store.claim(key, ttl, tags)`, before the request. A `set`, `delete` or dropped tag
       while the request runs makes the claim worthless, so an answer that was old before it was stored
       is not kept.
@@ -158,7 +163,10 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
    5. An answer that may be stored (below): read the text, `fill(json)`, send a `set` event, answer from
       the entry.
    6. An answer that may not be stored: `fill()`, and the caller who started gets the live `Response`.
-      Callers who waited make their own request.
+      Callers who waited make their own request. What was kept for the key is deleted
+      (`store.delete`): it is older than this answer, and would be given as fresh after it. The same
+      for an answer that is too large or has no claim. Not for a failure, and not for a `304` to a
+      condition of the caller's own.
    7. A failure with `previous` and `staleIfError`: give `previous`, marked stale. Otherwise reject, for
       the callers who waited too.
    8. Always take the request out of the map.
@@ -168,7 +176,8 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
    sent again, and the caller did not abort. Wait `min(1000 * 2 ** attempt, 30_000)` ms between attempts
    by default.
 8. **A write drops what it made old.** After a 2xx answer to a request that is not `GET` or `HEAD` and was
-   not cached itself, with the cache stage on: `'auto'` drops every answer at or below the URL's path, and
+   not cached itself, also with the cache stage off (`'no-store'`, `cache: false`,
+   `api.cache.enabled = false`): what is kept is as old after the write. `'auto'` drops every answer at or below the URL's path, and
    the answers of its parent path alone (any query). `POST /users` drops `/users` and below;
    `PATCH /users/7` drops `/users/7` and below, and the lists at `/users`. The drop is awaited before the
    answer is given. If the store fails here the answer is still given, and the failure goes to `onError`.
@@ -191,7 +200,9 @@ All of these hold:
 - the answer has no `Cache-Control: no-store`;
 - with `shared` true: no `Set-Cookie`, and no `Cache-Control: private`.
 
-An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt }`.
+An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt, tags? }`.
+`tags` are the names it was stored with, left out when there are none. An answer keeps its names when
+a call without them stores it again or `api.set` writes it, so a name is lost only with the entry.
 Freshness is worked out by the reader, with the reader's `staleTime`.
 
 ### Tags and dropping
@@ -219,6 +230,10 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
 
 - With `shared` true, a `fetch` given by `create()` or by a call (not the first client's) is cached only
   with a `scope` or a `key`: SvelteKit's `event.fetch` adds the visitor's cookies where zapas cannot see them.
+  The first client's `fetch` is trusted only when the store is the client's own (no `store` given). With
+  a `store` and a `fetch` both given, nothing is cached without a `scope` or a `key`: the client may be
+  one made for each request, and the store is then read for the next visitor. Which it is cannot be
+  seen, also not from the clients made before (a store may outlive the process).
 - `shared` can be made true by `create()` or a call, never false. `store`, `namespace` and `maxBodySize`
   are those of the first client; elsewhere they are ignored.
 - A client with `cache: false` stays off for a call with `cache: true`. `create({ cache })` can turn it on.
@@ -241,8 +256,8 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
   waits and aborts gets its own reason. An abort is never answered with `staleIfError`.
 - `staleIfError` is each caller's own, and is for a request that fails, not for a status of 500.
 - A request behind a stale answer does not have the caller's signal.
-- `peek`, `set` and `keyOf` run no hooks. An `onRequest` hook that changes the URL or a `vary` header
-  makes them miss.
+- `peek`, `set` and `keyOf` do not run `onRequest` or `onError`. An `onRequest` hook that changes the
+  URL or a `vary` header makes them miss. `peek` runs `onResponse` (see after the review).
 - `set` gives false and writes nothing for a call that is not one that is cached.
 - The query of the client and of the call are merged by name. A path is joined to `baseURL`:
   `/users` on `https://host/api` is `https://host/api/users`. Outside a browser a relative URL needs a
@@ -255,6 +270,12 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
 
 ### Choices made after the review
 
+- `onResponse` runs for every answer that is given: also for `peek` and for the entry of a `set` event
+  (`api.read`, `fetcher.answer`), with `cached: true`. A hook that returns another `Response` then gives
+  the same data to a call and to a query. `api.set` writes what the server would answer, before the
+  hooks: a hook that changes the body has to be able to read what is written by hand.
+- A store that fails is reported to `onError` once for a request.
+- `api.where` gives the `scope` of a cached call.
 - A query is a read whatever its method: its request drops nothing.
 - A `cache` string in the source of a query keeps the cache options of the query.
 - The query of a URL is sorted as it is written, not decoded. A custom `key` is joined with the method.
@@ -326,13 +347,17 @@ How it works:
 - **A getter** calls `subscribe()`, then runs the source, so the reader follows the state that the source
   reads. It works out the key. When the key is another one: abort the running request, show the answer
   kept for the new key (or `initial`, or the previous data with `keepPrevious`), and start loading in a
-  microtask. A getter never calls `update()` itself: Svelte refuses a state change inside a `$derived`.
+  microtask. `keepPrevious` holds only while the URL, the query or the body is what changed: with
+  another `scope`, header or option the data may be another user's, and `initial` is shown. A scope
+  that a function gives is known when the load asks where the call is kept: the data goes then, before
+  the request. A getter never calls `update()` itself: Svelte refuses a state change inside a `$derived`.
 - **Loading a key.** First `api.peek`: an answer that is kept is shown at once, even a stale one. Then,
   when there was none or it is stale, `api(...)` with the query's signal. `loading` is true until it ends.
   Only the answer of the newest request is taken.
 - **Events.** While it has readers it listens to `api.subscribe`: a `set` for its key gives the new data,
   an `invalidate` that names one of its tags fetches again with the old data still shown.
-- **`refetch()`** always makes a request (`cache: 'reload'`), and its promise never rejects.
+- **`refetch()`** always makes a request (`cache: 'reload'`) that begins after the call: it does not
+  share one that was running. Its promise never rejects.
 - **The last reader goes.** The running request is aborted, the answers stay, the listener stops. The
   next reader checks again.
 - **`refetchOnFocus`.** While read: when the tab is shown again or the network returns, fetch if stale.
@@ -363,13 +388,19 @@ Where the text above was silent. Each takes the side that cannot show a wrong or
   while it is read: they go with the last reader. `set` then shows the value in that query alone.
 - While nobody reads, events are not heard. A drop that was missed (`api.drops()` is not what it was)
   makes the query forget every answer it remembers; the one that is shown stays until the check.
-  With `api.cache.enabled = false` a write drops nothing, so it does not fetch queries again.
+  A write drops also with `api.cache.enabled = false`, so it fetches the queries again.
 - A `set` event while the query's own request runs: an entry that is not the one its answer was made
   from was written after the request began, and it is shown, not the answer.
 - `refetch()` works with nobody reading. `invalidate()` ends when the query's own load has ended, if it
   is read. `set(value)` shows the value itself, not a copy of it. `error` is typed `unknown`.
 - `loading` is true from the read that finds another source, not from the microtask after it.
 - A source that throws, throws where it is read. A URL that cannot be resolved is in `error`.
+- **A source has to give the same value while the state it reads is the same.** One that makes a new
+  object that is not plain at each run (`signal: AbortSignal.timeout(5000)`, a `Blob`) would be another
+  source at every read, and ask without end. When a source has an object that was not seen before, it
+  is run a second time; if that gives yet another object, the query is off, with a `TypeError` in
+  `error`, and asks for nothing. Not caught: a value that differs by time or chance, such as
+  `query: { t: Date.now() }`. That is a documented limit.
 - A `$derived` that reads a query is a reader for Svelte also when nothing reads the `$derived` in an
   effect: that is how `createSubscriber` of Svelte counts, and the query then loads.
 - For the layer above, the lower ones got: `api.where(url, options)` (`{ url, tags, key? }`, the tags
@@ -386,11 +417,14 @@ Where the text above was silent. Each takes the side that cannot show a wrong or
   `fetch(input, init)` and keeps its own `ClientError`; `api.fetch` gives it the cache, shared requests,
   the timeout and the retries of the zapas client's defaults. Streams and sockets are not touched.
 - **SvelteKit.** In `load`, `api.create({ fetch: event.fetch })`. For a cache on the server, make the
-  client in the request: `createClient({ fetch: event.fetch, cache: { shared: false } })`.
+  client in the request: `createClient({ fetch: event.fetch, cache: { shared: false } })`, without a
+  `store`: its memory ends with the request. With a `store` that the requests have in common, give
+  `scope` the visitor's id, and never `shared: false`, which says the store is one visitor's.
 - **Back end.** A service that calls another API makes a client with `cache: { store }`, where `store`
   is any `CacheStore` of Hino: `redisStore(redis, { prefix: 'zapas:' })`, a Durable Objects store, or
   none for memory. A key that is the same for every user, such as a service's API key, needs
-  `scope: 'service'`, because of the safety rule.
+  `scope: 'service'`, because of the safety rule. So does a `fetch` of its own together with a `store`
+  (a service binding, `app.request` in a test).
 - **Later, in Hino:** a way to get the URL of a typed call without sending it, for reactive queries over
   the typed client; a plugin that gives a client by injection.
 

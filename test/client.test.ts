@@ -221,7 +221,7 @@ describe('hooks', () => {
       deleteTags: () => Promise.reject(broken),
       claim: () => Promise.reject(broken),
     }
-    const { api } = client(() => json(1), { onError, cache: { store } })
+    const { api } = client(() => json(1), { onError, cache: { store, scope: 'service' } })
     await api('/a')
     await api.post('/a')
     expect(onError.mock.calls.map(([context]) => context.error)).toEqual([broken, broken])

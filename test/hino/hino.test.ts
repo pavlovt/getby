@@ -6,13 +6,16 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import { createClient, type Store } from '../../src/index.js'
 import { TodoController } from './app.js'
 
-/** A client on a store of Hino, and how many requests it made. */
+/**
+ * A client on a store of Hino, and how many requests it made. The `fetch` is given and so is the
+ * store, so a `scope` says that the answers are the same for everyone.
+ */
 function counted(store: Store) {
   let requests = 0
   const api = createClient({
     baseURL: 'http://test',
     fetch: async () => Response.json(++requests),
-    cache: { store, staleTime: 60_000 },
+    cache: { store, staleTime: 60_000, scope: 'service' },
   })
   return { api, requests: () => requests }
 }
@@ -51,7 +54,7 @@ describe('a store of Hino', () => {
         await held
         return Response.json('old')
       },
-      cache: { store, staleTime: 60_000 },
+      cache: { store, staleTime: 60_000, scope: 'service' },
     })
     const first = api('/users')
     await running

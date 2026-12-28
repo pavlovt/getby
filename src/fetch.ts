@@ -9,6 +9,7 @@ import {
   entryResponse,
   hasCredentials,
   hashBody,
+  hasTags,
   type Invalidation,
   inBrowser,
   isFresh,
@@ -100,9 +101,9 @@ export interface Answer {
 /** What is kept for a call. */
 export interface Peeked {
   entry: Entry
-  /** A new `Response` made from the entry. */
+  /** A new `Response` made from the entry, as the `onResponse` hooks gave it. */
   response: Response
-  /** Older than the `staleTime` of the call. */
+  /** Older than the `staleTime` of the call, or stored without one of its `tags`. */
   stale: boolean
   storedAt: number
   key: string
@@ -125,6 +126,8 @@ export interface Whereabouts {
   url: string
   tags: readonly string[]
   key?: string
+  /** Whose answer it is, when the call is cached and has a `scope`. */
+  scope?: string
 }
 
 export type FetchInput = string | URL | Request
@@ -134,7 +137,7 @@ export interface Fetcher {
   fetch(input: FetchInput, init?: FetchOptions): Promise<Response>
   /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
   invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
-  /** What is kept for a call, however old. It never makes a request and runs no hook. */
+  /** What is kept for a call, however old. It never makes a request. Of the hooks, only `onResponse` runs. */
   peek(input: FetchInput, init?: FetchOptions): Promise<Peeked | undefined>
   /** Writes an answer by hand. False when the call is not one that is cached. */
   set(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<boolean>
@@ -142,6 +145,8 @@ export interface Fetcher {
   keyOf(input: FetchInput, init?: FetchOptions): Promise<Place | undefined>
   /** As `keyOf`, with the URL and the tags of a call that is not cached too. Runs no hook. */
   where(input: FetchInput, init?: FetchOptions): Promise<Whereabouts>
+  /** A `Response` made from an entry, such as that of a `set` event, as the `onResponse` hooks give it. */
+  answer(entry: Entry, init?: FetchOptions): Promise<Response>
   /** How many drops there were, in this client and those made with `create()`. */
   drops(): number
   /** `set` and `invalidate` events of this client and of those made with `create()`. */
@@ -179,6 +184,8 @@ interface Family {
   maxBodySize: number
   /** The `fetch` of the first client. Another one may add credentials that cannot be seen. */
   fetch: Fetch | undefined
+  /** The store was made for this client. One that was given may be read by a client of another visitor. */
+  own: boolean
   events: Events
   flights: Map<string, Flight>
   switch: { enabled: boolean }
@@ -187,6 +194,8 @@ interface Family {
 /** A request that runs for a key, and what its callers get. It never rejects. */
 interface Flight {
   tags: readonly string[]
+  /** The names of `tags` its answer is stored with. */
+  names: readonly string[]
   /** A `set` or a drop happened since it started: no new caller joins it, and it sends no event. */
   old: boolean
   promise: Promise<Outcome>
@@ -225,6 +234,9 @@ type Report = (error: unknown, ofStore?: boolean) => Promise<void>
 
 interface Located extends Place {
   ttl: number
+  scope: string | undefined
+  /** The names of `tags`. */
+  names: readonly string[]
 }
 
 const list = <T>(value: OneOrMore<T> | undefined): T[] =>
@@ -418,6 +430,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     shared: cache.shared ?? !inBrowser(),
     maxBodySize: cache.maxBodySize ?? MAX_BODY_SIZE,
     fetch: options.fetch,
+    own: cache.store === undefined,
     events: createEvents(),
     flights: new Map(),
     switch: { enabled: true },
@@ -457,8 +470,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     if ((family.shared || cache.shared === true) && scope === undefined && !cache.key) {
       // The safety rule: one user's answer must never reach another.
       if (hasCredentials(request.headers)) return undefined
-      // A `fetch` given later, such as SvelteKit's `event.fetch`, may add a visitor's cookies unseen.
-      if (resolved.options.fetch !== family.fetch) return undefined
+      // A `fetch` that was given, such as SvelteKit's `event.fetch`, may add a visitor's cookies unseen.
+      // The first client's is trusted only with a store of its own: a store that was given may be
+      // that of a client made for each request, and then it is read for the next visitor.
+      if (resolved.options.fetch !== family.fetch || (family.fetch !== undefined && !family.own)) {
+        return undefined
+      }
     }
 
     let hash: string | undefined
@@ -473,7 +490,31 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       tags: tagsOf(namespace, url, cache.tags),
       url: request.url,
       ttl: ttlOf(cache.staleTime, cache.gcTime),
+      scope,
+      names: [...new Set(cache.tags)],
     }
+  }
+
+  /**
+   * The place with the names of what is kept there as well. An answer keeps the names it has when
+   * a call without them stores it again, so that a drop of one of them still finds it.
+   */
+  function joined(located: Located, entry: Entry | undefined): Located {
+    const more = (entry?.tags ?? []).filter((name) => !located.names.includes(name))
+    if (more.length === 0) return located
+    const names = [...located.names, ...more]
+    return { ...located, names, tags: tagsOf(namespace, new URL(located.url), names) }
+  }
+
+  /** Step 9: the `onResponse` hooks. One may give another `Response`. */
+  async function answered(response: Response, info: CacheInfo, resolved: Resolved): Promise<Response> {
+    const { request, cached, stale } = info
+    let given = remember(response, info)
+    for (const hook of resolved.hooks.onResponse) {
+      const other = await hook({ request, response: given, cached, stale, options: resolved.options })
+      if (other instanceof Response) given = remember(other, info)
+    }
+    return given
   }
 
   /** A store that throws counts as a miss, and so does a value that is not an entry. */
@@ -513,19 +554,34 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     previous: Entry | undefined,
     report: Report,
   ): Flight {
-    const { key, tags, ttl } = located
-    const flight: Flight = { tags, old: false, promise: undefined as never }
+    const { key, tags, ttl, names } = joined(located, previous)
+    const named = names.length > 0 ? { tags: [...names] } : undefined
+    const flight: Flight = { tags, names, old: false, promise: undefined as never }
     flights.set(key, flight)
     flight.promise = (async (): Promise<Outcome> => {
       let fill: StoreFill | undefined
-      // The store must not fail the request: the answer is then given and not kept.
+      let down = false
+      // The store must not fail the request: the answer is then given and not kept. A store that
+      // is down is reported once for a request.
+      const failed = async (error: unknown) => {
+        if (!down) await report(error, true)
+        down = true
+      }
       const end = async (value?: string) => {
         const mine = fill
         fill = undefined
         try {
           await mine?.(value)
         } catch (error) {
-          await report(error, true)
+          await failed(error)
+        }
+      }
+      // What is kept is older than an answer that is not stored, and must not be given after it.
+      const forget = async () => {
+        try {
+          await store.delete(key)
+        } catch (error) {
+          await failed(error)
         }
       }
       try {
@@ -533,7 +589,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           try {
             fill = await store.claim(key, ttl, tags)
           } catch (error) {
-            await report(error, true)
+            await failed(error)
           }
         }
         const asked = previous !== undefined && addConditions(request.headers, previous)
@@ -541,9 +597,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
         if (asked && previous && response.status === 304) {
           response.body?.cancel().catch(() => {})
-          const entry: Entry = { ...previous, storedAt: Date.now() }
-          // With a `staleTime` of 0 it would be stale again at once: the write would change nothing.
-          await end((resolved.cache.options.staleTime ?? 0) > 0 ? JSON.stringify(entry) : undefined)
+          const entry: Entry = { ...previous, storedAt: Date.now(), ...named }
+          // With a `staleTime` of 0 it would be stale again at once: the write would change nothing,
+          // unless it gives the entry a name of `tags` that it did not have.
+          const changes = (resolved.cache.options.staleTime ?? 0) > 0 || !hasTags(previous, names)
+          await end(changes ? JSON.stringify(entry) : undefined)
           return { type: 'entry', entry, cached: true }
         }
 
@@ -551,6 +609,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         const shared = family.shared || resolved.cache.options.shared === true
         if (!storable(response, method, { shared, maxBodySize: family.maxBodySize })) {
           await end()
+          // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
+          if (response.status !== 304) await forget()
           return { type: 'live', response }
         }
         const text = method === 'HEAD' || response.body === null ? '' : await response.text()
@@ -562,9 +622,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           headers: entryHeaders(response.headers, method),
           body: text,
           storedAt: Date.now(),
+          ...named,
         }
         const keep = fill !== undefined && text.length <= family.maxBodySize
         await end(keep ? JSON.stringify(entry) : undefined)
+        if (!keep) await forget()
         if (keep && !flight.old) events.emit({ type: 'set', key, tags, url: request.url, entry })
         return { type: 'entry', entry, cached: false }
       } catch (error) {
@@ -610,8 +672,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     if (mode !== 'reload') {
       const entry = await read(key)
       if (entry) {
-        const fresh = isFresh(entry, cache.staleTime)
-        if (mode === 'force-cache' || mode === 'only-if-cached') return from(entry, true, !fresh)
+        // Stored without a name of this call's `tags`, a drop of that name would leave it: it is
+        // asked for again, and stored with the name.
+        const named = hasTags(entry, located.names)
+        const fresh = named && isFresh(entry, cache.staleTime)
+        if (named && (mode === 'force-cache' || mode === 'only-if-cached')) return from(entry, true, !fresh)
         if (fresh && mode !== 'no-cache') return from(entry, true, false)
         if (cache.staleWhileRevalidate && mode !== 'no-cache') {
           if (!flights.has(key)) {
@@ -628,8 +693,22 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
     }
 
+    // A request that ran before a `reload` was asked for may give what was there before it.
+    const earlier = mode === 'reload' ? flights.get(key) : undefined
     for (;;) {
       const running = flights.get(key)
+      if (running && (running === earlier || !located.names.every((name) => running.names.includes(name)))) {
+        // Not one to share, also when it stores without a name of this call's `tags`: this call
+        // waits for its end and asks then.
+        let ended: Outcome
+        try {
+          ended = await until(running.promise, request.signal)
+        } catch {
+          throw request.signal.reason
+        }
+        if (ended.type === 'entry' && mode !== 'reload') previous = ended.entry
+        continue
+      }
       const flight = running ?? start(located, request, body, resolved, previous, report)
       let outcome: Outcome
       try {
@@ -683,7 +762,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       // Step 8: a write drops what it made old, before its answer is given.
       const method = request.method.toUpperCase()
       const drops = options.invalidates ?? 'auto'
-      if (stageOn(resolved) && !answer.kept && !isRead(method) && answer.response.ok && drops !== false) {
+      // Also with the cache stage off: what is kept is as old after the write.
+      if (!answer.kept && !isRead(method) && answer.response.ok && drops !== false) {
         try {
           const url = new URL(request.url)
           await drop(
@@ -703,12 +783,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     const { cached, stale, storedAt, entry } = result
     const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
-    let response = remember(result.response, info)
-    for (const hook of hooks.onResponse) {
-      const other = await hook({ request, response, cached, stale, options })
-      if (other instanceof Response) response = remember(other, info)
-    }
-    return response
+    return answered(result.response, info, resolved)
   }
 
   /** Where a call is kept, without a request and without the hooks. */
@@ -733,23 +808,18 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const { located, request, resolved } = found
       const entry = await read(located.key)
       if (!entry) return undefined
-      const stale = !isFresh(entry, resolved.cache.options.staleTime)
+      const stale = !isFresh(entry, resolved.cache.options.staleTime) || !hasTags(entry, located.names)
       const { storedAt } = entry
-      const response = remember(entryResponse(entry, request.method.toUpperCase()), {
-        cached: true,
-        stale,
-        storedAt,
-        url: request.url,
-        request,
-        entry,
-      })
+      const info: CacheInfo = { cached: true, stale, storedAt, url: request.url, request, entry }
+      const response = await answered(entryResponse(entry, request.method.toUpperCase()), info, resolved)
       return { entry, response, stale, storedAt, key: located.key, tags: located.tags }
     },
 
     async set(input, answer, init) {
       const found = await find(input, init)
       if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return false
-      const { key, tags, ttl, url } = found.located
+      // The names of what is kept stay: a drop of one of them finds what is written here too.
+      const { key, tags, ttl, url, names } = joined(found.located, await read(found.located.key))
       const headers = new Headers(answer.headers)
       if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
       const entry: Entry = {
@@ -760,6 +830,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         headers: entryHeaders(headers),
         body: answer.body,
         storedAt: Date.now(),
+        ...(names.length > 0 ? { tags: [...names] } : undefined),
       }
       detach((other) => other === key)
       await store.set(key, JSON.stringify(entry), ttl, tags)
@@ -776,8 +847,27 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const resolved = optionsOf(input, init)
       const { request, body } = await build(input, resolved)
       const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
-      if (located) return { url: located.url, tags: located.tags, key: located.key }
+      if (located) {
+        const { url, tags, key, scope } = located
+        return scope === undefined ? { url, tags, key } : { url, tags, key, scope }
+      }
       return { url: request.url, tags: tagsOf(namespace, new URL(request.url), resolved.cache.options.tags) }
+    },
+
+    async answer(entry, init) {
+      const resolved = resolve(layers, init)
+      const method = (resolved.options.method ?? 'GET').toUpperCase()
+      // The request as far as it is known: the headers it was sent with are not kept.
+      const request = new Request(entry.url, { method })
+      const info: CacheInfo = {
+        cached: true,
+        stale: false,
+        storedAt: entry.storedAt,
+        url: entry.url,
+        request,
+        entry,
+      }
+      return answered(entryResponse(entry, method), info, resolved)
     },
 
     drops: () => events.drops,

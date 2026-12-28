@@ -44,6 +44,8 @@ export interface Entry {
   headers: [name: string, value: string][]
   body: string
   storedAt: number
+  /** The names of `tags` it was stored with. Left out when there are none. */
+  tags?: string[]
 }
 
 /** What `cacheInfo` knows about a `Response` of the caching fetch. */
@@ -94,6 +96,11 @@ export function isFresh(entry: Entry, staleTime = 0, now = Date.now()): boolean 
   return now < entry.storedAt + staleTime
 }
 
+/** Whether an entry has every one of the names: a drop of one that it lacks would leave it. */
+export function hasTags(entry: Entry, names: readonly string[]): boolean {
+  return names.every((name) => entry.tags?.includes(name))
+}
+
 /** The entry of a stored text, or nothing when it is not one of ours: that counts as a miss. */
 export function parseEntry(text: string | undefined | null): Entry | undefined {
   if (typeof text !== 'string') return undefined
@@ -105,7 +112,8 @@ export function parseEntry(text: string | undefined | null): Entry | undefined {
       typeof entry.status === 'number' &&
       typeof entry.body === 'string' &&
       typeof entry.storedAt === 'number' &&
-      Array.isArray(entry.headers)
+      Array.isArray(entry.headers) &&
+      (entry.tags === undefined || Array.isArray(entry.tags))
     return ours ? entry : undefined
   } catch {
     return undefined

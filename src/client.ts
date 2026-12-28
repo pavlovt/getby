@@ -1,5 +1,5 @@
 import { failureOf, type ParseOptions, parseAnswer } from './body.js'
-import { cacheInfo, type Entry, entryResponse, type Invalidation } from './cache.js'
+import { cacheInfo, type Entry, type Invalidation } from './cache.js'
 import { ZapasError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
@@ -154,9 +154,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     drops: fetcher.drops,
 
     async read<T>(entry: Entry, options: ClientOptions = {}): Promise<T> {
-      const method = (options.method ?? 'GET').toUpperCase()
-      const request = new Request(entry.url, { method })
-      return (await parseAnswer(entryResponse(entry, method), request, parsing(options))) as T
+      const response = await fetcher.answer(entry, options)
+      return (await parseAnswer(response, cacheInfo(response)!.request, parsing(options))) as T
     },
     subscribe: fetcher.subscribe,
     cache: fetcher.cache,

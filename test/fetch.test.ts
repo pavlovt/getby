@@ -30,11 +30,16 @@ function serve(handler: Handler = counted) {
 /** A client that keeps answers for a minute, so that a second call shows whether the first was kept. */
 function client(options: FetchOptions = {}, handler?: Handler) {
   const server = serve(handler)
+  // With a store that is given and a `fetch` that is given, nothing is cached without a scope
+  // unless the store is said to be one user's: these tests are about the store.
+  const cache =
+    typeof options.cache === 'object' && options.cache.store ? { shared: false, ...options.cache } : undefined
   const api = createFetcher({
     baseURL: 'http://test',
     fetch: server.fetch,
     cache: { staleTime: 60_000 },
     ...options,
+    ...(cache && { cache }),
   })
   const kept = async (path: string, init?: FetchOptions) => (await api.peek(path, init)) !== undefined
   return { api, server, kept, calls: () => server.fetch.mock.calls.length }
@@ -268,11 +273,11 @@ describe('step 2: is the cache stage on', () => {
     expect(calls()).toBe(3)
   })
 
-  it('with the stage off, a write still goes to the network and drops nothing', async () => {
+  it('with the stage off, a write still goes to the network, and drops what it made old', async () => {
     const { api, kept } = client()
     await api.fetch('/users')
     await api.fetch('/users', { method: 'POST', cache: false })
-    expect(await kept('/users')).toBe(true)
+    expect(await kept('/users')).toBe(false)
   })
 })
 
@@ -719,6 +724,7 @@ describe('step 6: one request per key', () => {
       headers: [['content-type', 'application/json']],
       body: '{"n":1,"url":"http://test/users/7?x=1"}',
       storedAt: expect.any(Number),
+      tags: ['reports'],
     })
     // The store is filled, and written with `set` only by hand.
     expect(set).not.toHaveBeenCalled()
@@ -1396,10 +1402,11 @@ describe('tags and dropping', () => {
   })
 
   describe('peek', () => {
-    it('gives what is kept, however old, and never makes a request or runs a hook', async () => {
+    it('gives what is kept, however old, and never makes a request or runs `onRequest`', async () => {
       const pass = clock()
       const hook = vi.fn()
-      const { api, calls } = client({ cache: { staleTime: 1000 }, onRequest: hook, onResponse: hook })
+      const answered = vi.fn()
+      const { api, calls } = client({ cache: { staleTime: 1000 }, onRequest: hook, onResponse: answered })
       expect(await api.peek('/a')).toBeUndefined()
       await api.fetch('/a?x=1')
       hook.mockClear()
@@ -1413,6 +1420,9 @@ describe('tags and dropping', () => {
       expect((await api.peek('/a?x=1', { cache: { staleTime: 10_000 } }))!.stale).toBe(false)
       expect(calls()).toBe(1)
       expect(hook).not.toHaveBeenCalled()
+      // `onResponse` runs, as for an answer from the cache: what it returns is what is given.
+      expect(answered).toHaveBeenCalledTimes(4)
+      expect(answered.mock.calls[1]![0]).toMatchObject({ cached: true, stale: false })
     })
 
     it('gives nothing when the stage is off or the store throws', async () => {
