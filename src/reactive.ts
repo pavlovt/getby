@@ -16,6 +16,12 @@ export type QuerySource = string | URL | QueryCall | null | undefined | false
 
 export type QueryCall = ClientOptions & { url: string | URL }
 
+/**
+ * A call that another typed client made, such as the `request()` of Hino's client. It carries the
+ * type of the answer in `~data`, and the query takes it from there.
+ */
+export type TypedSource<T> = (QueryCall & { '~data'?: T }) | null | undefined | false
+
 type SharedCache = Pick<
   CacheOptions,
   'staleTime' | 'gcTime' | 'staleWhileRevalidate' | 'staleIfError' | 'tags' | 'vary' | 'scope' | 'key'
@@ -59,6 +65,8 @@ export interface Query<T = unknown, C = T | undefined> {
 }
 
 export interface CreateQuery {
+  <T>(api: Client, source: () => TypedSource<T>, options: QueryOptions<T> & { initial: T }): Query<T, T>
+  <T>(api: Client, source: () => TypedSource<T>, options?: QueryOptions<T>): Query<T>
   <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> & { initial: T }): Query<T, T>
   <T = unknown>(api: Client, source: () => QuerySource, options?: QueryOptions<T>): Query<T>
 }

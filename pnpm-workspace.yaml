@@ -8,4 +8,4 @@ allowBuilds:
   sharp: false
   workerd: false
 minimumReleaseAgeExclude:
-  - hinojs@0.61.0
+  - hinojs@0.62.0
