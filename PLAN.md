@@ -1456,5 +1456,9 @@ use begin with the move. What the move found, and what was decided for each, at 
    side that cannot show another visitor's data, and a way to say "this is a test" would be a way to turn
    it off on a server. `docs/server.md` has "In a test", and `docs/limits.md` points to it.
 
+The dashboard went to 0.17.0 the same day: its client has a `mapError`, so a query's error is an error of
+the app without a call by hand in the page. A server that does not answer is worded by the app, from the
+`kind` of the `ToriokiError`: tried in the browser, with the trial server stopped and started again.
+
 Still open for step 39: the two weeks of use of the dashboard, brace-cms, and the line of `docs/limits.md`
 that says torioki has had little use.
