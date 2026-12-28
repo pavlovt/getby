@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -9,6 +9,7 @@
     "cache",
     "swr",
     "svelte",
+    "react",
     "hono",
     "hinojs",
     "openapi"
@@ -48,6 +49,10 @@
       "types": "./dist/reactive.d.ts",
       "import": "./dist/reactive.js"
     },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    },
     "./svelte": {
       "types": "./dist/svelte.d.ts",
       "import": "./dist/svelte.js"
@@ -69,9 +74,13 @@
     "llms": "node scripts/llms.mjs"
   },
   "peerDependencies": {
+    "react": ">=18",
     "svelte": ">=5.7"
   },
   "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
     "svelte": {
       "optional": true
     }
@@ -80,12 +89,18 @@
     "@biomejs/biome": "^2.6.12",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/react-test-renderer": "^19.3.1",
     "esbuild": "^0.28.2",
     "hinojs": "^0.62.0",
     "hono": "^5.0.6",
     "marked": "^18.4.4",
     "miniflare": "^5.20261217.1",
     "openapi-fetch": "^0.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-test-renderer": "^19.3.1",
     "shiki": "^4.8.2",
     "svelte": "^5.63.0",
     "typescript": "^7.1.2",

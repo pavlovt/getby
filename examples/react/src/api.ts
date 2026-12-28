@@ -1,0 +1,13 @@
+import { createClient } from 'torioki'
+
+export interface Todo {
+  id: number
+  title: string
+  done: boolean
+}
+
+export interface Visitor {
+  name: string
+}
+
+export const api = createClient({ cache: { staleTime: 10_000 } })

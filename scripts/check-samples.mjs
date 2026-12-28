@@ -1,5 +1,5 @@
-// Type-checks the `ts` samples of the README and of docs/ against the source. A `ts no-check` sample is
-// left out.
+// Type-checks the `ts` and `tsx` samples of the README and of docs/ against the source. A `ts no-check`
+// sample is left out.
 import { execSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathsSource } from '../src/openapi.ts'
@@ -18,8 +18,8 @@ writeFileSync(
 
 const files = ['README.md', ...readdirSync('docs').filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)]
 const samples = files.flatMap((file) =>
-  [...readFileSync(file, 'utf8').replaceAll('\r\n', '\n').matchAll(/^```ts(?: file=\S+)?\n([\s\S]*?)^```$/gm)].map(
-    (match, index) => ({ name: `${file.replace(/\W+/g, '-')}-${index + 1}`, code: match[1], file }),
+  [...readFileSync(file, 'utf8').replaceAll('\r\n', '\n').matchAll(/^```(tsx?)(?: file=\S+)?\n([\s\S]*?)^```$/gm)].map(
+    (match, index) => ({ name: `${file.replace(/\W+/g, '-')}-${index + 1}.${match[1]}`, code: match[2], file }),
   ),
 )
 if (samples.length === 0) throw new Error('No samples found')
@@ -36,6 +36,7 @@ const context = {
   manifest: "import('hinojs/client').ClientManifest",
   typed: "import('openapi-fetch').Client<import('./schema.d.ts').paths>",
   query: "typeof import('torioki/svelte').query",
+  useQuery: "typeof import('torioki/react').useQuery",
   selected: '{ id: number | null }',
   answers: "import('torioki').Dehydrated",
   todos: "import('torioki/svelte').Query<Todo[]>",
@@ -63,7 +64,7 @@ samples.forEach(({ name: file, code: sample, file: page }) => {
     .filter(([name]) => !new RegExp(`\\btype ${name}\\b`).test(sample))
     .map(([name, type]) => `type ${name} = ${type}\n`)
     .join('')
-  writeFileSync(`${dir}/${file}.ts`, `${sample}\n${named}${declared}\nexport {}\n`)
+  writeFileSync(`${dir}/${file}`, `${sample}\n${named}${declared}\nexport {}\n`)
 })
 
 writeFileSync(
@@ -71,15 +72,17 @@ writeFileSync(
   JSON.stringify({
     extends: '../../tsconfig.json',
     compilerOptions: {
+      jsx: 'react-jsx',
       paths: {
         torioki: ['../../src/index.ts'],
         'torioki/openapi': ['../../src/openapi.ts'],
+        'torioki/react': ['../../src/react.ts'],
         'torioki/reactive': ['../../src/reactive.ts'],
         'torioki/svelte': ['../../src/svelte.ts'],
         'torioki/sveltekit': ['../../src/sveltekit.ts'],
       },
     },
-    include: ['*.ts'],
+    include: ['*.ts', '*.tsx'],
   }),
 )
 execSync(`pnpm exec tsc -p ${dir}/tsconfig.json`, { stdio: 'inherit' })

@@ -711,6 +711,78 @@ Step 12, with a SvelteKit app on what 0.2.1 has. All the browser cases passed. W
 - `select` runs at each read and keeps its object while the result says the same.
 - `refetchInterval` asks with `reload`, waits from the end of the last request, and pauses on a hidden page.
 
+### Found in step 19
+
+Tried with React 19.3.1 and its test renderer, before the entry was written.
+
+- **`StrictMode`** runs a render twice, with the same refs and memos, and the initializer of `useState` twice.
+  At the first mount it runs every effect, and the `subscribe` of `useSyncExternalStore`, then their
+  cleanups, then both again. A production build does none of it.
+- **A render is thrown away**: a transition whose tree suspends renders the components beside the one that
+  waits, and their effects never run. So a read in a render that went over to the new source would stop the
+  request of the page that is shown, and start one for a page that never comes.
+- **A source that changes in a render** needs no state: `getSnapshot` may be another function at each render,
+  and React reads the store through the one of the render. It calls it again before and after the commit, and
+  whenever the store says it has changed.
+- **A snapshot has to stay the same object** while nothing changed. React says "The result of getSnapshot
+  should be cached" otherwise, and renders without end once the store tells it something.
+- **A store that changes during the render of another component** gets "Cannot update a component while
+  rendering a different component". `api.hydrate()` in the render of `<Hydrate>` did that to a query that
+  was shown.
+- An update of a store outside an event is rendered a moment later, not at once. The tests flush with
+  `unstable_flushSync` of the test renderer, which also runs the effects of what it rendered.
+
+So a read in a render must change nothing, and the core got the way to ask.
+
+### Choices made in step 19
+
+- **`createHookQuery(api, source, options)` in `torioki/reactive`**: `subscribe`, `snapshot(source, options,
+  following)`, `go(source, options)` and the functions of a query. It is the same code as `createQuery`
+  (`builder` in `src/reactive.ts`), with a source that is set. `snapshot` of the source the query is at
+  gives what it has; of another, what it would show after going over: a known answer, the one before with
+  `keepPrevious`, or `initial`. `go` goes over, and tells the listeners only when that shows something
+  else than the snapshot said, which is when the source turns out to be unstable. `createHookAction` is
+  `createAction` followed the same way. Public, because Preact and the like need the same.
+- **`useQuery`** is `useSyncExternalStore` with `snapshot` of the source of the render, and an effect
+  without dependencies that calls `go` after each commit. The query is made in a `useMemo` by the client.
+  What it gives is the snapshot with the functions, the same object while the snapshot is the same.
+- **The options are read at each render**, also `select`, `initial` and `refetchInterval`. The cache
+  options count as a part of the source: with another `scope` it is another query, and `keepPrevious`
+  shows nothing of the one before.
+- **An object that is not plain in a source**: a hook cannot run its source twice, as `sync` does. `go`
+  compares with the source of the commit before. The same but for such an object once: it goes over. At the
+  next commit again: the query is off, with the error of the other entries. Two requests, three at most, are made before
+  that. A render that brings the same object again clears it.
+- **On a server `getServerSnapshot` is `snapshot(…, false)`**: `loading` is false for an answer that is not
+  known, as in the other entries. The browser reads the same while it takes the HTML over, and then
+  `loading` becomes true. Tried by hand in Chromium with `renderToString` and `hydrateRoot`: no mismatch,
+  no request for an answer of `<Hydrate>`, one for an answer that was not handed over. No test of the
+  repository does this: the browser test of step 20 has to.
+- **`<ToriokiProvider client={api}>`** gives `api` in a browser, and on a server always `forRequest(api)`,
+  made once for each render, also for a client that says `shared: false`: a module may have made it.
+  `useQuery(api, …)` and `useAction(api, …)` below it take the client that the provider gives for `api`,
+  so a component that imports the client of the module cannot render a page with it on a server. With no
+  provider such a client knows nothing there, so the HTML has no data, and nobody else's. `useClient()`
+  gives the client of the nearest provider, `useClient(api)` the one given for `api`.
+- **The client of a render has no page to resolve a path against.** Without a `baseURL` of the client or of
+  the provider it gets `http://torioki.invalid`: a query asks for nothing on a server, and an answer that is
+  handed over is named by its path. A call that a component makes by itself there fails at that address.
+- **`<Hydrate data>`** calls `api.hydrate()` in its render, once for each `data` object and client, so the
+  queries below it read the answers at their first render. A query of a hook hears of it a microtask later.
+  On a server with a client that serves every visitor it throws, and names the provider.
+- **`torioki/react` is marked `'use client'`**, which plain `tsc` keeps at the top of `dist/react.js`.
+- **The contract**: every case passes, also in `StrictMode`, with none changed. The entry of the tests
+  leaves out the second run of a render in `StrictMode` when it reads the same: it is React's check, and
+  the case of `keepPrevious` compares the reads by identity.
+- **The browser test of `examples/react` runs against the dev server**: a built app has no `StrictMode`.
+- **React 18** is allowed by the peer range and uses nothing newer, but only 19.3 was run.
+- **For step 20**: a `'use client'` file of the app renders `<ToriokiProvider client={api}>` around the
+  root layout, with the client of the module. A Server Component awaits its calls with the client of the
+  request and renders `<Hydrate data={api.dehydrate()}>` around its page: the data crosses as props. The
+  client of the request is made with `cache: { shared: false }` and the visitor's cookies, through React's
+  `cache()`; it is not the client of the provider, which is why a call has to be written in the page as in
+  the query. A client object cannot be a prop of a Client Component. Suspense and streaming are not tried.
+
 ### Examples
 
 Asked by the user on 2026-12-28: an example for each integration, and enough of them for everything. An

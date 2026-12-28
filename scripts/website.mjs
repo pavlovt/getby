@@ -31,7 +31,7 @@ const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').r
 
 const highlighter = await createHighlighter({
   themes: ['github-light', 'github-dark'],
-  langs: ['ts', 'svelte', 'powershell', 'json'],
+  langs: ['ts', 'tsx', 'svelte', 'powershell', 'json'],
 })
 
 function highlight(code, info) {

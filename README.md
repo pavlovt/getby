@@ -7,7 +7,7 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 
 - **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
 - **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
-- **It is reactive.** `query()` for Svelte 5 gives `current`, `loading` and `error`.
+- **It is reactive.** `query()` for Svelte 5 and `useQuery()` for React give `current`, `loading` and `error`.
 - **It runs anywhere `fetch` does**, and has no dependencies.
 
 ```powershell
@@ -160,6 +160,33 @@ with `url` and the options of a call, or `null`, `undefined` or `false` for "do 
 - `change(value, write)` shows a value while the write runs, and `action(api, write)` gives a form its `pending`
   and `error`.
 
+## React
+
+```tsx
+import { useState } from 'react'
+import { useQuery } from 'torioki/react'
+
+export function Todos() {
+  const [status, setStatus] = useState('all')
+  const todos = useQuery<Todo[]>(api, { url: '/todos', query: { status } }, { staleTime: 5000, keepPrevious: true })
+
+  return (
+    <ul>
+      <button onClick={() => setStatus('open')}>Open only</button>
+      {(todos.current ?? []).map((todo) => (
+        <li key={todo.id}>{todo.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+The source is a value given at each render, and equal values are one source, so it needs no `useMemo`.
+`useQuery` has everything that `query()` has, and `useAction(api, write)` is `action`. A render changes
+nothing, so `StrictMode` and a render that React throws away start no request. For a page that a server
+renders, `<ToriokiProvider>` gives each render a client of its own, and `<Hydrate>` gives it the answers of
+the server ([React](https://pavlovt.github.io/projects/torioki/docs/react/)).
+
 ## With Hino
 
 [Hino](https://github.com/pavlovt/hino)'s typed client takes a `fetch`. Give it `api.fetch`, and typed calls get
@@ -212,7 +239,8 @@ export const todos = resource(
 )
 ```
 
-`query()` for React, Vue and Angular through re-runes is planned.
+`query()` for rune files in React, Vue and Angular through re-runes is planned, and so are entries for
+Vue and Angular by themselves.
 
 ## Limits
 

@@ -112,7 +112,7 @@ type Written<T> = T extends (...args: never[]) => unknown
       ? { readonly [K in keyof T]: Written<T[K]> }
       : T
 
-type SourceOf<A> = Written<[PathsIn<A>] extends [never] ? QuerySource : Sources<PathsIn<A>> | Nothing>
+export type SourceOf<A> = Written<[PathsIn<A>] extends [never] ? QuerySource : Sources<PathsIn<A>> | Nothing>
 
 /** The answer of the path that a source gives: of each of them, when it gives one or another. */
 type Answer<Paths, S> = S extends { url: infer P }
@@ -128,14 +128,14 @@ type Carried<S> = S extends { '~data'?: infer T } ? (unknown extends T ? never :
  * What a query holds: the answer of the document. For any other client: the type that the source
  * carries, or else the type of `initial`.
  */
-type Held<A, S, I> = [PathsIn<A>] extends [never]
+export type Held<A, S, I> = [PathsIn<A>] extends [never]
   ? [Carried<S>] extends [never]
     ? [I] extends [undefined]
       ? unknown
       : I
     : Carried<S>
   : Answer<PathsIn<A>, S>
-type InitialOf<A, S> = [PathsIn<A>] extends [never]
+export type InitialOf<A, S> = [PathsIn<A>] extends [never]
   ? [Carried<S>] extends [never]
     ? unknown
     : Carried<S> | undefined
@@ -256,23 +256,41 @@ function watchReturn(again: () => void): () => void {
  * query knows is in plain variables, and the readers are told to read again.
  */
 export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
-  const query = <T>(
-    api: Client,
-    source: () => QuerySource,
-    options: Omit<QueryOptions<T>, 'select' | 'initial'> & {
-      select?: (data: T) => unknown
-      initial?: unknown
-    } = {},
-  ): Query<T, any> => {
-    const {
-      initial,
-      keepPrevious = false,
-      refetchOnFocus = false,
-      max = 50,
-      refetchInterval,
-      select,
-      ...shared
-    } = options
+  // The types of a client that knows its API are checked where it is called: it runs as any other.
+  return ((api: Client, source: () => QuerySource, options?: Loose<unknown>) =>
+    builder(createSubscriber)(api, source, options).query) as CreateQuery
+}
+
+/** The options of a query as the code reads them, whatever `select` makes of the types. */
+type Loose<T> = Omit<QueryOptions<T>, 'select' | 'initial'> & {
+  select?: ((data: T) => unknown) | undefined
+  initial?: unknown
+}
+
+/** The options that are the cache's, as text: a hook counts them as a part of its source. */
+function sharedOf(options: Loose<never>): SharedCache {
+  const { initial, keepPrevious, refetchOnFocus, max, refetchInterval, select, ...shared } = options
+  return shared
+}
+
+/** What differs between two sources that differ only in an object that is not plain. */
+const shapeOf = (name: string) => name.replace(/#\d+/g, '#')
+
+/**
+ * Makes a query, and for a hook what is beside it. `hook`: the source is a value that is set with
+ * `go`, and the options may be others at each render.
+ */
+function builder(createSubscriber: CreateSubscriber, hook = false) {
+  return <T>(api: Client, source: () => QuerySource, options: Loose<T> = {}) => {
+    let { initial, keepPrevious = false, refetchOnFocus = false, max = 50, refetchInterval, select } = options
+    let shared = sharedOf(options as Loose<never>)
+    /** Of a hook: the options of the cache, which are a part of what the source is. */
+    let tail = hook ? identityOf(shared) : ''
+    /** Of a hook: the source gave another object at two renders, one after another. */
+    let verdict = false
+    let suspect = false
+    let lastName: string | undefined
+    let lastShape: string | undefined
 
     /** The answers by the identity of their source, the one used last at the end. */
     const remembered = new Map<string, Remembered<T>>()
@@ -315,9 +333,13 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     let queued = false
     let update: () => void = () => {}
     let seen = api.drops()
+    /** Of a hook: the source it has gone over to. */
+    let value = hook ? source() : undefined
+    const from = hook ? () => value : source
 
     const next = () => {
       clearTimeout(timer)
+      timer = undefined
       busy = false
       latest = undefined
       controller?.abort()
@@ -382,9 +404,11 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     /** Starts the wait for the next request of `refetchInterval`, after an answer or a failure. */
     const arm = () => {
       clearTimeout(timer)
+      timer = undefined
       const ms = active && id !== undefined ? interval() : 0
       if (!ms) return
       timer = setTimeout(() => {
+        timer = undefined
         // A hidden page asks nothing: it catches up when it is shown.
         if (!active || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
         if (busy || changing > 0) arm()
@@ -428,6 +452,10 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       return true
     }
 
+    /** A source without what it asks for, with the options of the cache of a hook behind it. */
+    const frameOf = (to: QueryCall, behind: string) =>
+      identityOf({ ...to, url: undefined, query: undefined, params: undefined, body: undefined }) + behind
+
     /** The first load of an answer that the server has just fetched asks for nothing. */
     const settled = () => has && owner?.fresh === true && owner.id === id
 
@@ -437,12 +465,13 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
      * framework refuses a change of its state while a value is being worked out.
      */
     const sync = () => {
-      let to = callOf(source())
+      let to = callOf(from())
       const objects = numbered()
-      let name = to && identityOf(to)
+      let name = to && identityOf(to) + tail
       // An object that was not seen before. If a second run gives yet another one, every read is
       // another source: each answer would make the readers read again, and ask again, without end.
-      const unstable = numbered() !== objects && identityOf(callOf(source())) !== name
+      // A hook cannot run its source again: `go` has compared it with that of the render before.
+      const unstable = hook ? verdict : numbered() !== objects && identityOf(callOf(from())) + tail !== name
       if (unstable) {
         to = undefined
         name = undefined
@@ -459,8 +488,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       next()
       place = undefined
       error = unstable ? new TypeError(UNSTABLE) : undefined
-      frame =
-        to && identityOf({ ...to, url: undefined, query: undefined, params: undefined, body: undefined })
+      frame = to && frameOf(to, tail)
       if (name !== undefined && recall(name)) {
         // Shown at once.
       } else if (name === undefined || !keepPrevious || owner?.frame !== frame) {
@@ -669,9 +697,14 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
 
     /** The server's answer for the source that is shown: the load takes it, and asks for nothing. */
     const hydrated = () => {
-      if (!active) return
-      const news = id === undefined ? undefined : known()
-      if (news?.fresh && !(has && owner?.id === id && news.data === data)) void load(false)
+      const take = () => {
+        if (!active) return
+        const news = id === undefined ? undefined : known()
+        if (news?.fresh && !(has && owner?.id === id && news.data === data)) void load(false)
+      }
+      // A hook is told in a render, by `<Hydrate>`, where nothing may change: a moment later.
+      if (hook) queueMicrotask(take)
+      else take()
     }
 
     const subscribe = createSubscriber((notify) => {
@@ -684,8 +717,9 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       schedule()
       const off = api.subscribe(hear)
       const offHydrate = api.onHydrate(hydrated)
+      // The options of a hook may ask for it at a later render.
       const stop =
-        refetchOnFocus || refetchInterval !== undefined
+        hook || refetchOnFocus || refetchInterval !== undefined
           ? watchReturn(() => {
               if (!active || id === undefined || changing > 0) return
               // What an interval would have asked while the page was away is asked now.
@@ -783,7 +817,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       await api.invalidate({ exact: (await api.where(url, base)).url })
     }
 
-    return {
+    const query: Query<T, any> = {
       get current() {
         read()
         return shown()
@@ -856,9 +890,230 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
         return shown()
       },
     }
+
+    if (!hook) return { query }
+
+    /** The last two that were given: a render reads the one of the source it goes over to, then of the one it is at. */
+    const given: Snapshot[] = []
+    const snap = (
+      current: unknown,
+      isLoading: boolean,
+      failure: unknown,
+      stale: boolean,
+      storedAt: number | undefined,
+    ): Snapshot => {
+      const same = given.find(
+        (one) =>
+          Object.is(one.current, current) &&
+          one.loading === isLoading &&
+          Object.is(one.error, failure) &&
+          one.stale === stale &&
+          one.storedAt === storedAt,
+      )
+      if (same) return same
+      const made: Snapshot = { current, loading: isLoading, error: failure, stale, storedAt }
+      given.unshift(made)
+      given.length = Math.min(given.length, 2)
+      return made
+    }
+
+    let picked: { value: unknown } | undefined
+    /** What `select` of these options makes of an answer: the same object while it says the same. */
+    const pick = (opts: Loose<T>, answer: T): unknown => {
+      if (!opts.select) return answer
+      const made = opts.select(answer)
+      if (!picked || !sameData(picked.value, made)) picked = { value: made }
+      return picked.value
+    }
+
+    /** A render asks several times with the same source and options: they are named once. */
+    let asked:
+      | { source: QuerySource; opts: Loose<T>; to: QueryCall | undefined; name: string | undefined }
+      | undefined
+    const named = (of: QuerySource, opts: Loose<T>) => {
+      if (asked && asked.source === of && asked.opts === opts) return asked
+      const to = callOf(of)
+      asked = {
+        source: of,
+        opts,
+        to,
+        name: to && identityOf(to) + identityOf(sharedOf(opts as Loose<never>)),
+      }
+      return asked
+    }
+
+    /**
+     * What `of` shows with these options, and nothing changes: a render may be thrown away. For the
+     * source the query is at, what it has. For another, what it would show after going over to it.
+     * `following` is false where nothing will be loaded, as on a server.
+     */
+    const snapshot = (of: QuerySource, opts: Loose<T>, following: boolean): Snapshot => {
+      const { to, name } = named(of, opts)
+      const off = verdict && name !== undefined && shapeOf(name) === lastShape
+      if (name === id || off) {
+        // With nobody following, what the client has learned since is shown: it is no other answer.
+        if (!active && !has && id !== undefined) recall(id)
+        return snap(
+          has ? pick(opts, data as T) : opts.initial,
+          loading || (following && due && !settled()),
+          error,
+          has && (old || owner?.id !== id),
+          has ? at : undefined,
+        )
+      }
+      if (!to || name === undefined) return snap(opts.initial, false, undefined, false, undefined)
+      const { url, ...rest } = to
+      const behind = sharedOf(opts as Loose<never>)
+      const theirs = api.known<T>(url, { ...rest, cache: cacheOf(rest.cache, behind, false) })
+      const own = theirs ? undefined : remembered.get(name)
+      const found = theirs ?? own
+      if (found) {
+        const stored = theirs ? theirs.storedAt : own?.at
+        return snap(pick(opts, found.data), following && !theirs?.fresh, undefined, false, stored)
+      }
+      if (opts.keepPrevious && has && owner?.frame === frameOf(to, identityOf(behind)))
+        return snap(pick(opts, data as T), following, undefined, true, at)
+      return snap(opts.initial, following, undefined, false, undefined)
+    }
+
+    /** Goes over to a source and to the options of its render. In an effect: the render has stayed. */
+    const go = (to: QuerySource, opts: Loose<T>) => {
+      const before = snapshot(to, opts, true)
+      ;({ initial, keepPrevious = false, refetchOnFocus = false, max = 50, refetchInterval, select } = opts)
+      shared = sharedOf(opts as Loose<never>)
+      tail = identityOf(shared)
+      const { name } = named(to, opts)
+      const shape = name === undefined ? undefined : shapeOf(name)
+      if (name === lastName) {
+        suspect = false
+        verdict = false
+      } else if (name !== undefined && shape === lastShape) {
+        // The same but for an object that is not plain. Once, it may be another one that stays. At
+        // the next render too, the component makes one each time, and each answer would ask again.
+        verdict ||= suspect
+        suspect = true
+      } else {
+        suspect = false
+        verdict = false
+      }
+      lastName = name
+      lastShape = shape
+      value = to
+      sync()
+      // An interval that the options ask for now, with none waiting.
+      if (active && !busy && timer === undefined && id !== undefined) arm()
+      // What the render has shown is what it would show: going over says nothing new, unless it failed.
+      if (snapshot(to, opts, true) !== before) update()
+    }
+
+    const first = named(value, options)
+    lastName = first.name
+    lastShape = first.name === undefined ? undefined : shapeOf(first.name)
+    sync()
+    return { query, snapshot, go }
   }
-  // The types of a client that knows its API are checked where it is called: it runs as any other.
-  return query as CreateQuery
+}
+
+/** What a hook shows of a query at one render: plain values, in an object that stays while they do. */
+export interface Snapshot<C = unknown> {
+  readonly current: C
+  readonly loading: boolean
+  readonly error: unknown
+  readonly stale: boolean
+  readonly storedAt: number | undefined
+}
+
+/**
+ * A query for a framework that runs a component again as a whole, such as React: its source is a
+ * value given at each render, and a render may be thrown away, so reading changes nothing.
+ */
+export interface HookQuery<T = unknown, C = T | undefined> {
+  /** As `useSyncExternalStore` takes it. The query loads while somebody listens. */
+  subscribe(listener: () => void): () => void
+  /**
+   * What a source shows with the options of a render. It changes nothing, and gives the same object
+   * while that says the same. `following: false` where nothing will be loaded, as on a server.
+   */
+  snapshot(
+    source: QuerySource,
+    options?: QueryOptions<T> | SelectOptions<T, C>,
+    following?: boolean,
+  ): Snapshot<C>
+  /** Goes over to the source and the options of a render that has stayed: in an effect. */
+  go(source: QuerySource, options?: QueryOptions<T> | SelectOptions<T, C>): void
+  /** The functions of a query, for the source it has gone over to. */
+  readonly query: Pick<Query<T, C>, 'refetch' | 'invalidate' | 'set' | 'change' | 'load'>
+}
+
+const NONE = {}
+
+/** A `createSubscriber` for one thing that is followed with `subscribe(listener)`. */
+function followed() {
+  const listeners = new Set<{ listener: () => void }>()
+  let begin: ((update: () => void) => () => void) | undefined
+  let stop: (() => void) | undefined
+  const update = () => {
+    for (const { listener } of [...listeners]) listener()
+  }
+  const createSubscriber: CreateSubscriber = (start) => {
+    begin = start
+    return () => {}
+  }
+  const subscribe = (listener: () => void) => {
+    // An object for each, so that one function can listen twice.
+    const mine = { listener }
+    listeners.add(mine)
+    if (listeners.size === 1) stop = begin?.(update)
+    return () => {
+      if (!listeners.delete(mine) || listeners.size > 0) return
+      stop?.()
+      stop = undefined
+    }
+  }
+  return { createSubscriber, subscribe }
+}
+
+/** Makes the query of a hook. Equal sources are one source, so an object written in a component is taken. */
+export function createHookQuery<T = unknown, C = T | undefined>(
+  api: Client | TypedClient<any>,
+  source: QuerySource,
+  options?: QueryOptions<T> | SelectOptions<T, C>,
+): HookQuery<T, C> {
+  const { createSubscriber, subscribe } = followed()
+  const made = builder(createSubscriber, true)<T>(api as Client, () => source, (options ?? NONE) as Loose<T>)
+  return {
+    subscribe,
+    snapshot: (to, opts, following = true) =>
+      made.snapshot!(to, (opts ?? NONE) as Loose<T>, following) as Snapshot<C>,
+    go: (to, opts) => made.go!(to, (opts ?? NONE) as Loose<T>),
+    query: made.query,
+  }
+}
+
+/** The state of a write for a hook, followed as `HookQuery` is. */
+export interface HookAction<Input = void, Out = unknown> {
+  subscribe(listener: () => void): () => void
+  /** The same object while it says the same. */
+  snapshot(): { readonly pending: boolean; readonly error: unknown }
+  run(input: Input): Promise<Out | undefined>
+}
+
+export function createHookAction<A extends Client | TypedClient<any>, Input = void, Out = unknown>(
+  api: A,
+  write: (input: Input, api: A) => Out | PromiseLike<Out>,
+): HookAction<Input, Out> {
+  const { createSubscriber, subscribe } = followed()
+  const action = createAction(createSubscriber)(api, write)
+  let last = { pending: action.pending, error: action.error }
+  return {
+    subscribe,
+    snapshot() {
+      const { pending, error } = action
+      if (last.pending !== pending || !Object.is(last.error, error)) last = { pending, error }
+      return last
+    },
+    run: action.run,
+  }
 }
 
 /** The state of a write, such as a form that is sent. */

@@ -163,6 +163,17 @@ export function forRequest<C extends object>(api: C, first: ClientOptions): C {
   return make(first) as C
 }
 
+/** The clients whose cache is shared between visitors: they remember nothing. */
+const sharing = new WeakSet<object>()
+
+/**
+ * Whether `api` may serve more than one visitor: it is not in a browser, and has no
+ * `cache: { shared: false }`. For the entries of the frameworks, which never render a page with one.
+ */
+export function sharedBetweenVisitors(api: object): boolean {
+  return sharing.has(api)
+}
+
 const SHARED =
   'torioki: this client may be shared between visitors (it is not in a browser, and has no `cache: { shared: false }`), ' +
   'so it remembers no answers to hand over. Make a client for each request, with `cache: { shared: false }`.'
@@ -325,5 +336,6 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       createClient({ ...first, cache: { shared: false } }),
     ),
   )
+  if (fetcher.shared) sharing.add(members)
   return members as Client
 }

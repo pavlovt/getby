@@ -10,6 +10,7 @@ import {
 } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import { fillPath } from '../src/path.js'
+import { useAction, useClient, useQuery } from '../src/react.js'
 import { createAction, createQuery, type Query } from '../src/reactive.js'
 
 interface Todo {
@@ -369,6 +370,41 @@ describe('a client that knows its API', () => {
       expectTypeOf(add.run).parameter(0).toEqualTypeOf<string>()
       expectTypeOf(add.run).returns.resolves.toEqualTypeOf<Todo | undefined>()
       void action(plain, () => plain.post('/sign-out')).run()
+    }
+  })
+
+  it('types the hook of React as it types a query', () => {
+    ;() => {
+      expectTypeOf(useQuery(api, '/api/todos').current).toEqualTypeOf<Todo[] | undefined>()
+      expectTypeOf(
+        useQuery(api, { url: '/api/todos', query: { status: 'open' } }, { initial: [] }).current,
+      ).toEqualTypeOf<Todo[]>()
+      const id = 7 as number | undefined
+      const one = useQuery(api, id === undefined ? null : { url: '/api/todos/{id}', params: { id } })
+      expectTypeOf(one.current).toEqualTypeOf<Todo | undefined>()
+      expectTypeOf(one.set).parameter(0).toEqualTypeOf<Parameters<Query<Todo>['set']>[0]>()
+      // @ts-expect-error
+      useQuery(api, '/api/todo')
+      // @ts-expect-error: it needs `params`
+      useQuery(api, '/api/todos/{id}')
+      // @ts-expect-error
+      useQuery(api, { url: '/api/todos/{id}', params: { id: 'seven' } })
+      // @ts-expect-error
+      useQuery(api, { url: '/api/todos', query: { status: 'closed' } })
+      // @ts-expect-error: a write is not a query
+      useQuery(api, '/api/sign-in')
+
+      const count = useQuery(api, '/api/todos', { select: (todos) => todos.length })
+      expectTypeOf(count.current).toEqualTypeOf<number | undefined>()
+      expectTypeOf(
+        useQuery(api, '/api/todos', { select: (todos) => todos[0]!.title, initial: '' }).current,
+      ).toEqualTypeOf<string>()
+
+      const add = useAction(api, (title: string, client) => client.post('/api/todos', { title }))
+      expectTypeOf(add.run).parameter(0).toEqualTypeOf<string>()
+      expectTypeOf(add.run).returns.resolves.toEqualTypeOf<Todo | undefined>()
+      expectTypeOf(useClient<paths>()).toEqualTypeOf<typeof api>()
+      expectTypeOf(useClient(api)).toEqualTypeOf<typeof api>()
     }
   })
 

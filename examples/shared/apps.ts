@@ -12,6 +12,8 @@ export interface App {
 
 export const apps: Record<string, App> = {
   vanilla: { port: 4302, command: 'pnpm exec vite preview --port 4302 --strictPort' },
+  // The dev server: only there does `StrictMode` run each render and effect twice.
+  react: { port: 4303, command: 'pnpm exec vite --port 4303 --strictPort' },
   sveltekit: {
     port: 4301,
     command: 'node build',
