@@ -1,4 +1,4 @@
-import { type CacheOptions, type CacheSetting, cacheInfo, type Entry } from './cache.js'
+import { type CacheOptions, type CacheSetting, cacheInfo, type Entry, joinNames } from './cache.js'
 import type { Client, ClientOptions, TypedClient } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
@@ -217,7 +217,7 @@ const UNSTABLE =
   'torioki: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
   'so every read would be another query. Make the object once, outside the source. For a time limit there is `timeout`.'
 
-/** The `cache` of a call: that of the source over the options of the query. */
+/** The `cache` of a call: that of the source over the options of the query. `vary` and `tags` are joined. */
 function cacheOf(
   own: CacheSetting | undefined,
   shared: SharedCache,
@@ -230,6 +230,12 @@ function cacheOf(
     return Object.values(shared).some((value) => value !== undefined) ? { ...shared, mode } : mode
   }
   const options: CacheOptions = { ...shared, ...(typeof own === 'object' ? own : undefined) }
+  if (typeof own === 'object') {
+    const vary = joinNames(shared.vary, own.vary)
+    const tags = joinNames(shared.tags, own.tags)
+    if (vary) options.vary = vary
+    if (tags) options.tags = tags
+  }
   if (reload) options.mode = 'reload'
   return Object.values(options).some((value) => value !== undefined) ? options : own
 }

@@ -13,6 +13,7 @@ import {
   type Invalidation,
   inBrowser,
   isFresh,
+  joinNames,
   keyOf,
   keyUrl,
   MAX_BODY_SIZE,
@@ -331,7 +332,10 @@ function isPlain(value: object): boolean {
   return prototype === Object.prototype || prototype === null
 }
 
-/** The options of a call: each layer over the one before. Headers, hooks and the query are merged. */
+/**
+ * The options of a call: each layer over the one before. Headers, hooks and the query are merged,
+ * and so are the `vary` and the `tags` of the cache.
+ */
 function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Request): Resolved {
   const options: Record<string, unknown> = {}
   const resolved: Resolved = {
@@ -361,7 +365,10 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
       for (const [name, value] of Object.entries(setting)) {
         if (name === 'mode') cache.mode = value === 'default' ? undefined : (value as RequestCache)
         // `shared` can only be made true: `false` would turn the safety rule off.
-        else if (value !== undefined && !(name === 'shared' && !value)) {
+        else if (name === 'vary' || name === 'tags') {
+          // Joined with those of the layers before: a call cannot take a header out of the key.
+          cache.options[name] = joinNames(cache.options[name], value as readonly string[] | undefined)
+        } else if (value !== undefined && !(name === 'shared' && !value)) {
           ;(cache.options as Record<string, unknown>)[name] = value
         }
       }

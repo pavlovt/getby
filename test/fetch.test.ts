@@ -1562,3 +1562,47 @@ describe('after the audit: an entry that is not one is a miss', () => {
     expect(calls()).toBe(1)
   })
 })
+
+describe('after the audit: `vary` and `tags` are joined', () => {
+  it('a call has the `vary` of the client and its own in its key', async () => {
+    const { api, calls } = client({ cache: { staleTime: 60_000, vary: ['accept-language'] } })
+    const get = (language: string, accept: string) =>
+      api.fetch('/a', { headers: { 'accept-language': language, accept }, cache: { vary: ['accept'] } })
+    expect(await n(get('bg', 'a/b'))).toBe(1)
+    expect(await n(get('en', 'a/b'))).toBe(2)
+    expect(await n(get('en', 'c/d'))).toBe(3)
+    expect(await n(get('bg', 'a/b'))).toBe(1)
+    expect(calls()).toBe(3)
+  })
+
+  it('a tag of the client drops a call that has tags of its own', async () => {
+    const { api, kept } = client({ cache: { staleTime: 60_000, tags: ['all'] } })
+    const lists: FetchOptions = { cache: { tags: ['lists'] } }
+    await api.fetch('/a', lists)
+    await api.invalidate({ tags: ['all'] })
+    expect(await kept('/a', lists)).toBe(false)
+    await api.fetch('/a', lists)
+    await api.invalidate({ tags: ['lists'] })
+    expect(await kept('/a', lists)).toBe(false)
+  })
+
+  it('the lists of the client, of `create()` and of the call are one list without repeats', async () => {
+    const { api } = client({ cache: { staleTime: 60_000, tags: ['one'], vary: ['x-one'] } })
+    const made = api.create({ cache: { tags: ['two', 'one'], vary: ['x-two'] } })
+    const call = (headers: Record<string, string>): FetchOptions => ({
+      headers,
+      cache: { tags: ['three', 'two'], vary: ['x-three', 'X-One'] },
+    })
+    const place = (await made.keyOf('/a', call({})))!
+    expect(place.tags.filter((tag) => tag.includes(':tag:'))).toEqual([
+      'torioki:tag:one',
+      'torioki:tag:two',
+      'torioki:tag:three',
+    ])
+    for (const name of ['x-one', 'x-two', 'x-three']) {
+      expect((await made.keyOf('/a', call({ [name]: '1' })))!.key).not.toBe(place.key)
+    }
+    // The first client has only its own.
+    expect((await api.keyOf('/a', { headers: { 'x-two': '1' } }))!.key).toBe((await api.keyOf('/a'))!.key)
+  })
+})

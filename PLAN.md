@@ -86,7 +86,7 @@ Shortcuts: `get`, `head`, `delete` take `(url, options)`; `post`, `put`, `patch`
 
 ### Options
 
-Of the client and of a call (the call wins; headers and hooks are merged):
+Of the client and of a call (the call wins; headers and hooks are merged, and so are `vary` and `tags`):
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -113,8 +113,8 @@ Cache options:
 | `gcTime` | `300_000` | For how long an answer is kept after it was stored. The store's lifetime is the larger of this and `staleTime`, at most 24 days. |
 | `staleWhileRevalidate` | `false` | Give a stale answer at once and fetch behind it. |
 | `staleIfError` | `false` | Give a stale answer when the request fails. |
-| `tags` | none | Names for `api.invalidate({ tags })`. |
-| `vary` | none | Header names whose values are part of the key, such as `accept-language`. Not for credentials. |
+| `tags` | none | Names for `api.invalidate({ tags })`. Joined with the client's. |
+| `vary` | none | Header names whose values are part of the key, such as `accept-language`. Not for credentials. Joined with the client's. |
 | `scope` | none | A string, or a function that gives one: whose data this is (a user id, a tenant). Part of the key. |
 | `shared` | `true` outside a browser | The store may be read for more than one user. Client only. |
 | `namespace` | `'torioki'` | Begins every key and tag. Two clients on one store need two. Client only. |
@@ -295,6 +295,11 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   to add names: `scope` is that option.
 - An entry of a store with a status outside 200 to 599, no `statusText` or a header that is not a pair
   of text counts as a miss.
+- `vary` and `tags` are joined, not replaced: the lists of the client, of `create()` and of the call are
+  one list without repeats, and so are those of a query's options and of the `cache` of its source. A
+  longer `vary` can only miss; a shorter one gave the answer of another language. No layer can take a
+  name out. `api.known` names a call by the `vary` it is given, as before: the client's list is the
+  same for all the calls of one memory.
 
 ## The store
 

@@ -98,6 +98,17 @@ export function isFresh(entry: Entry, staleTime = 0, now = Date.now()): boolean 
   return now < entry.storedAt + staleTime
 }
 
+/**
+ * The `vary` or the `tags` of two layers of options as one list without repeats. A layer adds to
+ * the one under it: a longer `vary` can only miss, and a name of `tags` that stays is still dropped.
+ */
+export function joinNames(
+  under: readonly string[] | undefined,
+  over: readonly string[] | undefined,
+): readonly string[] | undefined {
+  return under && over ? [...new Set([...under, ...over])] : (over ?? under)
+}
+
 /** Whether an entry has every one of the names: a drop of one that it lacks would leave it. */
 export function hasTags(entry: Entry, names: readonly string[]): boolean {
   return names.every((name) => entry.tags?.includes(name))

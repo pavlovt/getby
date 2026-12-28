@@ -34,7 +34,7 @@ With `staleIfError` a stale answer is given when the request fails.
 
 ## The options
 
-They go in `cache`, on the client or on a call.
+They go in `cache`, on the client or on a call. The call's option is used in place of the client's, except `vary` and `tags`: these lists are joined.
 
 | Option | Default | What it does |
 |---|---|---|
@@ -58,6 +58,15 @@ await api('/news', {
   headers: { 'accept-language': 'bg' },
   cache: { staleTime: 60_000, vary: ['accept-language'] },
 })
+```
+
+The `vary` and the `tags` of the client, of `create()` and of the call are one list, without repeats. The same holds for the options of a query and the `cache` of its source. A call cannot take a header out of the key, or a name away from an answer:
+
+```ts
+const api = createClient({ cache: { vary: ['accept-language'], tags: ['all'] } })
+
+// The key has both headers, and `invalidate({ tags: ['all'] })` drops this answer too.
+await api('/news', { cache: { vary: ['accept'], tags: ['news'] } })
 ```
 
 ## Turning it off

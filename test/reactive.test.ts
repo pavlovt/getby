@@ -374,6 +374,34 @@ describe('events', () => {
     await api.invalidate({ tags: ['lists'] })
     expect((await view.idle()).current).toEqual({ at: '/todos', n: 2 })
   })
+
+  it('a drop names the `tags` of the query also when its source has `tags` of its own', async () => {
+    const { api, query, watch } = setup()
+    const source = { url: '/todos', cache: { tags: ['mine'] } }
+    const view = watch(query<Row>(api, () => source, { tags: ['lists'] }))
+    await view.idle()
+    await api.invalidate({ tags: ['lists'] })
+    expect((await view.idle()).current).toEqual({ at: '/todos', n: 2 })
+    await api.invalidate({ tags: ['mine'] })
+    expect((await view.idle()).current).toEqual({ at: '/todos', n: 3 })
+  })
+
+  it('the `vary` of the query and of its source are both in the key', async () => {
+    const { api, query, watch, gets } = setup()
+    const cache = { vary: ['accept'] }
+    const sources = {
+      bg: { url: '/todos', headers: { 'accept-language': 'bg' }, cache },
+      en: { url: '/todos', headers: { 'accept-language': 'en' }, cache },
+    }
+    let language: 'bg' | 'en' = 'bg'
+    const options = { vary: ['accept-language'], staleTime: 60_000 }
+    const view = watch(query<Row>(api, () => sources[language], options))
+    expect((await view.idle()).current).toEqual({ at: '/todos', n: 1 })
+    language = 'en'
+    view.run()
+    expect((await view.idle()).current).toEqual({ at: '/todos', n: 2 })
+    expect(gets()).toBe(2)
+  })
 })
 
 describe('the last reader goes', () => {
