@@ -26,6 +26,7 @@ import {
 } from './cache.js'
 import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
 import { type Fetch, type Retry, send } from './network.js'
+import { fillPath, type Params } from './path.js'
 import { memoryStore, type Store, type StoreFill } from './store.js'
 
 type HeaderValues =
@@ -83,6 +84,11 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   baseURL?: string | URL
   headers?: HeadersSource
   query?: Query
+  /**
+   * The values of `{id}` and the like in a URL that is a string: `/todos/{id}` with `{ id: 7 }` is
+   * `/todos/7`. An option of a call: it is not merged with the client's.
+   */
+  params?: Params
   /**
    * A plain object or an array is sent as JSON, and a plain object with a `File` or a `Blob` in it
    * as `multipart/form-data`. Anything `fetch` takes passes through.
@@ -208,6 +214,7 @@ const OWN = [
   'baseURL',
   'headers',
   'query',
+  'params',
   'body',
   'fetch',
   'timeout',
@@ -401,6 +408,17 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
   return new URL(`${folder}/${input.replace(/^\/+/, '')}`)
 }
 
+/** The URL of a call with `params` in its `{name}`. Only a string has such places. */
+function placed<T extends FetchInput>(input: T, params: Params | undefined): T {
+  if (typeof input === 'string') return fillPath(input, params) as T
+  if (params !== undefined) {
+    throw new TypeError(
+      'torioki: `params` fills the {name} of a URL that is a string, not of a `URL` or a `Request`.',
+    )
+  }
+  return input
+}
+
 function addQuery(url: URL, query: Query | undefined): void {
   for (const [name, value] of Object.entries(query ?? {})) {
     for (const one of Array.isArray(value) ? value : [value]) {
@@ -443,8 +461,9 @@ function extrasOf(options: FetchOptions): Record<string, unknown> | undefined {
 /** Step 1 without the hooks: the `Request` of a call. */
 async function build(input: FetchInput, resolved: Resolved): Promise<{ request: Request; body: Body }> {
   const { options } = resolved
-  const from = input instanceof Request ? input : undefined
-  const url = from ? new URL(from.url) : resolveUrl(input as string | URL, options.baseURL)
+  const at = placed(input, options.params)
+  const from = at instanceof Request ? at : undefined
+  const url = from ? new URL(from.url) : resolveUrl(at as string | URL, options.baseURL)
   const before = url.href
   addQuery(url, options.query)
 
@@ -1055,7 +1074,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     address(input, init) {
       const { options } = resolve(layers, init)
-      const url = resolveUrl(input, options.baseURL)
+      const url = resolveUrl(placed(input, options.params), options.baseURL)
       addQuery(url, options.query)
       let home: string | undefined
       try {

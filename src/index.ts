@@ -7,7 +7,14 @@ export {
   type Entry,
   type Invalidation,
 } from './cache.js'
-export { type Client, type ClientOptions, createClient, type Kept, type RawResponse } from './client.js'
+export {
+  type Client,
+  type ClientOptions,
+  createClient,
+  type Kept,
+  type RawResponse,
+  type TypedClient,
+} from './client.js'
 export { type ErrorKind, ToriokiError } from './errors.js'
 export type { ClientEvent, Listener } from './events.js'
 export type {
@@ -24,4 +31,6 @@ export type {
 } from './fetch.js'
 export type { Dehydrated, Known } from './memory.js'
 export type { Fetch, Retry, RetryOptions } from './network.js'
+export type { Params } from './path.js'
 export { memoryStore, type Store, type StoreFill } from './store.js'
+export type { BodyOf, DataOf, Method, ParamsOf, PathsOf, QueryOf } from './typed.js'

@@ -1,8 +1,9 @@
 import { type CacheOptions, type CacheSetting, cacheInfo, type Entry } from './cache.js'
-import type { Client, ClientOptions } from './client.js'
+import type { Client, ClientOptions, TypedClient } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
+import type { DataOf, PathsOf, TypedSource } from './typed.js'
 
 /**
  * The one function of a framework that a query needs. `start` runs when the first reader comes and
@@ -58,9 +59,63 @@ export interface Query<T = unknown, C = T | undefined> {
   load(): Promise<C>
 }
 
+type Nothing = null | undefined | false
+
+/** The document of a client that knows its API. `never` for any other client. */
+type PathsIn<A> = A extends TypedClient<infer Paths> ? (unknown extends Paths ? never : Paths) : never
+
+/** What a source may give when the client knows its API: a `GET` of the document, or nothing. */
+type Sources<Paths> = { [P in PathsOf<Paths, 'get'>]: TypedSource<Paths, P> }[PathsOf<Paths, 'get'>]
+
+/** A source is read as it is written, so its lists are read-only ones: they are taken too. */
+type Written<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends readonly (infer E)[]
+    ? readonly Written<E>[]
+    : T extends object
+      ? { readonly [K in keyof T]: Written<T[K]> }
+      : T
+
+type SourceOf<A> = Written<[PathsIn<A>] extends [never] ? QuerySource : Sources<PathsIn<A>> | Nothing>
+
+/** The answer of the path that a source gives: of each of them, when it gives one or another. */
+type Answer<Paths, S> = S extends { url: infer P }
+  ? DataOf<Paths, P, 'get'>
+  : S extends string
+    ? DataOf<Paths, S, 'get'>
+    : never
+
+/** What a query holds: the answer of the document, or for any other client the type of `initial`. */
+type Held<A, S, I> = [PathsIn<A>] extends [never]
+  ? [I] extends [undefined]
+    ? unknown
+    : I
+  : Answer<PathsIn<A>, S>
+type InitialOf<A, S> = [PathsIn<A>] extends [never] ? unknown : Answer<PathsIn<A>, S> | undefined
+
+/*
+ * The signature that reads the type from what it is given is the first, so that a source is read
+ * as it is written (`const`: `status: 'open'` is not any string) before another signature reads it
+ * as any string. It is the last too: the compiler shows the error of the last one, and this one
+ * says what a source may be with either kind of client. Between them: the type that is named.
+ */
 export interface CreateQuery {
+  /**
+   * With a client that knows its API, the path that the source gives says the type of the answer.
+   * With any other client the answer is `unknown`, or has the type of `initial`.
+   */
+  <A extends Client | TypedClient<any>, const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
+    api: A,
+    source: () => S,
+    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I },
+  ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
   <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> & { initial: T }): Query<T, T>
   <T = unknown>(api: Client, source: () => QuerySource, options?: QueryOptions<T>): Query<T>
+  <A extends Client | TypedClient<any>, const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
+    api: A,
+    source: () => S,
+    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I },
+  ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
 }
 
 /** An answer the query remembers, with where it is kept: `key` is missing when it is not cached. */
@@ -131,13 +186,13 @@ function watchReturn(again: () => void): () => void {
  * query knows is in plain variables, and the readers are told to read again.
  */
 export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
-  return <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> = {}): Query<T, any> => {
+  const query = <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> = {}): Query<T, any> => {
     const { initial, keepPrevious = false, refetchOnFocus = false, max = 50, ...shared } = options
 
     /** The answers by the identity of their source, the one used last at the end. */
     const remembered = new Map<string, Remembered<T>>()
     let id: string | undefined
-    /** The source without its URL, query and body: what `keepPrevious` needs to be the same. */
+    /** The source without its URL, query, path parameters and body: what `keepPrevious` needs to be the same. */
     let frame: string | undefined
     /** The source gives another object at each run: it is off, with an error. */
     let broken = false
@@ -284,7 +339,8 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       next()
       place = undefined
       error = unstable ? new TypeError(UNSTABLE) : undefined
-      frame = to && identityOf({ ...to, url: undefined, query: undefined, body: undefined })
+      frame =
+        to && identityOf({ ...to, url: undefined, query: undefined, params: undefined, body: undefined })
       if (name !== undefined && recall(name)) {
         // Shown at once.
       } else if (name === undefined || !keepPrevious || owner?.frame !== frame) {
@@ -579,4 +635,6 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       },
     }
   }
+  // The types of a client that knows its API are checked where it is called: it runs as any other.
+  return query as CreateQuery
 }

@@ -4,6 +4,7 @@ import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
 import { createMemory, type Dehydrated, type Known } from './memory.js'
+import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } from './typed.js'
 
 /** The options of a client and of a call. */
 export interface ClientOptions extends FetchOptions, ParseOptions {
@@ -67,26 +68,12 @@ export interface Kept<T = unknown> {
   storedAt: number
 }
 
-/**
- * Called, it gives the parsed body, and rejects with a `ToriokiError` outside 200 to 299, or
- * gives the body of the failure with `ignoreResponseError`.
- */
-export interface Client extends Call {
-  get: Call
-  head(url: FetchInput, options?: ClientOptions): Promise<void>
-  delete: Call
-  post: Send
-  put: Send
-  patch: Send
-  raw: Raw
+/** What a client has beside its calls, whether it knows its API or not. */
+interface Tools {
   /** The caching fetch: a `Response`, whatever its status. */
   fetch: Fetcher['fetch']
   /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
   invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
-  /** What is kept for a call, however old. It never makes a request. */
-  peek<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<Kept<T> | undefined>
-  /** Writes an answer by hand. False when the call is not one that is cached. */
-  set(url: FetchInput, value: unknown, options?: ClientOptions): Promise<boolean>
   keyOf(url: FetchInput, options?: ClientOptions): Promise<Place | undefined>
   /** As `keyOf`, with the URL and the tags of a call that is not cached too. */
   where: Fetcher['where']
@@ -95,12 +82,6 @@ export interface Client extends Call {
   /** The parsed body of the entry of a `set` event. */
   read<T = unknown>(entry: Entry, options?: ClientOptions): Promise<T>
   subscribe(listener: Listener): () => void
-  /**
-   * What the client knows of a call at once, without a read of the store: the parsed answer of an
-   * earlier call that was cached, or one that `hydrate()` gave. Nothing on a client whose cache
-   * is shared between visitors. It makes no request and never throws.
-   */
-  known<T = unknown>(url: FetchInput, options?: ClientOptions): Known<T> | undefined
   /** Makes the client forget what it knows of a call. The store is not touched. */
   forget(url: FetchInput, options?: ClientOptions): void
   /**
@@ -116,11 +97,55 @@ export interface Client extends Call {
   /** Runs `listener` after each `hydrate()` of this client that brought something. Gives the function that stops it. */
   onHydrate(listener: () => void): () => void
   readonly cache: { enabled: boolean }
+}
+
+/**
+ * Called, it gives the parsed body, and rejects with a `ToriokiError` outside 200 to 299, or
+ * gives the body of the failure with `ignoreResponseError`.
+ */
+export interface Client extends Call, Tools {
+  get: Call
+  head(url: FetchInput, options?: ClientOptions): Promise<void>
+  delete: Call
+  post: Send
+  put: Send
+  patch: Send
+  raw: Raw
+  /** What is kept for a call, however old. It never makes a request. */
+  peek<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<Kept<T> | undefined>
+  /** Writes an answer by hand. False when the call is not one that is cached. */
+  set(url: FetchInput, value: unknown, options?: ClientOptions): Promise<boolean>
+  /**
+   * What the client knows of a call at once, without a read of the store: the parsed answer of an
+   * earlier call that was cached, or one that `hydrate()` gave. Nothing on a client whose cache
+   * is shared between visitors. It makes no request and never throws.
+   */
+  known<T = unknown>(url: FetchInput, options?: ClientOptions): Known<T> | undefined
   /** The same store, events and switch, with these defaults over the present ones. */
   create(defaults?: ClientOptions): Client
 }
 
-export function createClient(options: ClientOptions = {}): Client {
+/**
+ * A client that knows its API: `createClient<paths>()`, with the `paths` that openapi-typescript
+ * writes from an OpenAPI document. A call takes a path of the document, and its `params`, `query`
+ * and body, and what it gives, have the types of the document. A URL with a scheme is another API:
+ * it is taken as it is.
+ */
+export interface TypedClient<Paths> extends TypedAny<Paths>, TypedKept<Paths>, Tools {
+  get: TypedCall<Paths, 'get'>
+  head: TypedHead<Paths>
+  delete: TypedCall<Paths, 'delete'>
+  post: TypedSend<Paths, 'post'>
+  put: TypedSend<Paths, 'put'>
+  patch: TypedSend<Paths, 'patch'>
+  raw: TypedRaw<Paths>
+  /** The same store, events and switch, with these defaults over the present ones. */
+  create(defaults?: ClientOptions): TypedClient<Paths>
+}
+
+export function createClient(options?: ClientOptions): Client
+export function createClient<Paths extends {}>(options?: ClientOptions): TypedClient<Paths>
+export function createClient(options: ClientOptions = {}): Client | TypedClient<any> {
   return wrap(createFetcher(options), [options])
 }
 
