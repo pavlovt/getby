@@ -18,6 +18,7 @@ pnpm --filter example-api build
 | [`ai`](ai) | A model that is made up, calls to it, the SDKs over torioki, and the tools of an agent | `pnpm --filter example-ai test` |
 | [`vanilla`](vanilla) | `torioki/reactive` with no framework: pages drawn by hand | `pnpm e2e vanilla` |
 | [`react`](react) | `torioki/react` in a Vite app, in `StrictMode`; the test runs against the dev server, where React runs each render and effect twice | `pnpm e2e react` |
+| [`next`](next) | Next.js with server rendering: Server Components fetch with `torioki/next`, Client Components read with `torioki/react` | `pnpm e2e next` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |
 
 The apps serve the same pages and pass the same browser test, in [`shared`](shared). The test needs

@@ -53,6 +53,9 @@ const context = {
   todos: "import('torioki/svelte').Query<Todo[]>",
   id: 'number',
   $state: '<T>(value: T) => T',
+  serverApi: "() => import('torioki').Client",
+  Providers: "(props: { children: import('react').ReactNode }) => import('react').ReactNode",
+  TodoList: '() => null',
   apiPaths: "typeof import('./api-paths.ts').apiPaths",
 }
 /** On the OpenAPI page the client knows its API, except where a sample makes its own. */
@@ -68,7 +71,7 @@ const types = {
 samples.forEach(({ name: file, code: sample, file: page }) => {
   const declared = Object.entries(page === 'docs/openapi.md' ? known : context)
     .filter(([name]) => new RegExp(`(?<![.\\w$])${name.replace('$', '\\$')}(?![\\w$])`).test(sample))
-    .filter(([name]) => !new RegExp(`(const|let|import\\s*\\{[^}]*)\\s*\\b${name}\\b`).test(sample))
+    .filter(([name]) => !new RegExp(`(const|let|function|import\\s*\\{[^}]*)\\s*\\b${name}\\b`).test(sample))
     .map(([name, type]) => `declare const ${name}: ${type}`)
     .join('\n')
   const named = Object.entries(types)
@@ -86,6 +89,7 @@ writeFileSync(
       jsx: 'react-jsx',
       paths: {
         torioki: ['../../src/index.ts'],
+        'torioki/next': ['../../src/next.ts'],
         'torioki/openapi': ['../../src/openapi.ts'],
         'torioki/react': ['../../src/react.ts'],
         'torioki/reactive': ['../../src/reactive.ts'],

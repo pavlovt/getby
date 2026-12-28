@@ -839,6 +839,75 @@ So a read in a render must change nothing, and the core got the way to ask.
   `cache()`; it is not the client of the provider, which is why a call has to be written in the page as in
   the query. A client object cannot be a prop of a Client Component. Suspense and streaming are not tried.
 
+### Found in step 20
+
+Read in the installed Next.js 16.5.3 (`dist/docs`, `dist/server/lib/patch-fetch.js`, `dedupe-fetch.js`,
+`incremental-cache`) and tried with `examples/next`, before and while the entry was written.
+
+- **Next.js replaces `fetch` on the server, twice over.** `dedupe-fetch` gives a second `GET` or `HEAD` of
+  one render the answer of the first, when the URL and the headers are the same, through React's `cache()`.
+  Only a `signal` in the second argument turns it off: the signal of a `Request` is not looked at, because
+  every `Request` has one. torioki calls `fetch(request, init)`, and `init` has a signal only with a
+  `timeout`, so without help a `reload` or a call after a write in the same render would get the old answer.
+- **`patch-fetch` is the cache between requests.** Nothing is kept by default since Next.js 15 ("auto no
+  cache"), and a request with a `cookie` or `authorization` header after a request-time API is never kept by
+  default. It is kept with `cache: 'force-cache'`, `next: { revalidate }`, or a `fetchCache` of the route
+  (`'default-cache'`, `'force-cache'`, `'only-cache'`). The key has the URL, the method, the body and the
+  headers. `cache` and `next` in the second argument go before those of the `Request`, and a `cache` of
+  `'default'` counts as none. `'no-store'` together with a `revalidate` is refused with a warning.
+- **`headers()` and `cookies()` are asynchronous, and make the route dynamic.** While `next build` tries to
+  render a page ahead, `headers()` throws an error of Next.js, which has to reach Next.js as it is. Called
+  inside a call of torioki it came out wrapped in a `ToriokiError`, and the build failed.
+- **`next/headers` has no `exports` in its `package.json`**, so plain Node and `tsc` with `NodeNext` want
+  `next/headers.js`. Next.js bundles that the same way.
+- **React's `cache()` keeps nothing outside a Server Component render** (plain Node, the tests): the function
+  runs at each call.
+- **The App Router renders with its own copy of React.** A package of `node_modules` is bundled for Server
+  Components, so `cache` of `react` and the `'use client'` at the top of `dist/react.js` are both seen. The
+  build needed nothing for the package of the workspace.
+- **A production build reports a page that differs from the HTML** as "Minified React error #418", an
+  uncaught error of the page, and renders that part again. Tried with a line that differs on purpose: the
+  browser test fails on it.
+- **Next.js type-checks with the `typescript` package while it builds.** The example turns that off and
+  checks with `tsc` of the workspace, which is version 7.
+- Telemetry is read from `NEXT_TELEMETRY_DISABLED` when the build and the server start.
+
+### Choices made in step 20
+
+- **`requestClient(options)` gives a function, and the function gives the client**: `export const serverApi =
+  requestClient({ origin })` in a module, `const api = serverApi()` in a Server Component. The function is
+  React's `cache()` around the making, so it is not asynchronous, and a layout and a page get the same
+  client. Outside a render each call makes a new one: nothing is shared, and nothing is joined.
+- **`origin` is required, and the app says it.** Next.js has no origin of the site that can be trusted: the
+  `Host` is the visitor's. A path is resolved against it (`baseURL` defaults to it). Without one the
+  function throws when it is called, not when the module is loaded, so a build without the setting works.
+- **The cookies go only to `origin`.** The raw `cookie` header of the request, from `headers()`, is set in a
+  `fetch` around the app's, only when the URL that is sent has that origin and the call has set no cookie.
+  It is not a header of the client, which would go with any URL. Nothing else of the request is passed.
+  A redirect to another origin loses it in Node's `fetch` (undici); a test with two servers holds that.
+- **`headers()` is asked when the client is made**, so its error reaches Next.js. A page that calls
+  `serverApi()` is therefore always rendered for its request, also when it makes no call.
+- **It opts out of Next.js's `fetch`**: the signal of the `Request` is given in the second argument, and
+  `cache: 'no-store'` is sent unless the call names a `cache` of `fetch` or `next`. `fetchCache =
+  'force-cache'` of a route still overrules it, which the docs say.
+- **A `store` in the options is left out and the client says `shared: false`**, as `eventClient` does.
+- **Nothing new in `torioki/react` or the core.** `<Hydrate>` and `<ToriokiProvider>` are imported from
+  `torioki/react` in a Server Component as they are; `torioki/next` has no `'use client'` and exports only
+  `requestClient`.
+- **The peer range is `next >= 16`**, the only version that was run. It needs React 19 for `cache()`.
+- **The example does not call `router.refresh()`** after signing in or out: its answer may come after a
+  write and would bring the list from before, which `hydrate()` shows as fresh. `api.invalidate()` is enough
+  there. The `[id]` of a page is checked to be a number before it is a part of a path.
+- **`data-ready` of the example is set in an effect**: the HTML of the server has the data before the page
+  can be used.
+- **The browser test** got two cases for every app that renders on a server. Four visitors ask for their
+  pages at once, five times, and none has the name or the todo of another. And while a page is taken over,
+  any error or warning of the console and any uncaught error fails the test, now with a todo of the
+  visitor's own in the list.
+- **Not tried**: `<Suspense>` and streaming, `cacheComponents`, Server Actions, Route Handlers, the edge
+  runtime, a deployment with more than one server, back and forward in the browser. That `cache()` gives
+  one client for each request is React's and Next.js's word: no test of the repository counts the clients.
+
 ### Examples
 
 Asked by the user on 2026-12-28: an example for each integration, and enough of them for everything. An

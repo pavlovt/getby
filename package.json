@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -10,6 +10,7 @@
     "swr",
     "svelte",
     "react",
+    "nextjs",
     "hono",
     "hinojs",
     "openapi"
@@ -40,6 +41,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "import": "./dist/next.js"
     },
     "./openapi": {
       "types": "./dist/openapi.d.ts",
@@ -74,10 +79,14 @@
     "llms": "node scripts/llms.mjs"
   },
   "peerDependencies": {
+    "next": ">=16",
     "react": ">=18",
     "svelte": ">=5.7"
   },
   "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
@@ -97,6 +106,7 @@
     "hono": "^5.0.6",
     "marked": "^18.4.4",
     "miniflare": "^5.20261217.1",
+    "next": "^16.5.3",
     "openapi-fetch": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

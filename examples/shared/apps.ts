@@ -21,4 +21,12 @@ export const apps: Record<string, App> = {
     ssr: true,
     hydrates: true,
   },
+  // `ORIGIN` is where the server reaches itself, for the client of a request.
+  next: {
+    port: 4304,
+    command: 'pnpm exec next start --port 4304',
+    env: { ORIGIN: 'http://localhost:4304', NEXT_TELEMETRY_DISABLED: '1' },
+    ssr: true,
+    hydrates: true,
+  },
 }

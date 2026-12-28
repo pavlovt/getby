@@ -228,6 +228,23 @@ export async function load(event: { url: URL; fetch: typeof fetch }) {
 }
 ```
 
+In Next.js, `torioki/next` has the client of a request for Server Components, with the visitor's cookies, and
+`<Hydrate>` of `torioki/react` gives its answers to the Client Components
+([Next.js](https://pavlovt.github.io/projects/torioki/docs/next/)):
+
+```tsx
+import { requestClient } from 'torioki/next'
+import { Hydrate } from 'torioki/react'
+
+const serverApi = requestClient({ origin: 'http://localhost:3000' })
+
+export default async function Page() {
+  const api = serverApi()
+  await api('/api/users')
+  return <Hydrate data={api.dehydrate()}>{/* the Client Components of the page */}</Hydrate>
+}
+```
+
 ## With re-runes
 
 torioki works as the fetcher of [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md):
@@ -253,7 +270,7 @@ Vue and Angular by themselves.
   share one request, which belongs to the visitor who started it. Make the client in the request where
   that matters.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
-  infinite queries, devtools, entries for Next.js and Nuxt, events between tabs.
+  infinite queries, devtools, an entry for Nuxt, events between tabs.
 
 ## License
 

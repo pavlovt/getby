@@ -12,7 +12,8 @@ function run(args, env = {}) {
   const result = spawnSync(['pnpm', ...args].join(' '), {
     stdio: 'inherit',
     shell: true,
-    env: { ...process.env, ...env },
+    // No build of an app reports to its maker.
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...env },
   })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }

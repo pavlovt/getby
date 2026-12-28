@@ -106,16 +106,53 @@ test('the HTML of one visitor has nothing of another', async ({ page, browser })
   await other.close()
 })
 
+test('visitors at the same time get their own pages', async ({ browser }) => {
+  test.skip(!app.ssr, 'no server rendering')
+  const visitors = await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      const context = await browser.newContext()
+      const page = await context.newPage()
+      const name = await signIn(page)
+      await add(page, `Mine of ${name}`)
+      await expect(todos(page)).toHaveCount(3)
+      return { context, page, name }
+    }),
+  )
+  // All of them ask at once, several times, so that their requests are rendered side by side.
+  for (let round = 0; round < 5; round++) {
+    const pages = await Promise.all(
+      visitors.map(async ({ page }) => (await page.request.get(round % 2 ? '/todos/2' : '/')).text()),
+    )
+    pages.forEach((html, index) => {
+      visitors.forEach(({ name }, other) => {
+        if (round % 2 === 0 && other === index) expect(html).toContain(`Mine of ${name}`)
+        if (other !== index) expect(html).not.toContain(name)
+      })
+      expect(html).toContain('Try the cache')
+    })
+  }
+  await Promise.all(visitors.map(({ context }) => context.close()))
+})
+
 test('the browser asks for nothing while it takes the page over', async ({ page }) => {
   test.skip(!app.hydrates, 'the data is not handed over yet')
   await signIn(page)
+  await add(page, 'Only mine')
+  await expect(todos(page)).toHaveCount(3)
+  // A page that differs from the HTML of the server is an error of the framework, in the console.
+  const errors: string[] = []
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(String(error)))
   const asked: string[] = []
   page.on('request', (request) => {
     if (/\/api\/(todos|me)\b/.test(request.url())) asked.push(request.url())
   })
   await page.reload()
   await ready(page)
-  await expect(todos(page)).toHaveCount(2)
+  await expect(todos(page)).toHaveCount(3)
   await page.waitForTimeout(500)
   expect(asked).toEqual([])
+  expect(errors).toEqual([])
 })
