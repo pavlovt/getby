@@ -666,18 +666,13 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   async function answered(response: Response, info: CacheInfo, resolved: Resolved): Promise<Response> {
     const { request, cached, stale } = info
     let given = remember(response, info)
-    try {
-      for (const hook of resolved.hooks.onResponse) {
-        const other = await hook({ request, response: given, cached, stale, options: resolved.options })
-        if (!(other instanceof Response)) continue
-        // What was read of the first is in the other, or will be: the time limit ends with it.
-        passOn(given, other)
-        given = remember(other, info)
-      }
-    } catch (error) {
-      // Nobody gets it now.
-      letGo(given)
-      throw error
+    // A hook that throws may have put the answer in its error: its body stays, under the time limit.
+    for (const hook of resolved.hooks.onResponse) {
+      const other = await hook({ request, response: given, cached, stale, options: resolved.options })
+      if (!(other instanceof Response)) continue
+      // What was read of the first is in the other, or will be: the time limit ends with it.
+      passOn(given, other)
+      given = remember(other, info)
     }
     return given
   }
@@ -892,7 +887,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         } catch {
           throw request.signal.reason
         }
-        if (ended.type === 'entry' && mode !== 'reload') previous = ended.entry
+        if (ended.type === 'entry' && mode !== 'reload') previous = ended.gone ? undefined : ended.entry
         continue
       }
       const flight = running ?? start(located, request, body, resolved, previous, report)
@@ -911,7 +906,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
       if (outcome.type === 'entry') {
         // Confirmed for the one who started, and removed: who waited asks for their own.
-        if (running && outcome.gone) continue
+        if (running && outcome.gone) {
+          // Removed, and not confirmed for this caller: it asks without it.
+          previous = undefined
+          continue
+        }
         return from(outcome.entry, outcome.cached, false, outcome.gone)
       }
       if (outcome.type === 'live') {
@@ -1031,8 +1030,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       // Step 8: a write drops what it made old, before its answer is given.
       const method = request.method.toUpperCase()
       // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
-      // `invalidates` names.
-      const drops = options.invalidates ?? (resolved.cache.explicit ? false : 'auto')
+      // `invalidates` names. One that asked for no store asked for no cache.
+      const reads = method === 'POST' && resolved.cache.explicit && resolved.cache.mode !== 'no-store'
+      const drops = options.invalidates ?? (reads ? false : 'auto')
       // Also with the cache stage off: what is kept is as old after the write.
       if (!answer.kept && !isRead(method) && answer.response.ok && drops !== false) {
         try {

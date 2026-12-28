@@ -48,12 +48,18 @@ const LONGEST = 2_147_483_647
 interface Limit {
   end: () => void
   copies: number
+  /** The answer whose place another took: a hook may have left its body unread. */
+  first?: Response
 }
 const limits = new WeakMap<Response, Limit>()
 
 /** The body was read to its end, so every copy of it has all of it: the time limit ends. */
 export function finished(response: Response): void {
-  limits.get(response)?.end()
+  const limit = limits.get(response)
+  if (!limit) return
+  limit.end()
+  // Not read and not in the answer that was: it would hold its connection, with no limit left.
+  if (limit.first && !limit.first.bodyUsed) limit.first.body?.cancel().catch(() => {})
 }
 
 /** Lets a body go that is not read, or its connection stays taken. The time limit ends with the last copy. */
@@ -80,6 +86,7 @@ export function copyOf(response: Response): Response {
 export function passOn(from: Response, to: Response): void {
   const limit = limits.get(from)
   if (!limit || from === to) return
+  limit.first ??= from
   limits.delete(from)
   limits.set(to, limit)
 }

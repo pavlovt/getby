@@ -180,7 +180,7 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
    sent again, and the caller did not abort. Wait `min(1000 * 2 ** attempt, 30_000)` ms between attempts
    by default.
 8. **A write drops what it made old.** After a 2xx answer to a request that is not `GET` or `HEAD` and was
-   not cached itself, also with the cache stage off (`'no-store'`, `cache: false`,
+   not cached itself (nor is a `POST` whose call asked for the cache, see after the audit), also with the cache stage off (`'no-store'`, `cache: false`,
    `api.cache.enabled = false`): what is kept is as old after the write. `'auto'` drops every answer at or below the URL's path, and
    the answers of its parent path alone (any query). `POST /users` drops `/users` and below;
    `PATCH /users/7` drops `/users/7` and below, and the lists at `/users`. The drop is awaited before the
@@ -290,8 +290,8 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
 
 - `//host/x` is a path, with or without a `baseURL`: a path from a visitor cannot lead to another host.
   Credential headers are not taken off a call to another origin: no list of names is complete.
-- A `POST` (or another write) whose call asks for the cache is a read also when it cannot be kept. It
-  drops only what `invalidates` names.
+- A `POST` whose call asks for the cache is a read also when it cannot be kept. It drops only what
+  `invalidates` names. `mode: 'no-store'` asks for no cache, and such a `POST` drops as before.
 - The safety rule also sees `x-auth-token`, `x-access-token` and `x-session-token`. There is no option
   to add names: `scope` is that option.
 - The `onError` hooks hear of an `onResponse` hook that throws, with the error as it was thrown (no
@@ -300,13 +300,13 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
 - The default wait before a retry is between half and the whole of `min(1000 * 2 ** attempt, 30_000)`,
   by chance. A `delay` of the caller and what `Retry-After` asks are exact.
 - A `refetchInterval` above 2 147 483 647 is none, as is one whose function throws. A render that
-  gives another time than the one waited for starts the wait again.
+  gives another time than the one waited for counts it from when that wait began.
 - `known()` gives nothing for a call with `cache: false` or `'no-store'`.
 - An entry of a store with a status outside 200 to 599, no `statusText` or a header that is not a pair
   of text counts as a miss.
 - A `304` with `Cache-Control: no-store`, or with `private` or `Set-Cookie` with `shared` true, gives
   `previous` to the caller who started the request, ends the claim with no value and deletes the key.
-  Callers who waited make their own request, as after an answer that may not be stored: each one who
+  Callers who waited make their own request, without that entry, as after an answer that may not be stored: each one who
   gets the answer had it confirmed. The answer has an `entry` and no `place`, so no client remembers it.
   Behind a stale answer (`staleWhileRevalidate`) the entry is only removed. No event is sent, as for a
   `200` that is not stored. The other headers of a `304` are not written into the entry (step 27).

@@ -125,6 +125,28 @@ describe.each([
     view.unmount()
   })
 
+  it('asks on time, though the renders come more often than a varying `refetchInterval`', async () => {
+    const { api, gets } = setup()
+    let again!: () => void
+    let calls = 0
+    const { seen, Watch } = watch(() => {
+      const [, set] = useState(0)
+      again = () => set((n) => n + 1)
+      return useQuery<Row>(api, '/todos', { refetchInterval: () => 40 + (calls++ % 3) })
+    })
+    const view = show(h(Watch))
+    await vi.waitFor(() => {
+      view.flush()
+      expect(seen.query?.current).toBeDefined()
+    })
+    for (let i = 0; i < 25; i++) {
+      await sleep(10)
+      view.flush(again)
+    }
+    expect(gets()).toBeGreaterThan(2)
+    view.unmount()
+  })
+
   it('takes equal sources as one, and gives the same object while nothing changes', async () => {
     const { api, gets } = setup()
     let again!: () => void

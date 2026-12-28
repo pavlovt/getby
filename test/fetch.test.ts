@@ -1663,9 +1663,47 @@ describe('after the audit: what a 304 does', () => {
     const both = [api.fetch('/a'), api.fetch('/a')]
     await vi.waitFor(() => expect(calls()).toBe(2))
     waiting.open()
-    expect(await Promise.all(both.map(n))).toEqual([1, 1])
+    // The one who waited has nothing that was confirmed, so it gets an answer of its own.
+    expect(await Promise.all(both.map(n))).toEqual([1, 3])
     expect(calls()).toBe(3)
-    expect(await kept('/a')).toBe(false)
+    // Its own answer may be stored, and is.
+    expect(await kept('/a')).toBe(true)
+  })
+
+  /** The first answer has an `ETag`; every later one says `no-store`. */
+  const removing: Handler = (request, i) => {
+    const headers = { 'cache-control': 'no-store' }
+    if (i === 1) return json({ n: i }, { etag: '"v1"' })
+    if (request.headers.has('if-none-match')) return new Response(null, { status: 304, headers })
+    return json({ n: i }, headers)
+  }
+
+  it('with no-store: the callers who waited do not ask one after another', async () => {
+    const pass = clock()
+    let running = 0
+    let most = 0
+    const { api } = client({ cache: { staleTime: 1000 } }, async (request, i) => {
+      most = Math.max(most, ++running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running--
+      return removing(request, i)
+    })
+    await api.fetch('/a')
+    pass(2000)
+    await Promise.all(Array.from({ length: 5 }, () => api.fetch('/a')))
+    expect(most).toBeGreaterThan(2)
+  })
+
+  it('with no-store: a caller who waited is not given what was removed when its request fails', async () => {
+    const pass = clock()
+    const { api } = client({ cache: { staleTime: 1000, staleIfError: true } }, (request, i) => {
+      if (i > 2) throw new TypeError('down')
+      return removing(request, i)
+    })
+    await api.fetch('/a')
+    pass(2000)
+    const both = await Promise.allSettled([api.fetch('/a'), api.fetch('/a')])
+    expect(both.map((one) => one.status)).toEqual(['fulfilled', 'rejected'])
   })
 
   it('with no-store behind a stale answer: the entry is removed', async () => {
@@ -1752,5 +1790,28 @@ describe('after the audit: errors that nobody heard', () => {
     expect(await n(api.fetch('/a'))).toBe(1)
     expect(onError).toHaveBeenCalledTimes(1)
     expect(onError.mock.calls[0]![0].error.message).toBe('down')
+  })
+})
+
+describe('after the audit: what still drops', () => {
+  const dropped = async (
+    ask: (api: ReturnType<typeof client>['api']) => unknown,
+    options: FetchOptions = {},
+  ) => {
+    const { api } = client(options)
+    const seen: ClientEvent[] = []
+    api.subscribe((event) => seen.push(event))
+    await ask(api)
+    return seen.filter((event) => event.type === 'invalidate').length
+  }
+
+  it('a POST with `mode: no-store`, also beside other cache options', async () => {
+    const cache = { mode: 'no-store', tags: ['x'] } as const
+    expect(await dropped((api) => api.fetch('/todos', { method: 'POST', body: 'q', cache }))).toBe(1)
+  })
+
+  it('a PUT with cache options that the safety rule kept out', async () => {
+    const put = { method: 'PUT', body: 'q', cache: { tags: ['x'] }, headers: { authorization: 'ada' } }
+    expect(await dropped((api) => api.fetch('/todos/1', put))).toBe(1)
   })
 })

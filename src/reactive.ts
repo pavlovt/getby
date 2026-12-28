@@ -291,8 +291,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     let old = false
     let chosen: { value: unknown } | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
-    /** The milliseconds that `timer` was set for. */
+    /** The milliseconds that `timer` was set for, and when that wait began. */
     let waiting = 0
+    let since = 0
 
     let active = false
     let due = false
@@ -373,19 +374,23 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     }
 
     /** Starts the wait for the next request of `refetchInterval`, after an answer or a failure. */
-    const arm = () => {
+    const arm = (from = Date.now()) => {
       clearTimeout(timer)
       timer = undefined
       const ms = active && id !== undefined ? interval() : 0
       if (!ms) return
       waiting = ms
-      timer = setTimeout(() => {
-        timer = undefined
-        // A hidden page asks nothing: it catches up when it is shown.
-        if (!active || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
-        if (busy || changing > 0) arm()
-        else void load(true)
-      }, ms)
+      since = from
+      timer = setTimeout(
+        () => {
+          timer = undefined
+          // A hidden page asks nothing: it catches up when it is shown.
+          if (!active || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
+          if (busy || changing > 0) arm()
+          else void load(true)
+        },
+        Math.max(0, from + ms - Date.now()),
+      )
     }
 
     /** The options of the present call as the client gets them, without what a request adds. */
@@ -974,7 +979,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       value = to
       sync()
       // The options may ask for another interval than the one that is waited for, or for none.
-      if (active && !busy && id !== undefined && interval() !== (timer === undefined ? 0 : waiting)) arm()
+      // Counted from when the wait began, or renders that come often would put it off for ever.
+      if (active && !busy && id !== undefined && interval() !== (timer === undefined ? 0 : waiting))
+        arm(timer === undefined ? Date.now() : since)
       // What the render has shown is what it would show: going over says nothing new, unless it failed.
       if (snapshot(to, opts, true) !== before) update()
     }

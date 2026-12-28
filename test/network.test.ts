@@ -252,17 +252,28 @@ describe('the time limit of a call', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('ends when a hook throws, and nobody gets the answer', async () => {
-    vi.useFakeTimers()
-    const cancel = vi.fn()
-    const body = new ReadableStream({ cancel })
-    const api = client(async () => new Response(body), false)
-    const onResponse = () => {
-      throw new Error('mine')
+  it('leaves the body to who reads it from the error of a hook', async () => {
+    const api = client(async () => Response.json({ message: 'taken' }, { status: 409 }), false)
+    const onResponse = ({ response }: { response: Response }) => {
+      throw Object.assign(new Error('mine'), { response })
     }
-    await expect(api.fetch('/a', { onResponse })).rejects.toThrow('mine')
-    expect(vi.getTimerCount()).toBe(0)
+    const error = (await api('/a', { onResponse }).catch((thrown: unknown) => thrown)) as {
+      response: Response
+    }
+    expect(await error.response.json()).toEqual({ message: 'taken' })
+  })
+
+  it('lets the body go that a hook did not read, once its own answer is read', async () => {
+    const cancel = vi.fn()
+    const api = client(async () => new Response(new ReadableStream({ cancel })), false)
+    expect(await api('/a', { onResponse: () => Response.json(null) })).toBeNull()
     expect(cancel).toHaveBeenCalled()
+  })
+
+  it('keeps the body that a hook put into another `Response`', async () => {
+    const api = client(async () => Response.json([1]), false)
+    const onResponse = ({ response }: { response: Response }) => new Response(response.body, response)
+    expect(await api('/a', { onResponse })).toEqual([1])
   })
 
   it('still covers a body that is slow', async () => {
