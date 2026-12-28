@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ZapasError } from '../src/errors.js'
-import { createEvents } from '../src/events.js'
+import { type ClientEvent, createEvents } from '../src/events.js'
+
+const entry = {
+  v: 1 as const,
+  url: 'http://test/a',
+  status: 200,
+  statusText: '',
+  headers: [],
+  body: '',
+  storedAt: 0,
+}
+const stored: ClientEvent = { type: 'set', key: 'a', tags: ['t'], url: entry.url, entry }
 
 describe('events', () => {
   it('tells every subscriber until it leaves', () => {
@@ -8,7 +19,7 @@ describe('events', () => {
     const listener = vi.fn()
     const first = events.subscribe(listener)
     events.subscribe(listener)
-    events.emit({ type: 'set', key: 'a' })
+    events.emit(stored)
     first()
     events.emit({ type: 'invalidate', tags: ['t'] })
     expect(listener).toHaveBeenCalledTimes(3)
@@ -22,7 +33,7 @@ describe('events', () => {
       throw new Error('mine')
     })
     events.subscribe(listener)
-    events.emit({ type: 'set', key: 'a' })
+    events.emit(stored)
     expect(listener).toHaveBeenCalled()
     expect(report).toHaveBeenCalled()
     report.mockRestore()

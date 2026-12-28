@@ -1,5 +1,14 @@
-/** What a client tells its subscribers: an answer was stored, or answers with these tags were dropped. */
-export type ClientEvent = { type: 'set'; key: string } | { type: 'invalidate'; tags: readonly string[] }
+import type { Entry } from './cache.js'
+
+/**
+ * What a client tells its subscribers. `set`: an answer for this key was stored, by a request or
+ * by hand; the entry is there so that a listener needs no read of the store. `invalidate`: the
+ * answers with one of these tags were dropped. A listener that shows a URL compares the key and
+ * the tags with those that `keyOf` of the client gives for it.
+ */
+export type ClientEvent =
+  | { type: 'set'; key: string; tags: readonly string[]; url: string; entry: Entry }
+  | { type: 'invalidate'; tags: readonly string[] }
 
 export type Listener = (event: ClientEvent) => void
 

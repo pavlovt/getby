@@ -1,0 +1,302 @@
+import type { Store } from './store.js'
+
+/** One of these alone, or a function that gives one. */
+export type Scope = string | ((request: Request) => string | undefined | PromiseLike<string | undefined>)
+
+export interface CacheOptions {
+  /** Where answers are kept. Client only. */
+  store?: Store
+  /** For how long an answer is given without a request, in milliseconds. */
+  staleTime?: number
+  /** For how long an answer is kept after it was stored, in milliseconds. */
+  gcTime?: number
+  /** Give a stale answer at once and fetch behind it. */
+  staleWhileRevalidate?: boolean
+  /** Give a stale answer when the request fails. */
+  staleIfError?: boolean
+  /** Names for `invalidate({ tags })`. */
+  tags?: readonly string[]
+  /** Header names whose values are part of the key. Not for credentials. */
+  vary?: readonly string[]
+  /** Whose data this is: a user id, a tenant. Part of the key. */
+  scope?: Scope
+  /** The store may be read for more than one user. Client only; `create()` and a call can only make it true. */
+  shared?: boolean
+  /** Begins every key and tag. Client only. */
+  namespace?: string
+  /** Larger answers are not kept. Characters of text. Client only. */
+  maxBodySize?: number
+  /** In place of the built-in key. The namespace and the scope are still put before it. */
+  key?: (request: Request) => string | PromiseLike<string>
+}
+
+/** `false`, `true`, cache options, or one of fetch's own strings. */
+export type CacheSetting = boolean | CacheOptions | RequestCache
+
+/** What is kept for a key, as JSON text. Freshness is worked out by the reader. */
+export interface Entry {
+  v: 1
+  url: string
+  status: number
+  statusText: string
+  headers: [name: string, value: string][]
+  body: string
+  storedAt: number
+}
+
+/** What `cacheInfo` knows about a `Response` of the caching fetch. */
+export interface CacheInfo {
+  /** The body came from the store, and not from a request made for this call or shared with it. */
+  cached: boolean
+  /** It is older than the caller's `staleTime`. */
+  stale: boolean
+  /** When the answer was stored. Not there for an answer that was not made from an entry. */
+  storedAt: number | undefined
+  /** The URL of the request. A `Response` made from the cache has an empty `url` of its own. */
+  url: string
+  /** The request as it was sent, or would have been. */
+  request: Request
+}
+
+/** What is dropped: a path and everything below it, a path with any query, or names. */
+export type Invalidation =
+  string | URL | { under?: string | URL; exact?: string | URL; tags?: readonly string[] }
+
+/** A store's lifetime cannot be longer: a timer of the platform holds 2^31 ms at most. */
+export const MAX_TTL = 24 * 24 * 60 * 60 * 1000
+export const GC_TIME = 300_000
+export const MAX_BODY_SIZE = 2_000_000
+export const NAMESPACE = 'zapas'
+
+const information = new WeakMap<Response, CacheInfo>()
+
+/** Whether a `Response` of the caching fetch came from the cache, and how old it is. */
+export function cacheInfo(response: Response): CacheInfo | undefined {
+  return information.get(response)
+}
+
+export function remember(response: Response, info: CacheInfo): Response {
+  information.set(response, info)
+  return response
+}
+
+/** The lifetime in the store: the larger of the two, 24 days at most. 0 or less: nothing is kept. */
+export function ttlOf(staleTime = 0, gcTime = GC_TIME): number {
+  const ttl = Math.max(staleTime, gcTime)
+  return Number.isNaN(ttl) ? 0 : Math.min(ttl, MAX_TTL)
+}
+
+export function isFresh(entry: Entry, staleTime = 0, now = Date.now()): boolean {
+  return now < entry.storedAt + staleTime
+}
+
+/** The entry of a stored text, or nothing when it is not one of ours: that counts as a miss. */
+export function parseEntry(text: string | undefined | null): Entry | undefined {
+  if (typeof text !== 'string') return undefined
+  try {
+    const entry = JSON.parse(text) as Entry
+    const ours =
+      entry?.v === 1 &&
+      typeof entry.url === 'string' &&
+      typeof entry.status === 'number' &&
+      typeof entry.body === 'string' &&
+      typeof entry.storedAt === 'number' &&
+      Array.isArray(entry.headers)
+    return ours ? entry : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const NO_BODY = [204, 205, 304]
+
+/** A new `Response` for each caller: a body can be read once. */
+export function entryResponse(entry: Entry, method = 'GET'): Response {
+  const empty = method === 'HEAD' || NO_BODY.includes(entry.status)
+  return new Response(empty ? null : entry.body, {
+    status: entry.status,
+    statusText: entry.statusText,
+    headers: entry.headers,
+  })
+}
+
+/**
+ * The headers that are kept. `set-cookie` is one visitor's. The text that is kept is decoded, so
+ * `content-encoding` and the length of the encoded body would be wrong for it.
+ */
+export function entryHeaders(headers: Headers, method = 'GET'): [string, string][] {
+  const kept: [string, string][] = []
+  headers.forEach((value, name) => {
+    if (name === 'set-cookie' || name === 'content-encoding') return
+    if (name === 'content-length' && method !== 'HEAD') return
+    kept.push([name, value])
+  })
+  return kept
+}
+
+const TEXT = /^(application\/json|application\/xml|[\w.+-]+\/[\w.+-]+\+(json|xml)|text\/[\w.+-]+)$/
+const STREAMS = ['text/event-stream', 'application/x-ndjson', 'application/jsonl']
+
+const directives = (headers: Headers) =>
+  (headers.get('cache-control') ?? '')
+    .toLowerCase()
+    .split(',')
+    .map((directive) => directive.trim().split('=')[0]!.trim())
+
+/**
+ * Whether an answer may be stored, by its status and headers. The size of the text that was read
+ * is checked by the caller.
+ */
+export function storable(
+  response: Response,
+  method: string,
+  rules: { shared: boolean; maxBodySize: number },
+): boolean {
+  const { status, headers } = response
+  if (status < 200 || status > 299 || status === 206) return false
+  const control = directives(headers)
+  if (control.includes('no-store')) return false
+  if (rules.shared && (control.includes('private') || headers.has('set-cookie'))) return false
+  // `fetch` hides `set-cookie` in a browser, where `getSetCookie` is the only way to see one.
+  if (rules.shared && (headers.getSetCookie?.().length ?? 0) > 0) return false
+  if (method === 'HEAD' || status === 204 || status === 205 || response.body === null) return true
+  const [type = '', ...parameters] = (headers.get('content-type') ?? '').toLowerCase().split(';')
+  const mime = type.trim()
+  if (STREAMS.includes(mime) || !TEXT.test(mime)) return false
+  // The body is kept as text that was read as UTF-8, and given back under the same content type.
+  const charset = parameters.map((parameter) => parameter.trim()).find((p) => p.startsWith('charset='))
+  if (charset && !/^charset="?utf-?8"?$/.test(charset)) return false
+  const length = headers.get('content-length')
+  if (length !== null && !(Number(length) <= rules.maxBodySize)) return false
+  return true
+}
+
+/** The origin and the path, without a trailing slash: what the `under:` and `exact:` tags name. */
+export function placeOf(url: URL): string {
+  return url.origin + url.pathname.replace(/\/+$/, '')
+}
+
+/** The place and each place above it, the origin first. */
+function placesOf(url: URL): string[] {
+  const places = [url.origin]
+  let place = url.origin
+  for (const part of url.pathname.split('/')) {
+    if (part === '') continue
+    place += `/${part}`
+    places.push(place)
+  }
+  return places
+}
+
+/** The tags of an entry. Each begins with the namespace. */
+export function tagsOf(namespace: string, url: URL, names: readonly string[] = []): string[] {
+  return [
+    namespace,
+    ...placesOf(url).map((place) => `${namespace}:under:${place}`),
+    `${namespace}:exact:${placeOf(url)}`,
+    ...names.map((name) => `${namespace}:tag:${name}`),
+  ]
+}
+
+/** The tags that `invalidate` drops. `resolve` makes a path a URL. Nothing given: the namespace. */
+export function dropTags(
+  namespace: string,
+  target: Invalidation | readonly Invalidation[] | undefined,
+  resolve: (path: string | URL) => URL,
+): string[] {
+  if (target === undefined) return [namespace]
+  const tags = new Set<string>()
+  for (const one of Array.isArray(target) ? (target as readonly Invalidation[]) : [target as Invalidation]) {
+    if (typeof one === 'string' || one instanceof URL) {
+      tags.add(`${namespace}:under:${placeOf(resolve(one))}`)
+      continue
+    }
+    if (one.under !== undefined) tags.add(`${namespace}:under:${placeOf(resolve(one.under))}`)
+    if (one.exact !== undefined) tags.add(`${namespace}:exact:${placeOf(resolve(one.exact))}`)
+    for (const name of one.tags ?? []) tags.add(`${namespace}:tag:${name}`)
+  }
+  return [...tags]
+}
+
+/**
+ * What a write makes old: everything at or below its path, and the answers of the parent path
+ * alone, which are the lists it is in.
+ */
+export function writeTags(namespace: string, url: URL): string[] {
+  const place = placeOf(url)
+  const tags = [`${namespace}:under:${place}`]
+  if (place !== url.origin) tags.push(`${namespace}:exact:${place.slice(0, place.lastIndexOf('/'))}`)
+  return tags
+}
+
+/** The URL as it is in a key: no fragment, the query sorted by name, repeated names in their order. */
+export function keyUrl(url: URL): string {
+  const sorted = new URL(url)
+  sorted.hash = ''
+  const pairs = [...sorted.searchParams].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  sorted.search = new URLSearchParams(pairs).toString()
+  return sorted.href
+}
+
+/**
+ * A hash of a request body, for the key. Nothing where the platform has no SHA-256 (a page that is
+ * not served securely): a weaker hash could give one body the answer of another, so such a
+ * request is not cached.
+ */
+export async function hashBody(text: string): Promise<string | undefined> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) return undefined
+  const digest = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  let hex = ''
+  for (const byte of digest) hex += byte.toString(16).padStart(2, '0')
+  return hex
+}
+
+/** The key of a request. Written as JSON, so that no two lists of parts give the same text. */
+export function keyOf(parts: {
+  namespace: string
+  scope?: string | undefined
+  method: string
+  url: URL
+  vary?: readonly string[] | undefined
+  headers: Headers
+  hash?: string | undefined
+  /** What the caller's `key` function gave, in place of the method, the URL, the headers and the body. */
+  custom?: string | undefined
+}): string {
+  const { namespace, scope = '', method, url, vary = [], headers, hash = '', custom } = parts
+  if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, custom])}`
+  const varied = [...new Set(vary.map((name) => name.toLowerCase()))]
+    .sort()
+    .map((name) => [name, headers.get(name)])
+  return `${namespace}:${JSON.stringify([scope, method, keyUrl(url), varied, hash])}`
+}
+
+const CREDENTIALS = ['authorization', 'cookie', 'proxy-authorization']
+
+/** Whether the request says who is asking: its answer may be for that one alone. */
+export function hasCredentials(headers: Headers): boolean {
+  return CREDENTIALS.some((name) => headers.has(name))
+}
+
+const CONDITIONS = ['if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range']
+
+/**
+ * Asks for the answer only if it changed since `previous`. False when there is nothing to ask
+ * with, or when the caller asks a condition of their own: a `304` is then theirs.
+ */
+export function addConditions(headers: Headers, previous: Entry): boolean {
+  if (CONDITIONS.some((name) => headers.has(name))) return false
+  const kept = new Headers(previous.headers)
+  const etag = kept.get('etag')
+  const modified = kept.get('last-modified')
+  if (etag) headers.set('if-none-match', etag)
+  if (modified) headers.set('if-modified-since', modified)
+  return Boolean(etag || modified)
+}
+
+/** True in a page, where the memory is one visitor's. A worker of any kind may serve many. */
+export function inBrowser(): boolean {
+  const scope = globalThis as { window?: unknown; document?: unknown }
+  return typeof scope.window !== 'undefined' && typeof scope.document !== 'undefined'
+}

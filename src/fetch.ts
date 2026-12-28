@@ -1,0 +1,763 @@
+import {
+  addConditions,
+  type CacheInfo,
+  type CacheOptions,
+  type CacheSetting,
+  dropTags,
+  type Entry,
+  entryHeaders,
+  entryResponse,
+  hasCredentials,
+  hashBody,
+  type Invalidation,
+  inBrowser,
+  isFresh,
+  keyOf,
+  MAX_BODY_SIZE,
+  NAMESPACE,
+  parseEntry,
+  remember,
+  storable,
+  tagsOf,
+  ttlOf,
+  writeTags,
+} from './cache.js'
+import { type ClientEvent, createEvents, type Events, type Listener } from './events.js'
+import { type Fetch, type Retry, send } from './network.js'
+import { memoryStore, type Store, type StoreFill } from './store.js'
+
+type HeaderValues =
+  | Headers
+  | readonly (readonly [string, string])[]
+  | Record<string, string | number | boolean | null | undefined>
+
+/** An object, a `Headers`, pairs, or a function that gives one of them. In an object, `null` takes a header out. */
+export type HeadersSource =
+  HeaderValues | (() => HeaderValues | undefined | PromiseLike<HeaderValues | undefined>)
+
+/** `undefined` and `null` values are left out, an array repeats the name. */
+export type Query = Record<string, unknown>
+
+type OneOrMore<T> = T | readonly T[]
+
+export type RequestHook = (context: {
+  request: Request
+  options: FetchOptions
+  // biome-ignore lint/suspicious/noConfusingVoidType: a hook that returns nothing is the usual one
+}) => Request | undefined | void | PromiseLike<Request | undefined | void>
+
+export type ResponseHook = (context: {
+  request: Request
+  response: Response
+  cached: boolean
+  stale: boolean
+  options: FetchOptions
+  // biome-ignore lint/suspicious/noConfusingVoidType: a hook that returns nothing is the usual one
+}) => Response | undefined | void | PromiseLike<Response | undefined | void>
+
+export type ErrorHook = (context: {
+  request: Request
+  error: unknown
+  options: FetchOptions
+}) => void | PromiseLike<void>
+
+/** The options of a client and of a call. Every other field of `RequestInit` goes to `fetch`. */
+export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'cache'> {
+  /** Relative URLs are joined to it. In a browser, the page's origin otherwise. */
+  baseURL?: string | URL
+  headers?: HeadersSource
+  query?: Query
+  /** A plain object or an array is sent as JSON. Anything `fetch` takes passes through. */
+  body?: BodyInit | object | null
+  /** The function that makes the request. */
+  fetch?: Fetch
+  /** Milliseconds for one attempt. */
+  timeout?: number
+  retry?: Retry
+  cache?: CacheSetting
+  /** What a write drops: at and below its path and its parent's lists, nothing, or a list. */
+  invalidates?: 'auto' | false | readonly Invalidation[]
+  onRequest?: OneOrMore<RequestHook>
+  onResponse?: OneOrMore<ResponseHook>
+  onError?: OneOrMore<ErrorHook>
+  /**
+   * For the layer above: makes what the call rejects with (a failure of the network, a time
+   * limit, an abort) into its own error. `onError` gets what it returns.
+   */
+  mapError?: (error: unknown, request: Request) => unknown
+}
+
+/** An answer written by hand. */
+export interface Answer {
+  body: string
+  /** 200 when left out. */
+  status?: number
+  statusText?: string
+  /** Without a `content-type`, the body is plain text. */
+  headers?: HeadersInit
+}
+
+/** What is kept for a call. */
+export interface Peeked {
+  entry: Entry
+  /** A new `Response` made from the entry. */
+  response: Response
+  /** Older than the `staleTime` of the call. */
+  stale: boolean
+  storedAt: number
+  key: string
+  tags: readonly string[]
+}
+
+/** Where a call is kept: its key, and the tags that a drop names. */
+export interface Place {
+  key: string
+  tags: readonly string[]
+  /** The URL of the request. */
+  url: string
+}
+
+export type FetchInput = string | URL | Request
+
+export interface Fetcher {
+  /** The caching fetch. A status of 400 or above is a `Response`, as with `fetch`. */
+  fetch(input: FetchInput, init?: FetchOptions): Promise<Response>
+  /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
+  invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
+  /** What is kept for a call, however old. It never makes a request and runs no hook. */
+  peek(input: FetchInput, init?: FetchOptions): Promise<Peeked | undefined>
+  /** Writes an answer by hand. False when the call is not one that is cached. */
+  set(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<boolean>
+  /** The key and the tags a call has in the cache, or nothing when it is not one that is cached. */
+  keyOf(input: FetchInput, init?: FetchOptions): Promise<Place | undefined>
+  /** `set` and `invalidate` events of this client and of those made with `create()`. */
+  subscribe(listener: Listener): () => void
+  /** Runs the `onError` hooks of the client and of `init`, for an error the layer above makes. */
+  report(request: Request, error: unknown, init?: FetchOptions): Promise<void>
+  /** The switch of the cache stage, for this client and those made with `create()`. */
+  readonly cache: { enabled: boolean }
+  /** The same store, events and switch, with these defaults over the present ones. */
+  create(defaults?: FetchOptions): Fetcher
+}
+
+/** The names that are options of zapas and not fields of `RequestInit`. */
+const OWN = [
+  'baseURL',
+  'headers',
+  'query',
+  'body',
+  'fetch',
+  'timeout',
+  'retry',
+  'cache',
+  'invalidates',
+  'onRequest',
+  'onResponse',
+  'onError',
+  'mapError',
+]
+
+/** What the client and those made from it share. */
+interface Family {
+  store: Store
+  namespace: string
+  shared: boolean
+  maxBodySize: number
+  /** The `fetch` of the first client. Another one may add credentials that cannot be seen. */
+  fetch: Fetch | undefined
+  events: Events
+  flights: Map<string, Flight>
+  switch: { enabled: boolean }
+}
+
+/** A request that runs for a key, and what its callers get. It never rejects. */
+interface Flight {
+  tags: readonly string[]
+  /** A `set` or a drop happened since it started: no new caller joins it, and it sends no event. */
+  old: boolean
+  promise: Promise<Outcome>
+}
+
+type Outcome =
+  | { type: 'entry'; entry: Entry; cached: boolean }
+  | { type: 'live'; response: Response }
+  | { type: 'failed'; error: unknown; aborted: boolean }
+
+interface Result {
+  response: Response
+  cached: boolean
+  stale: boolean
+  storedAt: number | undefined
+}
+
+interface Resolved {
+  options: FetchOptions
+  headers: (HeadersSource | undefined)[]
+  hooks: { onRequest: RequestHook[]; onResponse: ResponseHook[]; onError: ErrorHook[] }
+  cache: { on: boolean; mode: RequestCache | undefined; options: CacheOptions; explicit: boolean }
+}
+
+/** What is known of the body of a built request. */
+interface Body {
+  /** The text, when it was a string, a `URLSearchParams` or made JSON here. */
+  text: string | undefined
+  /** False when the body can be read only once, as a stream. */
+  replayable: boolean
+}
+
+interface Located extends Place {
+  ttl: number
+}
+
+const list = <T>(value: OneOrMore<T> | undefined): T[] =>
+  value === undefined ? [] : Array.isArray(value) ? [...(value as readonly T[])] : [value as T]
+
+const isRead = (method: string) => method === 'GET' || method === 'HEAD'
+
+function isPlain(value: object): boolean {
+  if (Array.isArray(value)) return true
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+/** The options of a call: each layer over the one before. Headers, hooks and the query are merged. */
+function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Request): Resolved {
+  const options: Record<string, unknown> = {}
+  const resolved: Resolved = {
+    options: options as FetchOptions,
+    headers: [],
+    hooks: { onRequest: [], onResponse: [], onError: [] },
+    cache: { on: true, mode: undefined, options: {}, explicit: false },
+  }
+  let query: Query | undefined
+  const add = (layer: FetchOptions, call: boolean) => {
+    for (const [name, value] of Object.entries(layer)) if (value !== undefined) options[name] = value
+    resolved.headers.push(layer.headers)
+    if (layer.query) query = { ...query, ...layer.query }
+    resolved.hooks.onRequest.push(...list(layer.onRequest))
+    resolved.hooks.onResponse.push(...list(layer.onResponse))
+    resolved.hooks.onError.push(...list(layer.onError))
+    const { cache } = resolved
+    const setting = layer.cache
+    if (setting === undefined) return
+    if (typeof setting === 'string') cache.mode = setting === 'default' ? undefined : setting
+    // A client with `cache: false` stays off whatever a call says.
+    if (call && !cache.on) return
+    cache.on = setting !== false
+    if (typeof setting === 'object') {
+      for (const [name, value] of Object.entries(setting)) {
+        if (value !== undefined) (cache.options as Record<string, unknown>)[name] = value
+      }
+    }
+    if (call) cache.explicit = setting === true || typeof setting === 'object'
+  }
+  for (const layer of layers) add(layer, false)
+  // The headers of a `Request` are over the client's and under those of `init`, as with `fetch`.
+  if (from) resolved.headers.push(from.headers)
+  if (init) add(init, true)
+  if (query) options.query = query
+  delete options.headers
+  return resolved
+}
+
+function addHeaders(to: Headers, from: HeaderValues | undefined): void {
+  if (!from) return
+  if (from instanceof Headers) from.forEach((value, name) => void to.set(name, value))
+  else if (Array.isArray(from)) for (const [name, value] of from as [string, string][]) to.set(name, value)
+  else {
+    for (const [name, value] of Object.entries(from)) {
+      if (value === null) to.delete(name)
+      else if (value !== undefined) to.set(name, String(value))
+    }
+  }
+}
+
+const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
+
+/** A path is joined to the base, so that `/users` on `https://host/api` is `https://host/api/users`. */
+function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL {
+  if (input instanceof URL) return new URL(input)
+  if (ABSOLUTE.test(input)) return new URL(input)
+  const location = (globalThis as { location?: { origin: string; href: string } }).location
+  const base = baseURL ?? location?.origin
+  if (base === undefined) {
+    throw new TypeError(
+      `zapas: "${input}" is a relative URL, and there is no \`baseURL\` to resolve it against.`,
+    )
+  }
+  const root = new URL(String(base), location?.href)
+  if (input.startsWith('//')) return new URL(input, root)
+  const folder = root.origin + root.pathname.replace(/\/+$/, '')
+  if (input === '' || input.startsWith('?') || input.startsWith('#'))
+    return new URL((folder || root.origin) + input)
+  return new URL(`${folder}/${input.replace(/^\/+/, '')}`)
+}
+
+function addQuery(url: URL, query: Query | undefined): void {
+  for (const [name, value] of Object.entries(query ?? {})) {
+    for (const one of Array.isArray(value) ? value : [value]) {
+      if (one !== undefined && one !== null) url.searchParams.append(name, String(one))
+    }
+  }
+}
+
+/** Step 1 without the hooks: the `Request` of a call. */
+async function build(input: FetchInput, resolved: Resolved): Promise<{ request: Request; body: Body }> {
+  const { options } = resolved
+  const from = input instanceof Request ? input : undefined
+  const url = from ? new URL(from.url) : resolveUrl(input as string | URL, options.baseURL)
+  const before = url.href
+  addQuery(url, options.query)
+
+  const headers = new Headers()
+  for (const source of resolved.headers) {
+    addHeaders(headers, typeof source === 'function' ? await source() : source)
+  }
+
+  const init: Record<string, unknown> = {}
+  for (const [name, value] of Object.entries(options)) if (!OWN.includes(name)) init[name] = value
+  // `fetch` writes only some methods in capitals itself, and `patch` is not one of them.
+  init.method = (options.method ?? from?.method ?? 'GET').toUpperCase()
+  init.headers = headers
+  if (resolved.cache.mode) init.cache = resolved.cache.mode
+
+  const body: Body = { text: undefined, replayable: true }
+  const given = options.body
+  if (given !== undefined && given !== null) {
+    if (typeof given === 'string') body.text = given
+    else if (given instanceof URLSearchParams) body.text = given.toString()
+    else if (isPlain(given) || typeof (given as { toJSON?: unknown }).toJSON === 'function') {
+      body.text = JSON.stringify(given)
+      if (!headers.has('content-type')) headers.set('content-type', 'application/json')
+    } else if (given instanceof ReadableStream) {
+      body.replayable = false
+      init.duplex ??= 'half'
+    }
+    init.body = body.text !== undefined && !(given instanceof URLSearchParams) ? body.text : given
+  } else if (from?.body) {
+    // What it was made from is not known any more: it is a stream now.
+    body.replayable = false
+  }
+
+  if (!from) return { request: new Request(url, init as RequestInit), body }
+  if (url.href === before) return { request: new Request(from, init as RequestInit), body }
+  // The query changed the URL, and a `Request` cannot be given another: its fields are copied.
+  const copy: Record<string, unknown> = {
+    signal: from.signal,
+    credentials: from.credentials,
+    redirect: from.redirect,
+    integrity: from.integrity,
+    keepalive: from.keepalive,
+    referrerPolicy: from.referrerPolicy,
+  }
+  if (from.mode !== 'navigate') copy.mode = from.mode
+  if (from.body && init.body === undefined) {
+    copy.body = from.body
+    copy.duplex = 'half'
+  }
+  return { request: new Request(url, { ...copy, ...init } as RequestInit), body }
+}
+
+/** Waits for a request another caller started, and stops waiting when this caller aborts. */
+function until<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+async function reportTo(
+  hooks: readonly ErrorHook[],
+  request: Request,
+  error: unknown,
+  options: FetchOptions,
+) {
+  for (const hook of hooks) {
+    try {
+      await hook({ request, error, options })
+    } catch (failure) {
+      // A hook that only looks must not change what the call gives.
+      console.error(failure)
+    }
+  }
+}
+
+/**
+ * The lowest layer: a `fetch` with the cache, the shared requests, the time limit and the retries
+ * of its options, and the functions that read, write and drop what is kept.
+ */
+export function createFetcher(options: FetchOptions = {}): Fetcher {
+  const cache = typeof options.cache === 'object' ? options.cache : {}
+  const family: Family = {
+    store: cache.store ?? memoryStore(),
+    namespace: cache.namespace ?? NAMESPACE,
+    shared: cache.shared ?? !inBrowser(),
+    maxBodySize: cache.maxBodySize ?? MAX_BODY_SIZE,
+    fetch: options.fetch,
+    events: createEvents(),
+    flights: new Map(),
+    switch: { enabled: true },
+  }
+  return make(family, [options])
+}
+
+function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
+  const { store, namespace, events, flights } = family
+
+  const stageOn = (resolved: Resolved) =>
+    resolved.cache.on && resolved.cache.mode !== 'no-store' && family.switch.enabled
+
+  /** The options of a call, with the `cache` string of a `Request` taken as the call's. */
+  const optionsOf = (input: FetchInput, init?: FetchOptions) => {
+    const from = input instanceof Request ? input : undefined
+    const mode = from && from.cache !== 'default' && init?.cache === undefined ? from.cache : undefined
+    return resolve(layers, mode ? { ...init, cache: mode } : init, from)
+  }
+
+  const network = (request: Request, resolved: Resolved, body: Body) =>
+    send(request, {
+      fetch: resolved.options.fetch,
+      timeout: resolved.options.timeout,
+      retry: resolved.options.retry,
+      replayable: body.replayable,
+    })
+
+  /** Steps 3 and 4: the key of a request, or nothing when it is not one that is cached. */
+  async function locate(request: Request, body: Body, resolved: Resolved): Promise<Located | undefined> {
+    const { options: cache, explicit } = resolved.cache
+    const method = request.method.toUpperCase()
+    const read = isRead(method)
+    if (!read && (!explicit || (body.text === undefined && request.body !== null))) return undefined
+
+    const scope = (typeof cache.scope === 'function' ? await cache.scope(request) : cache.scope) || undefined
+    if ((family.shared || cache.shared === true) && scope === undefined && !cache.key) {
+      // The safety rule: one user's answer must never reach another.
+      if (hasCredentials(request.headers)) return undefined
+      // A `fetch` given later, such as SvelteKit's `event.fetch`, may add a visitor's cookies unseen.
+      if (resolved.options.fetch !== family.fetch) return undefined
+    }
+
+    let hash: string | undefined
+    if (!read && body.text !== undefined) {
+      hash = await hashBody(`${request.headers.get('content-type') ?? ''}\n${body.text}`)
+      if (hash === undefined) return undefined
+    }
+    const url = new URL(request.url)
+    const custom = cache.key ? String(await cache.key(request)) : undefined
+    return {
+      key: keyOf({ namespace, scope, method, url, vary: cache.vary, headers: request.headers, hash, custom }),
+      tags: tagsOf(namespace, url, cache.tags),
+      url: request.url,
+      ttl: ttlOf(cache.staleTime, cache.gcTime),
+    }
+  }
+
+  /** A store that throws counts as a miss, and so does a value that is not an entry. */
+  async function read(key: string): Promise<Entry | undefined> {
+    try {
+      return parseEntry(await store.get(key))
+    } catch {
+      return undefined
+    }
+  }
+
+  /** No new caller joins a request whose answer a `set` or a drop made old. */
+  function detach(old: (key: string, flight: Flight) => boolean): void {
+    for (const [key, flight] of flights) {
+      if (!old(key, flight)) continue
+      flight.old = true
+      flights.delete(key)
+    }
+  }
+
+  async function drop(tags: readonly string[]): Promise<void> {
+    if (tags.length === 0) return
+    detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)))
+    await store.deleteTags(tags)
+    events.emit({ type: 'invalidate', tags })
+  }
+
+  const baseOf = () =>
+    layers.reduce<string | URL | undefined>((base, layer) => layer.baseURL ?? base, undefined)
+
+  /** Step 6: the one request of a key. Its claim is taken before the request is sent. */
+  function start(
+    located: Located,
+    request: Request,
+    body: Body,
+    resolved: Resolved,
+    previous: Entry | undefined,
+    report: (error: unknown) => Promise<void>,
+  ): Flight {
+    const { key, tags, ttl } = located
+    const flight: Flight = { tags, old: false, promise: undefined as never }
+    flights.set(key, flight)
+    flight.promise = (async (): Promise<Outcome> => {
+      let fill: StoreFill | undefined
+      // The store must not fail the request: the answer is then given and not kept.
+      const end = async (value?: string) => {
+        const mine = fill
+        fill = undefined
+        try {
+          await mine?.(value)
+        } catch (error) {
+          await report(error)
+        }
+      }
+      try {
+        if (ttl > 0) {
+          try {
+            fill = await store.claim(key, ttl, tags)
+          } catch (error) {
+            await report(error)
+          }
+        }
+        const asked = previous !== undefined && addConditions(request.headers, previous)
+        const response = await network(request, resolved, body)
+
+        if (asked && previous && response.status === 304) {
+          response.body?.cancel().catch(() => {})
+          const entry: Entry = { ...previous, storedAt: Date.now() }
+          // With a `staleTime` of 0 it would be stale again at once: the write would change nothing.
+          await end((resolved.cache.options.staleTime ?? 0) > 0 ? JSON.stringify(entry) : undefined)
+          return { type: 'entry', entry, cached: true }
+        }
+
+        const method = request.method.toUpperCase()
+        const shared = family.shared || resolved.cache.options.shared === true
+        if (!storable(response, method, { shared, maxBodySize: family.maxBodySize })) {
+          await end()
+          return { type: 'live', response }
+        }
+        const text = method === 'HEAD' || response.body === null ? '' : await response.text()
+        const entry: Entry = {
+          v: 1,
+          url: request.url,
+          status: response.status,
+          statusText: response.statusText,
+          headers: entryHeaders(response.headers, method),
+          body: text,
+          storedAt: Date.now(),
+        }
+        const keep = fill !== undefined && text.length <= family.maxBodySize
+        await end(keep ? JSON.stringify(entry) : undefined)
+        if (keep && !flight.old) events.emit({ type: 'set', key, tags, url: request.url, entry })
+        return { type: 'entry', entry, cached: false }
+      } catch (error) {
+        await end()
+        return { type: 'failed', error, aborted: request.signal.aborted }
+      } finally {
+        if (flights.get(key) === flight) flights.delete(key)
+      }
+    })()
+    return flight
+  }
+
+  /** Steps 2 to 7. `kept` says whether the request was one that is cached. */
+  async function run(
+    request: Request,
+    body: Body,
+    resolved: Resolved,
+    report: (error: unknown) => Promise<void>,
+  ): Promise<Result & { kept: boolean }> {
+    const live = (response: Response, kept: boolean) => ({
+      response,
+      cached: false,
+      stale: false,
+      storedAt: undefined,
+      kept,
+    })
+    const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
+    if (!located) return live(await network(request, resolved, body), false)
+
+    const { key } = located
+    const { mode, options: cache } = resolved.cache
+    const method = request.method.toUpperCase()
+    const from = (entry: Entry, cached: boolean, stale: boolean) => ({
+      response: entryResponse(entry, method),
+      cached,
+      stale,
+      storedAt: entry.storedAt,
+      kept: true,
+    })
+
+    let previous: Entry | undefined
+    if (mode !== 'reload') {
+      const entry = await read(key)
+      if (entry) {
+        const fresh = isFresh(entry, cache.staleTime)
+        if (mode === 'force-cache' || mode === 'only-if-cached') return from(entry, true, !fresh)
+        if (fresh && mode !== 'no-cache') return from(entry, true, false)
+        if (cache.staleWhileRevalidate && mode !== 'no-cache') {
+          if (!flights.has(key)) {
+            // The caller is gone when it ends: their signal must not stop it.
+            const behind = new Request(request.body ? request.clone() : request, { signal: null })
+            void start(located, behind, body, resolved, entry, report).promise.then(async (outcome) => {
+              if (outcome.type === 'failed') await report(outcome.error)
+              if (outcome.type === 'live') outcome.response.body?.cancel().catch(() => {})
+            })
+          }
+          return from(entry, true, true)
+        }
+        previous = entry
+      }
+    }
+
+    for (;;) {
+      const running = flights.get(key)
+      const flight = running ?? start(located, request, body, resolved, previous, report)
+      let outcome: Outcome
+      try {
+        outcome = running ? await until(flight.promise, request.signal) : await flight.promise
+      } catch (error) {
+        // This caller aborted while it waited for the request of another.
+        outcome = { type: 'failed', error, aborted: false }
+      }
+      if (outcome.type === 'entry') return from(outcome.entry, outcome.cached, false)
+      if (outcome.type === 'live') {
+        // An answer that is not stored has one body, and it is the starter's.
+        return live(running ? await network(request, resolved, body) : outcome.response, true)
+      }
+      if (request.signal.aborted) throw request.signal.reason
+      // The one who started it gave up. That is no failure for those who waited.
+      if (running && outcome.aborted) continue
+      if (previous && cache.staleIfError) return from(previous, true, true)
+      throw outcome.error
+    }
+  }
+
+  async function fetchIt(input: FetchInput, init?: FetchOptions): Promise<Response> {
+    const resolved = optionsOf(input, init)
+    const { options, hooks } = resolved
+    const built = await build(input, resolved)
+    let { request } = built
+    let { body } = built
+    for (const hook of hooks.onRequest) {
+      const other = await hook({ request, options })
+      if (other instanceof Request && other !== request) {
+        request = other
+        // What the body of another `Request` is made of is not known.
+        body = { text: undefined, replayable: body.replayable }
+      }
+    }
+
+    const map = (error: unknown) => (options.mapError ? options.mapError(error, request) : error)
+    // It runs behind the call as well, where nobody would catch what a `mapError` throws.
+    const report = async (error: unknown) => {
+      try {
+        await reportTo(hooks.onError, request, map(error), options)
+      } catch (failure) {
+        console.error(failure)
+      }
+    }
+    let result: Result
+    try {
+      const answer = await run(request, body, resolved, report)
+      result = answer
+      // Step 8: a write drops what it made old, before its answer is given.
+      const method = request.method.toUpperCase()
+      const drops = options.invalidates ?? 'auto'
+      if (stageOn(resolved) && !answer.kept && !isRead(method) && answer.response.ok && drops !== false) {
+        try {
+          const url = new URL(request.url)
+          await drop(
+            drops === 'auto'
+              ? writeTags(namespace, url)
+              : dropTags(namespace, drops, (path) => resolveUrl(path, options.baseURL ?? url.origin)),
+          )
+        } catch (error) {
+          await report(error)
+        }
+      }
+    } catch (error) {
+      const mapped = map(error)
+      await reportTo(hooks.onError, request, mapped, options)
+      throw mapped
+    }
+
+    const { cached, stale, storedAt } = result
+    const info: CacheInfo = { cached, stale, storedAt, url: request.url, request }
+    let response = remember(result.response, info)
+    for (const hook of hooks.onResponse) {
+      const other = await hook({ request, response, cached, stale, options })
+      if (other instanceof Response) response = remember(other, info)
+    }
+    return response
+  }
+
+  /** Where a call is kept, without a request and without the hooks. */
+  async function find(input: FetchInput, init?: FetchOptions) {
+    const resolved = optionsOf(input, init)
+    if (!stageOn(resolved)) return undefined
+    const { request, body } = await build(input, resolved)
+    const located = await locate(request, body, resolved)
+    return located && { located, request, resolved }
+  }
+
+  return {
+    fetch: fetchIt,
+
+    async invalidate(target) {
+      await drop(dropTags(namespace, target, (path) => resolveUrl(path, baseOf())))
+    },
+
+    async peek(input, init) {
+      const found = await find(input, init)
+      if (!found) return undefined
+      const { located, request, resolved } = found
+      const entry = await read(located.key)
+      if (!entry) return undefined
+      const stale = !isFresh(entry, resolved.cache.options.staleTime)
+      const { storedAt } = entry
+      const response = remember(entryResponse(entry, request.method.toUpperCase()), {
+        cached: true,
+        stale,
+        storedAt,
+        url: request.url,
+        request,
+      })
+      return { entry, response, stale, storedAt, key: located.key, tags: located.tags }
+    },
+
+    async set(input, answer, init) {
+      const found = await find(input, init)
+      if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return false
+      const { key, tags, ttl, url } = found.located
+      const headers = new Headers(answer.headers)
+      if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
+      const entry: Entry = {
+        v: 1,
+        url,
+        status: answer.status ?? 200,
+        statusText: answer.statusText ?? '',
+        headers: entryHeaders(headers),
+        body: answer.body,
+        storedAt: Date.now(),
+      }
+      detach((other) => other === key)
+      await store.set(key, JSON.stringify(entry), ttl, tags)
+      events.emit({ type: 'set', key, tags, url, entry })
+      return true
+    },
+
+    async keyOf(input, init) {
+      const found = await find(input, init)
+      return found && { key: found.located.key, tags: found.located.tags, url: found.located.url }
+    },
+
+    subscribe: (listener) => events.subscribe(listener),
+
+    async report(request, error, init) {
+      const resolved = resolve(layers, init)
+      await reportTo(resolved.hooks.onError, request, error, resolved.options)
+    },
+
+    cache: family.switch,
+
+    create: (defaults = {}) => make(family, [...layers, defaults]),
+  }
+}
+
+export type { ClientEvent }

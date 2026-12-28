@@ -213,6 +213,46 @@ costs the same for one entry as for a million.
 changed", and sends a `set` event. Events stay in the process, among a client and those made with
 `create()`.
 
+### Choices made in step 4
+
+Where the text above was silent. Each takes the side that cannot give a wrong or another user's answer.
+
+- With `shared` true, a `fetch` given by `create()` or by a call (not the first client's) is cached only
+  with a `scope` or a `key`: SvelteKit's `event.fetch` adds the visitor's cookies where zapas cannot see them.
+- `shared` can be made true by `create()` or a call, never false. `store`, `namespace` and `maxBodySize`
+  are those of the first client; elsewhere they are ignored.
+- A client with `cache: false` stays off for a call with `cache: true`. `create({ cache })` can turn it on.
+- `cache.enabled` is one switch for a client and those made with `create()`.
+- A method other than `GET` and `HEAD` is not cached where there is no SHA-256 (a page not served
+  securely), or when an `onRequest` hook returned another `Request`: its body is then not known. The
+  content type is hashed with the body.
+- A `key` function gives the part after the namespace and the scope; both still begin the key.
+- A scope that is empty, or a function that gives nothing, is no scope.
+- `'no-cache'` always asks, with the validators of what is kept. `'only-if-cached'` reads as
+  `'force-cache'`. The `cache` of a `Request` given as input counts as the call's string.
+- A caller's own condition (`If-None-Match`, `If-Match`, `If-Range`, ...) makes the `304` theirs.
+- Text in a charset other than UTF-8 is not stored: it is kept as it was read. `set-cookie`,
+  `content-encoding` and (but for `HEAD`) `content-length` are not kept with an entry.
+- A text above `maxBodySize` was read already, so it is given from memory and not stored.
+- A lifetime of 0 (`gcTime` and `staleTime` both 0) stores nothing; the request is still shared.
+- A `set` or a drop in this process takes the running requests it concerns out of the map: who calls
+  after it gets a new request, and the old request sends no `set` event.
+- When the caller who started a request aborts, those who waited make it themselves. A caller who
+  waits and aborts gets its own reason. An abort is never answered with `staleIfError`.
+- `staleIfError` is each caller's own, and is for a request that fails, not for a status of 500.
+- A request behind a stale answer does not have the caller's signal.
+- `peek`, `set` and `keyOf` run no hooks. An `onRequest` hook that changes the URL or a `vary` header
+  makes them miss.
+- `set` gives false and writes nothing for a call that is not one that is cached.
+- The query of the client and of the call are merged by name. A path is joined to `baseURL`:
+  `/users` on `https://host/api` is `https://host/api/users`. Outside a browser a relative URL needs a
+  `baseURL`, also with SvelteKit's `event.fetch` (`baseURL: event.url.origin`).
+- A `set` event has `key`, `tags`, `url` and `entry`; `keyOf(input, init)` gives the key and tags of a
+  call, which is how the reactive layer knows an event is about what it shows.
+- `cacheInfo` also gives `url` and `request`, for `raw` and for `ZapasError`.
+- The lowest layer is `createFetcher` in `src/fetch.ts`. It merges the options and makes a plain object
+  JSON; `set` takes `{ body, status, headers }` and `peek` gives the entry and a `Response`.
+
 ## The store
 
 The same shape as `CacheStore` in `D:\work\hino\src\cache\store.ts`. Values are JSON text.
