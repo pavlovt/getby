@@ -43,10 +43,10 @@ export type QueryOf<Paths, P, M extends Method> = Parameter<Operation<Paths, P, 
 /** A file of a form is a `string` in the document, and a `Blob` in a call. */
 type Form<T> = T extends object
   ? {
-      [K in keyof T]: T[K] extends string
+      [K in keyof T]: NonNullable<T[K]> extends string
         ? T[K] | Blob
-        : T[K] extends readonly string[]
-          ? (string | Blob)[]
+        : NonNullable<T[K]> extends readonly string[]
+          ? (string | Blob)[] | Extract<T[K], null | undefined>
           : T[K]
     }
   : T

@@ -260,7 +260,7 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
   waits and aborts gets its own reason. An abort is never answered with `staleIfError`.
 - `staleIfError` is each caller's own, and is for a request that fails, not for a status of 500.
 - A request behind a stale answer does not have the caller's signal.
-- `peek`, `set` and `keyOf` do not run `onRequest` or `onError`. An `onRequest` hook that changes the
+- `peek`, `set` and `keyOf` do not run `onRequest` or `onError` (since the audit, `peek` runs `onError` when its `onResponse` hook throws). An `onRequest` hook that changes the
   URL or a `vary` header makes them miss. `peek` runs `onResponse` (see after the review).
 - `set` gives false and writes nothing for a call that is not one that is cached.
 - The query of the client and of the call are merged by name. A path is joined to `baseURL`:
@@ -294,6 +294,10 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   drops only what `invalidates` names.
 - The safety rule also sees `x-auth-token`, `x-access-token` and `x-session-token`. There is no option
   to add names: `scope` is that option.
+- The `onError` hooks hear of an `onResponse` hook that throws, with the error as it was thrown (no
+  `mapError`), and of a failure that `staleIfError` answered.
+- An entry whose `WeakRef`s are both gone counts as another: the memory forgets the answer.
+- `known()` gives nothing for a call with `cache: false` or `'no-store'`.
 - An entry of a store with a status outside 200 to 599, no `statusText` or a header that is not a pair
   of text counts as a miss.
 - A `304` with `Cache-Control: no-store`, or with `private` or `Set-Cookie` with `shared` true, gives

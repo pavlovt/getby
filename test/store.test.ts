@@ -66,3 +66,15 @@ describe('memoryStore', () => {
     expect(() => memoryStore({ max })).toThrow('`max`')
   })
 })
+
+describe('memoryStore, a value without a lifetime', () => {
+  it.each([0, -1, Number.NaN])('stores nothing for %s, and takes no place of another', (ttl) => {
+    const store = memoryStore({ max: 1 })
+    store.set('a', '1', 10_000, [])
+    store.set('b', '2', ttl, [])
+    expect(store.get('a')).toBe('1')
+    expect(store.get('b')).toBeUndefined()
+    store.set('a', '3', ttl, [])
+    expect(store.get('a')).toBeUndefined()
+  })
+})

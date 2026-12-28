@@ -78,3 +78,27 @@ describe('forRequest, the client of a render on a server', () => {
     expect(() => forRequest({}, {})).toThrow(/not a client/)
   })
 })
+
+describe('after the audit', () => {
+  it('keeps a `cache` that is one of the strings of fetch', async () => {
+    const { fetch, asked } = server()
+    const api = eventClient(event(fetch), { cache: 'no-store' })
+    await api('/api/me')
+    expect(asked[0]!.cache).toBe('no-store')
+    expect(api.dehydrate().answers).toEqual([])
+  })
+
+  it('gives the client of a request the namespace and the size limit of the first', async () => {
+    const { fetch, asked } = server()
+    const api = createClient({
+      baseURL: 'https://site.test',
+      fetch,
+      cache: { namespace: 'app', maxBodySize: 5, staleTime: 60_000 },
+    })
+    const one = forRequest(api, {})
+    expect((await one.keyOf('/api/me'))!.key.startsWith('app:')).toBe(true)
+    await one('/api/me')
+    await one('/api/me')
+    expect(asked).toHaveLength(2)
+  })
+})

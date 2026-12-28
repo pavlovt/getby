@@ -36,12 +36,13 @@ function isPlain(value: object): boolean {
 }
 
 /**
- * Whether two parsed answers say the same: plain objects and arrays by what is in them, anything
- * else by itself. A refetch that brings the same keeps the object that is shown.
+ * Whether two parsed answers say the same: plain objects and arrays by what is in them, a `Date`
+ * by its time, anything else by itself. A refetch that brings the same keeps the object that is shown.
  */
 export function sameData(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (a instanceof Date) return b instanceof Date && Object.is(a.getTime(), b.getTime())
   if (Array.isArray(a)) {
     return Array.isArray(b) && a.length === b.length && a.every((item, index) => sameData(item, b[index]))
   }

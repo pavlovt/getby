@@ -873,7 +873,8 @@ describe('step 6: one request per key', () => {
       const response = await api.fetch('/a')
       expect(cacheInfo(response)).toMatchObject({ cached: true, stale: true })
       expect(await n(response)).toBe(1)
-      expect(onError).not.toHaveBeenCalled()
+      // Nothing is thrown, so this is where the failure shows.
+      expect(onError).toHaveBeenCalledTimes(1)
     })
 
     it('without staleIfError, or without previous: rejects with what fetch threw', async () => {
@@ -1713,5 +1714,43 @@ describe('after the audit: what a 304 does', () => {
     expect((await api.peek('/a'))!.entry.tags).toEqual(['lists'])
     await api.invalidate({ tags: ['lists'] })
     expect(await kept('/a')).toBe(false)
+  })
+})
+
+describe('after the audit: errors that nobody heard', () => {
+  const broken = () => {
+    throw new Error('the hook is broken')
+  }
+
+  it('tells onError once of a hook of onResponse that throws, and does not map it', async () => {
+    const onError = vi.fn()
+    const mapError = vi.fn(() => new Error('mapped'))
+    const { api } = client({ onError, onResponse: broken, mapError })
+    await expect(api.fetch('/a')).rejects.toThrow('the hook is broken')
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError.mock.calls[0]![0].error.message).toBe('the hook is broken')
+    expect(mapError).not.toHaveBeenCalled()
+  })
+
+  it('tells onError of it in peek too', async () => {
+    const onError = vi.fn()
+    const { api } = client({ onError })
+    await api.fetch('/a')
+    await expect(api.peek('/a', { onResponse: broken })).rejects.toThrow('the hook is broken')
+    expect(onError).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells onError of the failure that staleIfError answered', async () => {
+    let down = false
+    const onError = vi.fn()
+    const { api } = client({ onError, cache: { staleIfError: true } }, () => {
+      if (down) throw new TypeError('down')
+      return json({ n: 1 })
+    })
+    await api.fetch('/a')
+    down = true
+    expect(await n(api.fetch('/a'))).toBe(1)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(onError.mock.calls[0]![0].error.message).toBe('down')
   })
 })

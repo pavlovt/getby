@@ -30,7 +30,11 @@ export function eventClient(event: LoadEvent, options: ClientOptions = {}): Clie
     ...rest,
     // SvelteKit's `fetch` wants to be called on its own.
     fetch: (request, init) => event.fetch(request, init),
-    cache: typeof cache === 'object' ? { ...cache, store: undefined, shared: false } : { shared: false },
+    cache: {
+      ...(typeof cache === 'object' ? cache : typeof cache === 'string' ? { mode: cache } : undefined),
+      store: undefined,
+      shared: false,
+    },
   })
   // Turned off above the client, so that it still counts as this request's own, and hands over nothing.
   return cache === false ? api.create({ cache: false }) : api

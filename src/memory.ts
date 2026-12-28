@@ -148,7 +148,9 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         let old: boolean
         if (change.key === undefined) old = slot.key === undefined || touches(slot.tags, change.tags)
         else if (slot.key !== undefined) {
-          old = slot.key === change.key && !(slot.entry && slot.entry.deref() === change.entry.deref())
+          // Two entries that are both gone say nothing of each other: the slot goes.
+          const mine = slot.entry?.deref()
+          old = slot.key === change.key && (mine === undefined || mine !== change.entry.deref())
         } else {
           path ??= pathOf(fetcher.address(change.url).url)
           old = pathOf(slot.url) === path
@@ -169,6 +171,10 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
 
   return {
     known(url, options) {
+      const cache = options?.cache
+      const mode = typeof cache === 'object' ? cache.mode : cache
+      // Such a call does not read the cache, and what is remembered is a copy of it.
+      if (mode === false || mode === 'no-store') return undefined
       const name = nameOf(url, options)
       if (name === undefined) return undefined
       catchUp()
@@ -221,10 +227,15 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       // First what happened before: it says nothing of answers that come now.
       catchUp()
       const fresh = Date.now() + HYDRATED_FRESH
-      // A page built long ago says when: without it, the answer is from now.
-      for (const { name, url, data: answer, at } of data.answers)
-        put(name, { data: answer, url, tags: [], fresh, at: at ?? Date.now() })
-      return true
+      let took = false
+      for (const one of data.answers) {
+        // It comes from the page: what is not an answer is left out.
+        if (typeof one?.name !== 'string' || typeof one.url !== 'string') continue
+        // A page built long ago says when: without it, the answer is from now.
+        put(one.name, { data: one.data, url: one.url, tags: [], fresh, at: one.at ?? Date.now() })
+        took = true
+      }
+      return took
     },
   }
 }

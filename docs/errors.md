@@ -111,4 +111,4 @@ With `staleIfError`, a call whose request fails gives the answer that is kept, h
 await api('/rates', { cache: { staleTime: 60_000, staleIfError: true } })
 ```
 
-It is for a request that fails, not for a status of 500. An abort is never answered this way.
+It is for a request that fails, not for a status of 500. An abort is never answered this way. The `onError` hooks hear of the failure, though the call gets an answer.

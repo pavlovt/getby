@@ -49,6 +49,8 @@ export function memoryStore(options: { max?: number } = {}): Store {
       sweepAt = now + SWEEP_EVERY
     }
     entries.delete(key)
+    // Without a lifetime nothing is kept, and no other entry has to go for it.
+    if (!(ttl > 0)) return
     if (entries.size >= max) entries.delete(entries.keys().next().value!)
     entries.set(key, { value, tags, end: now + ttl })
   }

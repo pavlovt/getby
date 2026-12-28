@@ -177,7 +177,10 @@ export interface Fetcher {
   fetch(input: FetchInput, init?: FetchOptions): Promise<Response>
   /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
   invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
-  /** What is kept for a call, however old. It never makes a request. Of the hooks, only `onResponse` runs. */
+  /**
+   * What is kept for a call, however old. It never makes a request. Of the hooks, only `onResponse`
+   * runs, and `onError` when that one throws.
+   */
   peek(input: FetchInput, init?: FetchOptions): Promise<Peeked | undefined>
   /** Writes an answer by hand. False when the call is not one that is cached. */
   set(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<boolean>
@@ -921,7 +924,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       if (request.signal.aborted) throw request.signal.reason
       // The one who started it gave up. That is no failure for those who waited.
       if (running && outcome.aborted) continue
-      if (previous && cache.staleIfError) return from(previous, true, true)
+      if (previous && cache.staleIfError) {
+        // The caller gets an answer, so only the hooks hear of the failure.
+        await report(outcome.error)
+        return from(previous, true, true)
+      }
       throw outcome.error
     }
   }
@@ -1052,7 +1059,17 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const { key, tags, scope } = joined(located, entry)
       info.place = { key, tags, scope }
     }
-    return answered(result.response, info, resolved)
+    return heard(answered(result.response, info, resolved), request, resolved)
+  }
+
+  /** An `onResponse` hook that throws: the hooks of `onError` hear of it, as it was thrown. */
+  async function heard(answer: Promise<Response>, request: Request, resolved: Resolved): Promise<Response> {
+    try {
+      return await answer
+    } catch (error) {
+      await reportTo(resolved.hooks.onError, request, error, resolved.options)
+      throw error
+    }
   }
 
   /** Where a call is kept, without a request and without the hooks. */
@@ -1104,7 +1121,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const stale = !isFresh(entry, resolved.cache.options.staleTime) || !hasTags(entry, located.names)
       const { storedAt } = entry
       const info: CacheInfo = { cached: true, stale, storedAt, url: request.url, request, entry }
-      const response = await answered(entryResponse(entry, request.method.toUpperCase()), info, resolved)
+      const given = answered(entryResponse(entry, request.method.toUpperCase()), info, resolved)
+      const response = await heard(given, request, resolved)
       return { entry, response, stale, storedAt, key: located.key, tags: located.tags }
     },
 

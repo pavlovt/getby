@@ -25,7 +25,9 @@ interface Edge {
     get?: never
     post: {
       parameters: { query: { folder: string; public?: boolean }; path?: never }
-      requestBody: { content: { 'multipart/form-data': { title: string; file: string } } }
+      requestBody: {
+        content: { 'multipart/form-data': { title: string; file: string; cover?: string; more?: string[] } }
+      }
       responses: { 201: { content: { 'application/json': { id: string } } } }
     }
   }
@@ -295,6 +297,12 @@ describe('a client that knows its API', () => {
       expectTypeOf(
         await edge.post('/files', { title: 't', file: new Blob([]) }, { query: { folder: 'a' } }),
       ).toEqualTypeOf<{ id: string }>()
+      // An optional field of a form takes a file too.
+      await edge.post(
+        '/files',
+        { title: 't', file: new Blob([]), cover: new Blob([]), more: [new Blob([])] },
+        { query: { folder: 'a' } },
+      )
       await edge.post('/files', new FormData(), { query: { folder: 'a' } })
       await edge.post('/ping', { note: 'n' })
       // @ts-expect-error

@@ -342,12 +342,14 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     create: (defaults: ClientOptions = {}) => wrap(fetcher.create(defaults), [...layers, defaults]),
   })
   // A layer of `create` cannot turn `shared` off or give another store, so both stay as made here.
-  makers.set(members, (first) =>
-    layers.reduce<Client>(
+  makers.set(members, (first) => {
+    // `create()` cannot set these, so they are taken from the first client here.
+    const { namespace, maxBodySize } = typeof layers[0]!.cache === 'object' ? layers[0]!.cache : {}
+    return layers.reduce<Client>(
       (client, layer) => client.create(layer),
-      createClient({ ...first, cache: { shared: false } }),
-    ),
-  )
+      createClient({ ...first, cache: { shared: false, namespace, maxBodySize } }),
+    )
+  })
   if (fetcher.shared) sharing.add(members)
   return members as Client
 }

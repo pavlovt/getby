@@ -412,7 +412,55 @@ describe('sameData', () => {
     expect(sameData([1, 2], [1, 2, 3])).toBe(false)
     expect(sameData([1], { 0: 1 })).toBe(false)
     expect(sameData(Number.NaN, Number.NaN)).toBe(true)
-    expect(sameData(new Date(0), new Date(0))).toBe(false)
+    expect(sameData(new Date(0), new Date(0))).toBe(true)
+    expect(sameData(new Date(0), new Date(1))).toBe(false)
+    expect(sameData(new Date(Number.NaN), new Date(Number.NaN))).toBe(true)
+    expect(sameData(new Date(0), {})).toBe(false)
     expect(sameData(undefined, null)).toBe(false)
+  })
+})
+
+describe('after the audit', () => {
+  it('forgets an answer when neither its entry nor that of a change can be seen', async () => {
+    let collected = false
+    vi.stubGlobal(
+      'WeakRef',
+      class {
+        #value: object
+        constructor(value: object) {
+          this.#value = value
+        }
+        deref() {
+          return collected ? undefined : this.#value
+        }
+      },
+    )
+    const api = forRequest(async () => Response.json(1))
+    await api('/todos')
+    // Stored again below the client, which therefore does not take the new answer.
+    await api.fetch('/todos', { cache: 'reload' })
+    collected = true
+    expect(api.known('/todos')).toBeUndefined()
+    vi.unstubAllGlobals()
+  })
+
+  it('knows nothing for a call that does not read the cache', async () => {
+    const api = forRequest(async () => Response.json(1))
+    await api('/todos')
+    expect(api.known('/todos', { cache: false })).toBeUndefined()
+    expect(api.known('/todos', { cache: 'no-store' })).toBeUndefined()
+    expect(api.known('/todos', { cache: { mode: 'no-store' } })).toBeUndefined()
+    expect(api.known('/todos')?.data).toBe(1)
+  })
+
+  it('skips what is not an answer of a server', () => {
+    const api = forRequest(async () => Response.json(1))
+    const heard = vi.fn()
+    api.onHydrate(heard)
+    const broken = [null, 1, { name: 1, url: '/a', data: 1 }, { name: 'n', data: 1 }]
+    api.hydrate({ v: 1, answers: broken as never })
+    expect(heard).not.toHaveBeenCalled()
+    api.hydrate({ v: 1, answers: [...broken, { name: 'ok', url: '/a', data: 2 }] as never })
+    expect(api.dehydrate().answers.map((answer) => answer.data)).toEqual([2])
   })
 })
