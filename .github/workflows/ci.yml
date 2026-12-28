@@ -41,7 +41,8 @@ jobs:
       - run: pnpm lint
       # Also type-checks the samples of the README and the documentation.
       - run: pnpm typecheck
-      - run: pnpm test
+      # One of the jobs also measures what the tests cover, and fails below the thresholds of vitest.config.ts.
+      - run: pnpm ${{ matrix.os == 'ubuntu-latest' && matrix.node == 24 && 'coverage' || 'test' }}
 
   # The package as npm would give it: packed, installed in an empty project, and used.
   package:

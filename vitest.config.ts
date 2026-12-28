@@ -11,5 +11,12 @@ export default defineConfig({
     include: ['test/**/*.test.ts'],
     environment: './test/support/environment.ts',
     passWithNoTests: true,
+    // Of `pnpm coverage`, which CI runs. A little below what is covered, as some races do not run every time.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      reporter: ['text'],
+      thresholds: { statements: 97.5, branches: 95.5, functions: 97.5, lines: 99 },
+    },
   },
 })

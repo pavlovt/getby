@@ -1363,11 +1363,11 @@ On the author's Windows (build 26300) Playwright's Firefox does not start: Windo
 configuration is incorrect", also after a reinstall. Chromium and WebKit pass there in all four apps, and
 Firefox is tested by CI only.
 
-Coverage of `src/`, `pnpm exec vitest run --coverage --coverage.include='src/**'`, on 2026-12-28: 97% of
-statements, 95% of branches, 99% of lines. Every line of `src/fetch.ts`, `src/cache.ts` and `src/memory.ts`
-runs under a test (`test/coverage.test.ts` has those that were new). Some branches do not. `src/sveltekit.ts`
-is at 45%: `pageClient` and `useClient` want the context of a Svelte render, and the browser test of
-`examples/sveltekit` runs them.
+Coverage of `src/`, `pnpm coverage`, on 2026-12-28: 98% of statements, 96% of branches, 99% of lines. Every
+line of `src/fetch.ts`, `src/cache.ts` and `src/memory.ts` runs under a test (`test/coverage.test.ts` has
+those that were new). Some branches do not. `pageClient` and `useClient` of `src/sveltekit.ts` run in
+`test/sveltekit-page.test.ts`, in the context of a component without a page, and in the browser test of
+`examples/sveltekit`. CI fails below the thresholds in `vitest.config.ts`.
 
 ### Found in step 38
 
