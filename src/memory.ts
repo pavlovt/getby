@@ -4,10 +4,13 @@ import { identityOf } from './identity.js'
 
 /** What a client knows of a call at once, without a read of the store. */
 export interface Known<T = unknown> {
+  /** The parsed body. */
   data: T
   /** Where it is kept. Not there for an answer of the server, until a call has asked. */
   key?: string | undefined
+  /** The names that a drop of it uses. */
   tags: readonly string[]
+  /** Whose it is, when the call says. */
   scope?: string | undefined
   /** It came with `hydrate()`, and no call of this client has confirmed it yet. */
   hydrated: boolean
@@ -23,7 +26,9 @@ export interface Known<T = unknown> {
  * stored the answer, by the server's clock. No header, scope or key of a call is in it.
  */
 export interface Dehydrated {
+  /** The form of the data. Another number is not taken. */
   v: 1
+  /** The answers: the call, its URL, the data and when the server stored it. */
   answers: { name: string; url: string; data: unknown; at?: number | undefined }[]
 }
 

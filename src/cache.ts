@@ -3,6 +3,7 @@ import type { Store } from './store.js'
 /** One of these alone, or a function that gives one. */
 export type Scope = string | ((request: Request) => string | undefined | PromiseLike<string | undefined>)
 
+/** The options of the cache, on a client or a call: `cache: { staleTime: 60_000 }`. */
 export interface CacheOptions {
   /** Where answers are kept. Client only. */
   store?: Store
@@ -37,12 +38,19 @@ export type CacheSetting = boolean | CacheOptions | RequestCache
 
 /** What is kept for a key, as JSON text. Freshness is worked out by the reader. */
 export interface Entry {
+  /** The form of the entry. One with another number is not used. */
   v: 1
+  /** The URL that was asked for. */
   url: string
+  /** The status of the answer. */
   status: number
+  /** Its status text. */
   statusText: string
+  /** Its headers, as pairs. */
   headers: [name: string, value: string][]
+  /** Its body, as text. */
   body: string
+  /** When it was stored or last confirmed, in milliseconds since 1970. */
   storedAt: number
   /** The names of `tags` it was stored with. Left out when there are none. */
   tags?: string[]
@@ -70,7 +78,16 @@ export interface CacheInfo {
 
 /** What is dropped: a path and everything below it, a path with any query, or names. */
 export type Invalidation =
-  string | URL | { under?: string | URL; exact?: string | URL; tags?: readonly string[] }
+  | string
+  | URL
+  | {
+      /** This path and everything below it: `{ under: '/todos' }`. */
+      under?: string | URL
+      /** This path, with any query: `{ exact: '/todos' }`. */
+      exact?: string | URL
+      /** The answers with one of these names: `{ tags: ['todos'] }`. */
+      tags?: readonly string[]
+    }
 
 /** A store's lifetime cannot be longer: a timer of the platform holds 2^31 ms at most. */
 export const MAX_TTL = 24 * 24 * 60 * 60 * 1000

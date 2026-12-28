@@ -15,19 +15,31 @@ export type CreateSubscriber = (start: (update: () => void) => () => void) => ()
 /** What a query shows: a URL, or a URL with the options of a call. Nothing: do not fetch. */
 export type QuerySource = string | URL | QueryCall | null | undefined | false
 
-export type QueryCall = ClientOptions & { url: string | URL }
+/** A source with the options of its call: `{ url: '/todos', query: { done: false } }`. */
+export type QueryCall = ClientOptions & {
+  /** Where the call goes: `url: '/todos'`. */
+  url: string | URL
+}
 
 /**
  * A call that another typed client made, such as the `request()` of Hino's client. It carries the
  * type of the answer in `~data`, and the query takes it from there.
  */
-export type TypedSource<T> = (QueryCall & { '~data'?: T }) | null | undefined | false
+export type TypedSource<T> =
+  | (QueryCall & {
+      /** The type of the answer, for the compiler only. */
+      '~data'?: T
+    })
+  | null
+  | undefined
+  | false
 
 type SharedCache = Pick<
   CacheOptions,
   'staleTime' | 'gcTime' | 'staleWhileRevalidate' | 'staleIfError' | 'tags' | 'vary' | 'scope' | 'key'
 >
 
+/** The options of a query: `{ initial: [], keepPrevious: true }`. */
 export interface QueryOptions<T = unknown> extends SharedCache {
   /** What `current` is while there is no answer. */
   initial?: T
@@ -63,6 +75,7 @@ export type SelectOptions<T, R> = Omit<QueryOptions<T>, 'initial' | 'select'> & 
 /** A value, or what to make of the old one. A function that gives `undefined` changes nothing. */
 export type NewValue<T> = T | ((old: T | undefined) => T | undefined)
 
+/** What a query gives: `current`, `loading`, `error` and what can be done with them. */
 export interface Query<T = unknown, C = T | undefined> {
   /** The data, or `initial`. */
   readonly current: C
@@ -95,7 +108,7 @@ export interface Query<T = unknown, C = T | undefined> {
   load(): Promise<C>
 }
 
-/*
+/**
  * The signature that reads the type from what it is given is the first, so that a source is read
  * as it is written (`const`: `status: 'open'` is not any string) before another signature reads it
  * as any string. It is the last too: the compiler shows the error of the last one, and this one
@@ -1130,10 +1143,15 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
 
 /** What a hook shows of a query at one render: plain values, in an object that stays while they do. */
 export interface Snapshot<C = unknown> {
+  /** The data, or `initial`. */
   readonly current: C
+  /** Whether a request runs or is about to. */
   readonly loading: boolean
+  /** What the last request threw. */
   readonly error: unknown
+  /** Whether what is shown is old. */
   readonly stale: boolean
+  /** When what is shown was stored, in milliseconds since 1970. */
   readonly storedAt: number | undefined
 }
 
@@ -1206,12 +1224,15 @@ export function createHookQuery<T = unknown, C = T | undefined>(
 
 /** The state of a write for a hook, followed as `HookQuery` is. */
 export interface HookAction<Input = void, Out = unknown> {
+  /** Runs `listener` when `pending` or `error` changes. Gives the function that stops it. */
   subscribe(listener: () => void): () => void
   /** The same object while it says the same. */
   snapshot(): { readonly pending: boolean; readonly error: unknown }
+  /** Runs the write. It never rejects: a failure is in `error`. */
   run(input: Input): Promise<Out | undefined>
 }
 
+/** The `useAction` of a framework that renders again on a change. */
 export function createHookAction<A extends Client | TypedClient<any>, Input = void, Out = unknown>(
   api: A,
   write: (input: Input, api: A) => Out | PromiseLike<Out>,
@@ -1240,6 +1261,7 @@ export interface Action<Input = void, Out = unknown> {
   readonly error: unknown
 }
 
+/** The `action` of a framework: `action(api, (title: string) => api.post('/todos', { title }))`. */
 export type CreateAction = <A extends Client | TypedClient<any>, Input = void, Out = unknown>(
   api: A,
   write: (input: Input, api: A) => Out | PromiseLike<Out>,

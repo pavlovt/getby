@@ -16,6 +16,9 @@ npm install torioki
 
 **[Documentation](https://pavlovt.github.io/projects/torioki/docs/)**
 
+A coding assistant should start at [torioki for agents](https://pavlovt.github.io/projects/torioki/docs/for-agents/),
+or at `node_modules/torioki/docs/for-agents.md`, which matches the version in use.
+
 ## Calls
 
 ```ts

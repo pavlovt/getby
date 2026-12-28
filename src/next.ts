@@ -7,6 +7,7 @@ import { headers } from 'next/headers.js'
 import { cache as once } from 'react'
 import { type Client, type ClientOptions, createClient, type TypedClient } from './client.js'
 
+/** The options of `requestClient`: `{ origin: 'https://example.com' }` and those of a client. */
 export interface RequestClientOptions extends ClientOptions {
   /**
    * The address at which this server reaches the site itself, such as `http://localhost:3000`. A

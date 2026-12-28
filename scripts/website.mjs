@@ -210,6 +210,7 @@ await api('/reports', { cache: { staleTime: 300_000 } }) // no request for five 
       <a class="button secondary" href="${NPM}">npm</a>
       <a class="button secondary" href="${GITHUB}">Source on GitHub</a>
     </div>
+    <p>A coding assistant should start at <a href="docs/for-agents/">torioki for agents</a>.</p>
     </div>
     <img class="hero-cover" src="../../covers/${COVER}" width="300" height="450" alt="">
   </div>

@@ -7,8 +7,24 @@ import type { Entry } from './cache.js'
  * the tags with those that `keyOf` of the client gives for it.
  */
 export type ClientEvent =
-  | { type: 'set'; key: string; tags: readonly string[]; url: string; entry: Entry }
-  | { type: 'invalidate'; tags: readonly string[] }
+  | {
+      /** An answer was stored. */
+      type: 'set'
+      /** Its key in the store. */
+      key: string
+      /** The names that a drop of it uses. */
+      tags: readonly string[]
+      /** The URL it answers. */
+      url: string
+      /** What the store keeps of it. */
+      entry: Entry
+    }
+  | {
+      /** Answers were dropped. */
+      type: 'invalidate'
+      /** The names that were dropped. */
+      tags: readonly string[]
+    }
 
 /**
  * An event as the log keeps it, for who was not listening: the tags of a drop, or the key and the
@@ -28,6 +44,7 @@ export interface Changes {
 /** How many events the log holds. */
 const LOG = 256
 
+/** What `api.subscribe` runs with each event. */
 export type Listener = (event: ClientEvent) => void
 
 export interface Events {

@@ -42,12 +42,19 @@ export function sections() {
   return found
 }
 
+/** The sections with the page for assistants first: where an assistant is to start. */
+function forAssistants() {
+  const found = sections()
+  const first = found.findIndex((section) => section.pages.some((page) => page.name === 'for-agents'))
+  return [...found.splice(first, 1), ...found]
+}
+
 const HEAD = `# torioki\n\n> ${TAGLINE}\n\n`
 
 export function llmsTxt() {
   const list = ({ title, pages }) =>
     `## ${title}\n\n${pages.map((page) => `- [${plain(page.title)}](${SITE_DOCS}${page.name}.md): ${page.blurb}`).join('\n')}\n`
-  return HEAD + sections().map(list).join('\n')
+  return HEAD + forAssistants().map(list).join('\n')
 }
 
 // In the long file a link to another page is absolute, so that a page makes sense on its own: with an
@@ -67,7 +74,7 @@ const absolute = (markdown, name) =>
     .join('')
 
 export function llmsFullTxt() {
-  const pages = sections().flatMap((section) => section.pages)
+  const pages = forAssistants().flatMap((section) => section.pages)
   const whole = ({ name }) =>
     `---\n\n${absolute(markdownOf(name), name).replace(/^(# .+)\n/, `$1\n\nURL: ${SITE_DOCS}${name}.md\n`)}`
   return HEAD + pages.map(whole).join('\n')

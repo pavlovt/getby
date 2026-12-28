@@ -1,6 +1,7 @@
 /** The function that makes a request: the global `fetch`, SvelteKit's `event.fetch`, `app.request`. */
 export type Fetch = (input: Request, init?: RequestInit) => Response | Promise<Response>
 
+/** What `retry` takes: `retry: { attempts: 2, delay: 500 }`. */
 export interface RetryOptions {
   /** How many more times to try after the first. */
   attempts: number

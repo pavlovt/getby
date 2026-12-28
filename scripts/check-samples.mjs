@@ -1,5 +1,5 @@
 // Type-checks the `ts` and `tsx` samples of the README and of docs/ against the source. A `ts no-check`
-// sample is left out.
+// sample is left out. A `ts wrong` sample has to fail, with each error that its `// error:` comments quote.
 import { execSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathsSource } from '../src/openapi.ts'
@@ -26,10 +26,11 @@ const samples = files.flatMap((file) =>
   [
     ...readFileSync(file, 'utf8')
       .replaceAll('\r\n', '\n')
-      .matchAll(/^```(tsx?)(?: file=\S+)?\n([\s\S]*?)^```$/gm),
+      .matchAll(/^```(tsx?)( wrong)?(?: file=\S+)?\n([\s\S]*?)^```$/gm),
   ].map((match, index) => ({
     name: `${file.replace(/\W+/g, '-')}-${index + 1}.${match[1]}`,
-    code: match[2],
+    wrong: Boolean(match[2]),
+    code: match[3],
     file,
   })),
 )
@@ -68,7 +69,10 @@ const types = {
   Api: 'Record<string, never>',
 }
 
-samples.forEach(({ name: file, code: sample, file: page }) => {
+const wrongDir = `${dir}/wrong`
+mkdirSync(wrongDir, { recursive: true })
+
+samples.forEach(({ name: file, code: sample, file: page, wrong }) => {
   const declared = Object.entries(page === 'docs/openapi.md' ? known : context)
     .filter(([name]) => new RegExp(`(?<![.\\w$])${name.replace('$', '\\$')}(?![\\w$])`).test(sample))
     .filter(([name]) => !new RegExp(`(const|let|function|import\\s*\\{[^}]*)\\s*\\b${name}\\b`).test(sample))
@@ -78,27 +82,50 @@ samples.forEach(({ name: file, code: sample, file: page }) => {
     .filter(([name]) => !new RegExp(`\\btype ${name}\\b`).test(sample))
     .map(([name, type]) => `type ${name} = ${type}\n`)
     .join('')
-  writeFileSync(`${dir}/${file}`, `${sample}\n${named}${declared}\nexport {}\n`)
+  writeFileSync(`${wrong ? wrongDir : dir}/${file}`, `${sample}\n${named}${declared}\nexport {}\n`)
 })
 
-writeFileSync(
-  `${dir}/tsconfig.json`,
+/** The settings of a folder of samples, `up` folders below the root. */
+const settings = (up, include) =>
   JSON.stringify({
-    extends: '../../tsconfig.json',
+    extends: `${up}tsconfig.json`,
     compilerOptions: {
       jsx: 'react-jsx',
-      paths: {
-        torioki: ['../../src/index.ts'],
-        'torioki/next': ['../../src/next.ts'],
-        'torioki/openapi': ['../../src/openapi.ts'],
-        'torioki/react': ['../../src/react.ts'],
-        'torioki/reactive': ['../../src/reactive.ts'],
-        'torioki/svelte': ['../../src/svelte.ts'],
-        'torioki/sveltekit': ['../../src/sveltekit.ts'],
-      },
+      paths: Object.fromEntries(
+        ['', 'next', 'openapi', 'react', 'reactive', 'svelte', 'sveltekit'].map((entry) => [
+          entry ? `torioki/${entry}` : 'torioki',
+          [`${up}src/${entry || 'index'}.ts`],
+        ]),
+      ),
     },
-    include: ['*.ts', '*.tsx'],
-  }),
-)
+    include,
+  })
+
+writeFileSync(`${dir}/tsconfig.json`, settings('../../', ['*.ts', '*.tsx']))
 execSync(`pnpm exec tsc -p ${dir}/tsconfig.json`, { stdio: 'inherit' })
-console.log(`${samples.length} samples of README.md and docs/ type-check.`)
+
+// The samples of habit: each has to fail, and with the errors it quotes.
+const wrong = samples.filter((sample) => sample.wrong)
+if (wrong.length) {
+  // The types of the other samples are declarations these may need, as of `schema.d.ts`.
+  writeFileSync(`${wrongDir}/tsconfig.json`, settings('../../../', ['*.ts', '*.tsx']))
+  let output = ''
+  try {
+    execSync(`pnpm exec tsc -p ${wrongDir}/tsconfig.json --pretty false`, { encoding: 'utf8' })
+  } catch (error) {
+    output = String(error.stdout)
+  }
+  const errors = output.split(/\r?\n/)
+  const unmet = wrong.flatMap(({ name, code }) => {
+    const found = errors.filter((line) => line.includes(`/${name}(`) || line.startsWith(`${name}(`))
+    const quoted = [...code.matchAll(/\/\/ error: (.+)$/gm)].map((match) => match[1].trim())
+    if (quoted.length === 0) return [`${name}: quotes no error`]
+    return quoted
+      .filter((text) => !found.some((line) => line.includes(text)))
+      .map((text) => `${name}: no error "${text}" among:\n${found.join('\n') || '  none'}`)
+  })
+  if (unmet.length) throw new Error(`Wrong samples that do not fail as they say:\n${unmet.join('\n')}`)
+}
+console.log(
+  `${samples.length - wrong.length} samples of README.md and docs/ type-check, and ${wrong.length} wrong ones fail as they say.`,
+)

@@ -1,3 +1,4 @@
+/** What failed: `error.kind === 'timeout'`. */
 export type ErrorKind = 'http' | 'network' | 'timeout' | 'parse'
 
 /**
@@ -6,10 +7,15 @@ export type ErrorKind = 'http' | 'network' | 'timeout' | 'parse'
  */
 export class ToriokiError<T = unknown> extends Error {
   override readonly name = 'ToriokiError'
+  /** What failed: `'http'`, `'network'`, `'timeout'` or `'parse'`. */
   readonly kind: ErrorKind
+  /** The request that failed. */
   readonly request: Request
+  /** The answer, when one came. */
   readonly response: Response | undefined
+  /** Its status: `if (error.status === 404)`. */
   readonly status: number | undefined
+  /** Its status text. */
   readonly statusText: string | undefined
   /** The parsed body of the error response. */
   readonly data: T | undefined

@@ -6,6 +6,7 @@
 
 /** As much of an OpenAPI document as is read here. */
 export interface OpenApiDocument {
+  /** The paths of the API, by their templates. */
   paths?: Record<string, unknown>
 }
 
@@ -14,6 +15,7 @@ export interface PathGroup {
   [name: string]: string | PathGroup
 }
 
+/** How paths are put in groups: `{ strip: '/api' }`. */
 export interface GroupOptions {
   /**
    * The start of the paths that is not a level of the object, such as `/api`. The paths themselves
@@ -22,6 +24,7 @@ export interface GroupOptions {
   prefix?: string
 }
 
+/** How `pathsSource` writes the file of the paths. */
 export interface SourceOptions extends GroupOptions {
   /** The name of the constant. `apiPaths` when left out. */
   name?: string

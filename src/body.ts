@@ -1,7 +1,9 @@
 import { ToriokiError } from './errors.js'
 
+/** What a body is read as, in place of what its content type says: `responseType: 'blob'`. */
 export type ResponseType = 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream'
 
+/** How a body is read: `{ responseType, parseJson }`. */
 export interface ParseOptions {
   /** By the content type when left out. */
   responseType?: ResponseType

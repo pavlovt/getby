@@ -11,7 +11,9 @@ const KEY = Symbol.for('torioki.client')
 
 /** What a `load` of SvelteKit is given that the client needs. */
 export interface LoadEvent {
+  /** SvelteKit's `fetch` of the request. */
   fetch: typeof fetch
+  /** The URL of the page. */
   url: URL
 }
 

@@ -45,24 +45,37 @@ export type Query = Record<string, unknown>
 
 type OneOrMore<T> = T | readonly T[]
 
+/** Runs before a request, and may give another `Request`. */
 export type RequestHook = (context: {
+  /** The request that is about to be sent. */
   request: Request
+  /** The options of the call. */
   options: FetchOptions
   // biome-ignore lint/suspicious/noConfusingVoidType: a hook that returns nothing is the usual one
 }) => Request | undefined | void | PromiseLike<Request | undefined | void>
 
+/** Runs with every answer of the server, and may give another `Response`. */
 export type ResponseHook = (context: {
+  /** The request of the call. */
   request: Request
+  /** The answer. */
   response: Response
+  /** Whether it is from the cache. */
   cached: boolean
+  /** Whether it is past its `staleTime`. */
   stale: boolean
+  /** The options of the call. */
   options: FetchOptions
   // biome-ignore lint/suspicious/noConfusingVoidType: a hook that returns nothing is the usual one
 }) => Response | undefined | void | PromiseLike<Response | undefined | void>
 
+/** Runs on a failure, and cannot change it: `onError: ({ error }) => log(error)`. */
 export type ErrorHook = (context: {
+  /** The request that failed. */
   request: Request
+  /** What the call throws. */
   error: unknown
+  /** The options of the call. */
   options: FetchOptions
 }) => void | PromiseLike<void>
 
@@ -72,9 +85,11 @@ export type ErrorHook = (context: {
  * to send nothing again.
  */
 export type UnauthorizedHook = (context: {
+  /** The request that got a `401`. */
   request: Request
   /** A copy of the `401`, which may be read until the hook ends. */
   response: Response
+  /** The options of the call. */
   options: FetchOptions
 }) => unknown
 
@@ -84,7 +99,9 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   dispatcher?: unknown
   /** Relative URLs are joined to it. In a browser, the page's origin otherwise. */
   baseURL?: string | URL
+  /** Headers, or a function that gives them: `headers: async () => ({ authorization: await token() })`. */
   headers?: HeadersSource
+  /** Added to the URL: `query: { page: 2 }`. */
   query?: Query
   /**
    * The values of `{id}` and the like in a URL that is a string: `/todos/{id}` with `{ id: 7 }` is
@@ -100,12 +117,17 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   fetch?: Fetch
   /** Milliseconds for one attempt. */
   timeout?: number
+  /** How often a failed call is made again, `0` by default: `retry: 2`. */
   retry?: Retry
+  /** The cache of the call: `false`, `true`, its options, or one of `fetch`'s strings. */
   cache?: CacheSetting
   /** What a write drops: at and below its path and its parent's lists, nothing, or a list. */
   invalidates?: 'auto' | false | readonly Invalidation[]
+  /** Runs before a request, and may give another: `onRequest: ({ request }) => { ... }`. */
   onRequest?: OneOrMore<RequestHook>
+  /** Runs with every answer of the server, and may give another. */
   onResponse?: OneOrMore<ResponseHook>
+  /** Runs on a failure: `onError: ({ error }) => log(error)`. */
   onError?: OneOrMore<ErrorHook>
   /**
    * Runs on a `401`, such as to refresh a token. A request made inside it needs
@@ -144,7 +166,9 @@ export interface Peeked {
 
 /** Where a call is kept: its key, and the tags that a drop names. */
 export interface Place {
+  /** The key of the call in the store. */
   key: string
+  /** The names that a drop of it uses. */
   tags: readonly string[]
   /** The URL of the request. */
   url: string
@@ -155,13 +179,17 @@ export interface Place {
  * cached, so that what shows it can still hear that it is old. No `key`: it is not cached.
  */
 export interface Whereabouts {
+  /** The full URL of the call. */
   url: string
+  /** The names that a drop of it uses. */
   tags: readonly string[]
+  /** Its key in the store, when the call is one that is cached. */
   key?: string
   /** Whose answer it is, when the call is cached and has a `scope`. */
   scope?: string
 }
 
+/** What names a call: a URL, or a `Request`. */
 export type FetchInput = string | URL | Request
 
 /** What `put` wrote. */

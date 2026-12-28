@@ -57,6 +57,7 @@ const Context = createContext<Provided | undefined>(undefined)
  */
 const NOWHERE = 'http://torioki.invalid'
 
+/** The props of `<ToriokiProvider client={api}>`. */
 export interface ToriokiProviderProps {
   /** The client of the app, such as a module exports. */
   client: AnyClient
@@ -65,6 +66,7 @@ export interface ToriokiProviderProps {
    * component makes by itself while the page is rendered. A query never makes one there.
    */
   baseURL?: string | URL | undefined
+  /** The app. */
   children?: ReactNode
 }
 
@@ -104,11 +106,13 @@ export function useClient(api?: AnyClient): AnyClient {
   return provided.client
 }
 
+/** The props of `<Hydrate data={answers}>`. */
 export interface HydrateProps {
   /** What `api.dehydrate()` gave on the server. */
   data: Dehydrated | null | undefined
   /** Whose answers they are, when there is more than one provider. Without it: the nearest provider's. */
   client?: AnyClient | undefined
+  /** What reads the answers. */
   children?: ReactNode
 }
 
@@ -147,7 +151,7 @@ export function Hydrate({ data, client, children }: HydrateProps): ReactNode {
   return createElement(Fragment, null, children)
 }
 
-/*
+/**
  * The signatures of `CreateQuery`, with a source that is a value. See there for their order.
  */
 export interface UseQuery {

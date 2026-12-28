@@ -15,10 +15,15 @@ export interface ClientOptions extends FetchOptions, ParseOptions {
 
 /** An answer with what surrounds it. */
 export interface RawResponse<T = unknown> {
+  /** The parsed body. */
   data: T
+  /** The status code. */
   status: number
+  /** The status text. */
   statusText: string
+  /** The headers of the answer. */
   headers: Headers
+  /** The URL that was asked for. */
   url: string
   /** False only with `ignoreResponseError`. */
   ok: boolean
@@ -63,9 +68,13 @@ interface Raw {
   <T = unknown>(url: FetchInput, options?: ClientOptions): Promise<RawResponse<T>>
 }
 
+/** What `api.peek` gives: an answer of the store, parsed. */
 export interface Kept<T = unknown> {
+  /** The parsed body. */
   data: T
+  /** Whether it is past its `staleTime` or was dropped. */
   stale: boolean
+  /** When it was stored, in milliseconds since 1970. */
   storedAt: number
 }
 
@@ -106,12 +115,19 @@ interface Tools {
  * gives the body of the failure with `ignoreResponseError`.
  */
 export interface Client extends Call, Tools {
+  /** A `GET`: `await api.get<User>('/users/1')`. */
   get: Call
+  /** A `HEAD`, which gives nothing: `await api.head('/users')`. */
   head(url: FetchInput, options?: ClientOptions): Promise<void>
+  /** A `DELETE`: `await api.delete('/users/1')`. */
   delete: Call
+  /** A `POST`, its body second: `await api.post('/users', { name })`. */
   post: Send
+  /** A `PUT`, its body second: `await api.put('/users/1', user)`. */
   put: Send
+  /** A `PATCH`, its body second: `await api.patch('/users/1', { name })`. */
   patch: Send
+  /** The data with the status and the headers: `(await api.raw('/users')).headers`. */
   raw: Raw
   /** What is kept for a call, however old. It never makes a request. The `onRequest` hooks run, as for a call. */
   peek<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<Kept<T> | undefined>
@@ -137,17 +153,25 @@ export interface Client extends Call, Tools {
  * it is taken as it is.
  */
 export interface TypedClient<Paths> extends TypedAny<Paths>, TypedKept<Paths>, Tools {
+  /** A `GET` of a path of the API: `await api.get('/users/{id}', { params: { id: 1 } })`. */
   get: TypedCall<Paths, 'get'>
+  /** A `HEAD` of a path: `await api.head('/users')`. */
   head: TypedHead<Paths>
+  /** A `DELETE` of a path: `await api.delete('/users/{id}', { params: { id: 1 } })`. */
   delete: TypedCall<Paths, 'delete'>
+  /** A `POST` to a path, its body second: `await api.post('/users', { name })`. */
   post: TypedSend<Paths, 'post'>
+  /** A `PUT` to a path, its body second. */
   put: TypedSend<Paths, 'put'>
+  /** A `PATCH` of a path, its body second. */
   patch: TypedSend<Paths, 'patch'>
+  /** The data with the status and the headers. */
   raw: TypedRaw<Paths>
   /** The same store, events and switch, with these defaults over the present ones. */
   create(defaults?: ClientOptions): TypedClient<Paths>
 }
 
+/** Makes a client: `const api = createClient({ baseURL: '/api' })`. */
 export function createClient(options?: ClientOptions): Client
 export function createClient<Paths extends {}>(options?: ClientOptions): TypedClient<Paths>
 export function createClient(options: ClientOptions = {}): Client | TypedClient<any> {
