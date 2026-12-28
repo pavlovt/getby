@@ -73,6 +73,7 @@ writeFileSync(
         'torioki/openapi': ['../../src/openapi.ts'],
         'torioki/reactive': ['../../src/reactive.ts'],
         'torioki/svelte': ['../../src/svelte.ts'],
+        'torioki/sveltekit': ['../../src/sveltekit.ts'],
       },
     },
     include: ['*.ts'],

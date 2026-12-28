@@ -149,6 +149,20 @@ export function createClient(options: ClientOptions = {}): Client | TypedClient<
   return wrap(createFetcher(options), [options])
 }
 
+/** For each client, how to make another of its options for one request on a server. */
+const makers = new WeakMap<object, (first: ClientOptions) => Client>()
+
+/**
+ * A client with the options of `api` and a store and a memory of its own: nothing is shared with it.
+ * `first` are defaults under those of `api`. For the entries of the frameworks, not for the app:
+ * a module that kept such a client on a server would show one visitor's answers to the next.
+ */
+export function forRequest<C extends object>(api: C, first: ClientOptions): C {
+  const make = makers.get(api)
+  if (!make) throw new TypeError('torioki: this is not a client of torioki.')
+  return make(first) as C
+}
+
 const SHARED =
   'torioki: this client may be shared between visitors (it is not in a browser, and has no `cache: { shared: false }`), ' +
   'so it remembers no answers to hand over. Make a client for each request, with `cache: { shared: false }`.'
@@ -304,5 +318,12 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     cache: fetcher.cache,
     create: (defaults: ClientOptions = {}) => wrap(fetcher.create(defaults), [...layers, defaults]),
   })
+  // A layer of `create` cannot turn `shared` off or give another store, so both stay as made here.
+  makers.set(members, (first) =>
+    layers.reduce<Client>(
+      (client, layer) => client.create(layer),
+      createClient({ ...first, cache: { shared: false } }),
+    ),
+  )
   return members as Client
 }

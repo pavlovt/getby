@@ -92,6 +92,20 @@ test('the page arrives from the server with its data', async ({ page }) => {
   expect(html).toContain('Try the cache')
 })
 
+test('the HTML of one visitor has nothing of another', async ({ page, browser }) => {
+  test.skip(!app.ssr, 'no server rendering')
+  await signIn(page)
+  await add(page, 'Only mine')
+  await expect(todos(page)).toHaveCount(3)
+  const other = await browser.newContext()
+  const second = await other.newPage()
+  await signIn(second)
+  const html = await (await second.request.get('/')).text()
+  expect(html).toContain('Try the cache')
+  expect(html).not.toContain('Only mine')
+  await other.close()
+})
+
 test('the browser asks for nothing while it takes the page over', async ({ page }) => {
   test.skip(!app.hydrates, 'the data is not handed over yet')
   await signIn(page)

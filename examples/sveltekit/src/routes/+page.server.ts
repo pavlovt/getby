@@ -1,14 +1,9 @@
-import { createClient, ToriokiError } from 'torioki'
-import type { Todo } from '#lib/api'
+import { eventClient } from 'torioki/sveltekit'
+import { optional } from '#lib/api'
 import type { PageServerLoad } from './$types'
 
-export const load: PageServerLoad = async ({ fetch, url }) => {
-  const api = createClient({ baseURL: url.origin, fetch })
-  try {
-    return { todos: await api<Todo[]>('/api/todos', { query: { status: 'all' } }) }
-  } catch (error) {
-    // Nobody is signed in: the layout shows the form.
-    if (error instanceof ToriokiError && error.status === 401) return { todos: undefined }
-    throw error
-  }
+export const load: PageServerLoad = async (event) => {
+  const api = eventClient(event)
+  await optional(api('/api/todos', { query: { status: 'all' } }))
+  return { answers: api.dehydrate() }
 }

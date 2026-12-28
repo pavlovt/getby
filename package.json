@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -51,6 +51,10 @@
     "./svelte": {
       "types": "./dist/svelte.d.ts",
       "import": "./dist/svelte.js"
+    },
+    "./sveltekit": {
+      "types": "./dist/sveltekit.d.ts",
+      "import": "./dist/sveltekit.js"
     }
   },
   "scripts": {

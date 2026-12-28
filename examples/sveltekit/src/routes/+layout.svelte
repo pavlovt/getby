@@ -1,5 +1,8 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
+  import { pageClient } from 'torioki/sveltekit'
   import { refreshAll } from '$app/navigation'
+  import { page } from '$app/state'
   import { api } from '#lib/api'
 
   let { data, children } = $props()
@@ -9,20 +12,26 @@
     ready = true
   })
 
+  // `api` in the browser. On the server, a client of this render's own, which the pages read.
+  const client = pageClient(
+    api,
+    untrack(() => page.url),
+  )
+
   // A visitor who comes or goes sees nothing of the one before.
   async function changed() {
-    await api.invalidate()
+    await client.invalidate()
     await refreshAll()
   }
 
   async function signIn(event: SubmitEvent) {
     event.preventDefault()
-    await api.post('/api/sign-in', { name })
+    await client.post('/api/sign-in', { name })
     await changed()
   }
 
   async function signOut() {
-    await api.post('/api/sign-out')
+    await client.post('/api/sign-out')
     await changed()
   }
 </script>

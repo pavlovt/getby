@@ -1,14 +1,22 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { query } from 'torioki/svelte'
-  import { api, type Todo } from '#lib/api'
+  import { useClient } from 'torioki/sveltekit'
+  import type { Todo } from '#lib/api'
 
   let { data } = $props()
   let status = $state<'all' | 'open'>('all')
   let title = $state('')
 
+  // What `load` fetched: for the HTML, for taking the page over, and after every new `load`.
+  const api = useClient()
+  api.hydrate(untrack(() => data.answers))
+  $effect.pre(() => {
+    const answers = data.answers
+    untrack(() => api.hydrate(answers))
+  })
+
   const todos = query<Todo[]>(api, () => ({ url: '/api/todos', query: { status } }), {
-    initial: untrack(() => data.todos),
     keepPrevious: true,
   })
 

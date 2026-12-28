@@ -185,12 +185,16 @@ const todo = await typed.get('/api/todos/{id}', { params: { id: 7 } }) // { id, 
 
 `npx torioki paths` writes the paths of the document as one object, to keep in a configuration.
 
-In SvelteKit, make the client in `load`, with the `fetch` of the event and the origin of the site:
+In SvelteKit, `torioki/sveltekit` has the client of a `load` and the client of a page, so that the HTML has the
+data and the browser asks for nothing while it takes the page over ([SvelteKit](https://pavlovt.github.io/projects/torioki/docs/sveltekit/)):
 
 ```ts
+import { eventClient } from 'torioki/sveltekit'
+
 export async function load(event: { url: URL; fetch: typeof fetch }) {
-  const api = createClient({ baseURL: event.url.origin, fetch: event.fetch })
-  return { users: await api<User[]>('/api/users') }
+  const api = eventClient(event)
+  await api('/api/users')
+  return { answers: api.dehydrate() }
 }
 ```
 
@@ -216,7 +220,7 @@ export const todos = resource(
   asks without end.
 - On Cloudflare Workers, make the client in the request. A client shared between requests has not been tried.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
-  infinite queries, optimistic updates, devtools, entries for SvelteKit, Next.js and Nuxt, events between tabs.
+  infinite queries, optimistic updates, devtools, entries for Next.js and Nuxt, events between tabs.
 
 ## License
 

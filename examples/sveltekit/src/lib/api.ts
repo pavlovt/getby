@@ -6,15 +6,18 @@ export interface Todo {
   done: boolean
 }
 
-/** The client of the browser. A page that renders on the server makes its own, in `load`. */
+/** The client of the browser. A `load` on the server makes one for its request, with `eventClient`. */
 export const api = createClient({ cache: { staleTime: 10_000 } })
 
-/** Who is signed in, or nobody. */
-export async function visitor(client: typeof api): Promise<{ name: string } | null> {
+/** An answer, or nothing when nobody is signed in or there is no such record. */
+export async function optional<T>(call: Promise<T>): Promise<T | null> {
   try {
-    return await client<{ name: string }>('/api/me')
+    return await call
   } catch (error) {
-    if (error instanceof ToriokiError && error.status === 401) return null
+    if (error instanceof ToriokiError && (error.status === 401 || error.status === 404)) return null
     throw error
   }
 }
+
+/** Who is signed in, or nobody. */
+export const visitor = (client: typeof api) => optional(client<{ name: string }>('/api/me'))

@@ -1,7 +1,17 @@
 <script lang="ts">
-  import { page } from '$app/state'
+  import { untrack } from 'svelte'
   import { query } from 'torioki/svelte'
-  import { api, type Todo } from '#lib/api'
+  import { useClient } from 'torioki/sveltekit'
+  import { page } from '$app/state'
+  import type { Todo } from '#lib/api'
+
+  let { data } = $props()
+  const api = useClient()
+  api.hydrate(untrack(() => data.answers))
+  $effect.pre(() => {
+    const answers = data.answers
+    untrack(() => api.hydrate(answers))
+  })
 
   const todo = query<Todo>(api, () => `/api/todos/${page.params.id}`)
 

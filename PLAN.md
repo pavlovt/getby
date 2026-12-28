@@ -691,6 +691,17 @@ Step 12, with a SvelteKit app on what 0.2.1 has. All the browser cases passed. W
 - Following a change made elsewhere is an `EventSource` and an `api.invalidate` by hand. Step 28.
 - A shared client on Cloudflare Workers works in `workerd` (`examples/workers`).
 
+### Found in step 17
+
+- SvelteKit 3 replays `event.fetch` of a universal load for a `Request` too: it takes its URL and headers apart
+  and matches as for a string (`client.js` of Kit). A server load replays nothing: its answers go in `data`.
+- Svelte's `hydratable` and remote functions are not used. The `data` of a load carries `api.dehydrate()`, which
+  works without experimental options.
+- A page needs a client of its own on the server, because a module's client remembers nothing there. The core
+  got an internal `forRequest(api, defaults)`, which `pageClient` and, later, the React entry use.
+- Without runes in the library, a component writes two lines to take the answers (`hydrate`, then in
+  `$effect.pre`). A rune file in the package would save one, at the cost of a second kind of build.
+
 ### Examples
 
 Asked by the user on 2026-12-28: an example for each integration, and enough of them for everything. An
