@@ -15,6 +15,7 @@ import { Marked } from 'marked'
 import { createHighlighter } from 'shiki'
 
 const GITHUB = 'https://github.com/pavlovt/torioki'
+const NPM = 'https://www.npmjs.com/package/torioki'
 const COVER = 'torioki.png?v=1'
 const ORIGIN = 'https://pavlovt.github.io/'
 const SITE_DOCS = `${ORIGIN}projects/torioki/docs/`
@@ -218,12 +219,15 @@ await api('/reports', { cache: { staleTime: 300_000 } }) // no request for five 
     <div class="actions">
       <a class="button" href="docs/">Documentation</a>
       <a class="button secondary" href="docs/getting-started/">Getting started</a>
+      <a class="button secondary" href="${NPM}">npm</a>
       <a class="button secondary" href="${GITHUB}">Source on GitHub</a>
     </div>
     </div>
     <img class="hero-cover" src="../../covers/${COVER}" width="300" height="450" alt="">
   </div>
 
+  <h2>Install</h2>
+${highlight('npm install torioki\n', 'powershell')}
   <h2>Calls give data</h2>
   <p>JSON is parsed and a status outside 200 to 299 throws, so there is no <code>.json()</code> to call and no <code>ok</code> to check.</p>
 ${highlight(calls, 'ts')}
@@ -239,7 +243,7 @@ ${sample('svelte', 'todos.svelte.ts')}${sample('svelte', 'Todos.svelte')}
     <li><strong><a href="docs/stores/">Stores:</a></strong> memory, Redis through Hino, or your own.</li>
     <li><strong><a href="docs/hino/">Works with Hino</a> and <a href="docs/re-runes/">re-runes:</a></strong> <code>api.fetch</code> fits any library that takes a <code>fetch</code>.</li>
   </ul>
-  <p>torioki is new and is not on npm yet. <a href="docs/getting-started/#install">How to install it</a> until then, and its <a href="docs/limits/">limits</a>.</p>
+  <p>torioki is new. Read its <a href="docs/limits/">limits</a> before you rely on it.</p>
 </main>`,
     'projects/torioki/',
   )
