@@ -10,6 +10,24 @@ export type ClientEvent =
   | { type: 'set'; key: string; tags: readonly string[]; url: string; entry: Entry }
   | { type: 'invalidate'; tags: readonly string[] }
 
+/**
+ * An event as the log keeps it, for who was not listening: the tags of a drop, or the key and the
+ * URL of an answer that was stored. The entry is held weakly: it is there to be compared.
+ */
+export type Change =
+  | { tags: readonly string[]; key?: undefined }
+  | { key: string; url: string; entry: WeakRef<Entry>; tags?: undefined }
+
+/** The events since `from`. No `list`: it was too long ago, and what happened is not known. */
+export interface Changes {
+  /** How many events there were. Given back as `from`, it asks for those that came after. */
+  count: number
+  list: readonly Change[] | undefined
+}
+
+/** How many events the log holds. */
+const LOG = 256
+
 export type Listener = (event: ClientEvent) => void
 
 export interface Events {
@@ -18,6 +36,8 @@ export interface Events {
   emit(event: ClientEvent): void
   /** How many `invalidate` events there were: who was not listening sees that it missed one. */
   readonly drops: number
+  /** What happened since `from`, for who follows the events without listening. */
+  changes(from?: number): Changes
 }
 
 /** The events of one client and of those made from it. They stay in the process. */
@@ -25,6 +45,8 @@ export function createEvents(): Events {
   // An object for each subscription, so that one function can listen twice and leave once.
   const subscriptions = new Set<{ listener: Listener }>()
   let drops = 0
+  let count = 0
+  const log: Change[] = []
   return {
     get drops() {
       return drops
@@ -34,8 +56,19 @@ export function createEvents(): Events {
       subscriptions.add(subscription)
       return () => void subscriptions.delete(subscription)
     },
+    changes(from = count) {
+      const missed = count - from
+      return { count, list: missed > log.length ? undefined : log.slice(log.length - missed) }
+    },
     emit(event) {
       if (event.type === 'invalidate') drops++
+      count++
+      log.push(
+        event.type === 'invalidate'
+          ? { tags: event.tags }
+          : { key: event.key, url: event.url, entry: new WeakRef(event.entry) },
+      )
+      if (log.length > LOG) log.shift()
       for (const { listener } of [...subscriptions]) {
         try {
           listener(event)

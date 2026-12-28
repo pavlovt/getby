@@ -14,6 +14,7 @@ import {
   inBrowser,
   isFresh,
   keyOf,
+  keyUrl,
   MAX_BODY_SIZE,
   NAMESPACE,
   parseEntry,
@@ -23,7 +24,7 @@ import {
   ttlOf,
   writeTags,
 } from './cache.js'
-import { type ClientEvent, createEvents, type Events, type Listener } from './events.js'
+import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
 import { type Fetch, type Retry, send } from './network.js'
 import { memoryStore, type Store, type StoreFill } from './store.js'
 
@@ -155,6 +156,14 @@ export interface Whereabouts {
 
 export type FetchInput = string | URL | Request
 
+/** What `put` wrote. */
+export interface Written {
+  entry: Entry
+  key: string
+  tags: readonly string[]
+  scope?: string | undefined
+}
+
 export interface Fetcher {
   /** The caching fetch. A status of 400 or above is a `Response`, as with `fetch`. */
   fetch(input: FetchInput, init?: FetchOptions): Promise<Response>
@@ -164,6 +173,8 @@ export interface Fetcher {
   peek(input: FetchInput, init?: FetchOptions): Promise<Peeked | undefined>
   /** Writes an answer by hand. False when the call is not one that is cached. */
   set(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<boolean>
+  /** As `set`. It gives the entry it wrote and where, or nothing when the call is not one that is cached. */
+  put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined>
   /** The key and the tags a call has in the cache, or nothing when it is not one that is cached. */
   keyOf(input: FetchInput, init?: FetchOptions): Promise<Place | undefined>
   /** As `keyOf`, with the URL and the tags of a call that is not cached too. Runs no hook. */
@@ -172,6 +183,16 @@ export interface Fetcher {
   answer(entry: Entry, init?: FetchOptions): Promise<Response>
   /** How many drops there were, in this client and those made with `create()`. */
   drops(): number
+  /** The events since `from`, for who follows them without listening. */
+  changes(from?: number): Changes
+  /**
+   * The method and the URL of a call, at once: no header, no hook and no key is worked out. A URL
+   * of the client's own origin is given as its path, so that it is the same text on a server and
+   * in the browser. It throws where the call would, for a URL that cannot be resolved.
+   */
+  address(input: string | URL, init?: FetchOptions): { method: string; url: string }
+  /** The store may hold the answers of many visitors: not a browser, and no `shared: false`. */
+  readonly shared: boolean
   /** `set` and `invalidate` events of this client and of those made with `create()`. */
   subscribe(listener: Listener): () => void
   /** Runs the `onError` hooks of the client and of `init`, for an error the layer above makes. */
@@ -263,6 +284,8 @@ interface Result {
   stale: boolean
   storedAt: number | undefined
   entry?: Entry
+  /** Where the entry is kept. */
+  located?: Located
 }
 
 interface Resolved {
@@ -756,6 +779,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       stale,
       storedAt: entry.storedAt,
       entry,
+      located,
       kept: true,
     })
 
@@ -926,8 +950,13 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       throw mapped
     }
 
-    const { cached, stale, storedAt, entry } = result
+    const { cached, stale, storedAt, entry, located } = result
     const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
+    if (entry && located) {
+      // With the names the entry has: a drop of one of them makes the answer old.
+      const { key, tags, scope } = joined(located, entry)
+      info.place = { key, tags, scope }
+    }
     return answered(result.response, info, resolved)
   }
 
@@ -938,6 +967,30 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const { request, body } = await build(input, resolved)
     const located = await locate(request, body, resolved)
     return located && { located, request, resolved }
+  }
+
+  /** Writes an answer by hand. */
+  async function put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined> {
+    const found = await find(input, init)
+    if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return undefined
+    // The names of what is kept stay: a drop of one of them finds what is written here too.
+    const { key, tags, ttl, url, names, scope } = joined(found.located, await read(found.located.key))
+    const headers = new Headers(answer.headers)
+    if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
+    const entry: Entry = {
+      v: 1,
+      url,
+      status: answer.status ?? 200,
+      statusText: answer.statusText ?? '',
+      headers: entryHeaders(headers),
+      body: answer.body,
+      storedAt: Date.now(),
+      ...(names.length > 0 ? { tags: [...names] } : undefined),
+    }
+    detach((other) => other === key)
+    await store.set(key, JSON.stringify(entry), ttl, tags)
+    events.emit({ type: 'set', key, tags, url, entry })
+    return { entry, key, tags, scope }
   }
 
   return {
@@ -960,28 +1013,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       return { entry, response, stale, storedAt, key: located.key, tags: located.tags }
     },
 
-    async set(input, answer, init) {
-      const found = await find(input, init)
-      if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return false
-      // The names of what is kept stay: a drop of one of them finds what is written here too.
-      const { key, tags, ttl, url, names } = joined(found.located, await read(found.located.key))
-      const headers = new Headers(answer.headers)
-      if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
-      const entry: Entry = {
-        v: 1,
-        url,
-        status: answer.status ?? 200,
-        statusText: answer.statusText ?? '',
-        headers: entryHeaders(headers),
-        body: answer.body,
-        storedAt: Date.now(),
-        ...(names.length > 0 ? { tags: [...names] } : undefined),
-      }
-      detach((other) => other === key)
-      await store.set(key, JSON.stringify(entry), ttl, tags)
-      events.emit({ type: 'set', key, tags, url, entry })
-      return true
-    },
+    set: async (input, answer, init) => (await put(input, answer, init)) !== undefined,
+
+    put,
 
     async keyOf(input, init) {
       const found = await find(input, init)
@@ -1016,6 +1050,27 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     },
 
     drops: () => events.drops,
+
+    changes: (from) => events.changes(from),
+
+    address(input, init) {
+      const { options } = resolve(layers, init)
+      const url = resolveUrl(input, options.baseURL)
+      addQuery(url, options.query)
+      let home: string | undefined
+      try {
+        home = resolveUrl('', options.baseURL).origin
+      } catch {
+        // No base and no page: every URL is a whole one.
+      }
+      const text = keyUrl(url)
+      return {
+        method: (options.method ?? 'GET').toUpperCase(),
+        url: url.origin === home ? text.slice(url.origin.length) : text,
+      }
+    },
+
+    shared: family.shared,
 
     subscribe: (listener) => events.subscribe(listener),
 

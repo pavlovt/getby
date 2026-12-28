@@ -3,6 +3,7 @@ import { cacheInfo, type Entry, type Invalidation } from './cache.js'
 import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
+import { createMemory, type Dehydrated, type Known } from './memory.js'
 
 /** The options of a client and of a call. */
 export interface ClientOptions extends FetchOptions, ParseOptions {
@@ -94,6 +95,26 @@ export interface Client extends Call {
   /** The parsed body of the entry of a `set` event. */
   read<T = unknown>(entry: Entry, options?: ClientOptions): Promise<T>
   subscribe(listener: Listener): () => void
+  /**
+   * What the client knows of a call at once, without a read of the store: the parsed answer of an
+   * earlier call that was cached, or one that `hydrate()` gave. Nothing on a client whose cache
+   * is shared between visitors. It makes no request and never throws.
+   */
+  known<T = unknown>(url: FetchInput, options?: ClientOptions): Known<T> | undefined
+  /** Makes the client forget what it knows of a call. The store is not touched. */
+  forget(url: FetchInput, options?: ClientOptions): void
+  /**
+   * The answers the client knows, as plain data: what a server gives the page it has rendered.
+   * It throws on a client whose cache is shared between visitors.
+   */
+  dehydrate(): Dehydrated
+  /**
+   * Takes what `dehydrate()` gave on the server. A query shows such an answer at its first read,
+   * and asks nothing while the page hydrates. It throws on a client whose cache is shared.
+   */
+  hydrate(data: Dehydrated | null | undefined): void
+  /** Runs `listener` after each `hydrate()` of this client that brought something. Gives the function that stops it. */
+  onHydrate(listener: () => void): () => void
   readonly cache: { enabled: boolean }
   /** The same store, events and switch, with these defaults over the present ones. */
   create(defaults?: ClientOptions): Client
@@ -103,7 +124,24 @@ export function createClient(options: ClientOptions = {}): Client {
   return wrap(createFetcher(options), [options])
 }
 
+const SHARED =
+  'torioki: this client may be shared between visitors (it is not in a browser, and has no `cache: { shared: false }`), ' +
+  'so it remembers no answers to hand over. Make a client for each request, with `cache: { shared: false }`.'
+
+/** An answer that can be shown again and carried: not a stream, and not bytes. */
+const carried = (data: unknown) =>
+  !(
+    (typeof ReadableStream !== 'undefined' && data instanceof ReadableStream) ||
+    (typeof Blob !== 'undefined' && data instanceof Blob) ||
+    data instanceof ArrayBuffer
+  )
+
 function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
+  // Each client has its own: one made with `create()` has other defaults, and may be another visitor's.
+  // A client whose cache is shared has none: nothing says whose an answer is before its key is known.
+  const memory = fetcher.shared ? undefined : createMemory(fetcher)
+  /** Who wants to hear of `hydrate()`. An object for each, so that one function can listen twice. */
+  const listeners = new Set<{ listener: () => void }>()
   const ignores = (call: ClientOptions) =>
     [...layers, call].reduce((value, layer) => layer.ignoreResponseError ?? value, false)
 
@@ -116,9 +154,10 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   }
 
   async function raw<T>(url: FetchInput, call: ClientOptions = {}): Promise<RawResponse<T>> {
+    const before = memory ? fetcher.changes().count : 0
     const response = await fetcher.fetch(url, { ...call, mapError: failureOf })
     // Every response of the caching fetch has these.
-    const { cached, stale, url: asked, request } = cacheInfo(response)!
+    const { cached, stale, url: asked, request, entry, place } = cacheInfo(response)!
     const parse = parsing(call)
     const answer = (data: T, ok: boolean): RawResponse<T> => ({
       data,
@@ -144,7 +183,10 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         if (!ignores(call)) throw new ToriokiError('http', request, { response, data })
         return answer(data as T, false)
       }
-      return answer((await parseAnswer(response, request, parse)) as T, true)
+      const data = (await parseAnswer(response, request, parse)) as T
+      // Only an answer that is cached: nothing says whose another one is.
+      if (memory && entry && place && carried(data)) memory.take(url, call, data, { ...place, entry }, before)
+      return answer(data, true)
     } catch (error) {
       if (!request.signal.aborted) await fetcher.report(request, error, call)
       throw error
@@ -184,13 +226,17 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       }
     },
 
-    set(url: FetchInput, value: unknown, options?: ClientOptions) {
+    async set(url: FetchInput, value: unknown, options?: ClientOptions) {
       const body = JSON.stringify(value)
       const answer =
         body === undefined
           ? { body: '', status: 204 }
           : { body, headers: { 'content-type': 'application/json' } }
-      return fetcher.set(url, answer, options)
+      const before = memory ? fetcher.changes().count : 0
+      const written = await fetcher.put(url, answer, options)
+      // The value itself, not a copy: it is what a query that wrote it shows.
+      if (written) memory?.take(url, options, value, written, before)
+      return written !== undefined
     },
 
     keyOf: fetcher.keyOf,
@@ -202,6 +248,34 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       return (await parseAnswer(response, cacheInfo(response)!.request, parsing(options))) as T
     },
     subscribe: fetcher.subscribe,
+
+    onHydrate(listener: () => void) {
+      const mine = { listener }
+      listeners.add(mine)
+      return () => void listeners.delete(mine)
+    },
+
+    known: (url: FetchInput, options?: ClientOptions) => memory?.known(url, options),
+    forget: (url: FetchInput, options?: ClientOptions) => memory?.forget(url, options),
+
+    dehydrate(): Dehydrated {
+      if (!memory) throw new TypeError(SHARED)
+      return memory.dehydrate()
+    },
+
+    hydrate(data: Dehydrated | null | undefined) {
+      if (!data) return
+      if (!memory) throw new TypeError(SHARED)
+      if (!memory.hydrate(data)) return
+      for (const { listener } of [...listeners]) {
+        try {
+          listener()
+        } catch (error) {
+          console.error(error)
+        }
+      }
+    },
+
     cache: fetcher.cache,
     create: (defaults: ClientOptions = {}) => wrap(fetcher.create(defaults), [...layers, defaults]),
   })

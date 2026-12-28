@@ -1,8 +1,10 @@
 import { flushSync } from 'svelte'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { createClient } from '../src/index.js'
+import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
+import type { QueryOptions, QuerySource } from '../src/reactive.js'
 import { type Query, query } from '../src/svelte.js'
+import { contract, type Seen } from './contract.js'
 
 interface Row {
   at: string
@@ -255,3 +257,36 @@ describe('query in Svelte', () => {
     expectTypeOf(query(api, () => '/todos').current).toEqualTypeOf<unknown>()
   })
 })
+
+// The cases of every entry, with Svelte's runes for the state and an effect for the component.
+contract('torioki/svelte', () => ({
+  state<V>(value: V) {
+    let held = $state.raw(value)
+    return {
+      get: () => held,
+      set(next: V) {
+        held = next
+        flushSync()
+      },
+    }
+  },
+  mount<T>(api: Client, source: () => QuerySource, options?: QueryOptions<T>) {
+    const q: Query<T> = query<T>(api, source, options)
+    const seen: Seen<T>[] = []
+    const unmount = $effect.root(() => {
+      $effect(() => {
+        seen.push({ current: q.current, loading: q.loading, error: q.error })
+      })
+    })
+    flushSync()
+    return {
+      query: q,
+      seen,
+      get last() {
+        flushSync()
+        return seen.at(-1)!
+      },
+      unmount,
+    }
+  },
+}))

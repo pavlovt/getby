@@ -2,6 +2,7 @@ import { type CacheOptions, type CacheSetting, cacheInfo, type Entry } from './c
 import type { Client, ClientOptions } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
+import { identityOf, numbered, sameData } from './identity.js'
 
 /**
  * The one function of a framework that a query needs. `start` runs when the first reader comes and
@@ -30,7 +31,10 @@ export interface QueryOptions<T = unknown> extends SharedCache {
   keepPrevious?: boolean
   /** While read: fetch again, if stale, when the tab is shown again or the network returns. */
   refetchOnFocus?: boolean
-  /** How many answers the query remembers, to show at once when the source comes back. 50. */
+  /**
+   * How many answers the query remembers by itself, to show at once when the source comes back. 50.
+   * In a browser the client remembers them too, for every query.
+   */
   max?: number
 }
 
@@ -47,6 +51,11 @@ export interface Query<T = unknown, C = T | undefined> {
   invalidate(): Promise<void>
   /** Writes the cache: every query of this URL shows it. */
   set(value: T): Promise<void>
+  /**
+   * Fetches now for the present source, unless a fresh answer is kept, and gives what `current`
+   * is then. Also on a server, and with nobody reading. Never rejects: a failure is in `error`.
+   */
+  load(): Promise<C>
 }
 
 export interface CreateQuery {
@@ -64,42 +73,24 @@ interface Remembered<T> {
 
 type Kept = Pick<Whereabouts, 'key' | 'tags' | 'scope'>
 
+/** Whose answer is shown. With `keepPrevious` it may be that of another source. */
+interface Owner {
+  id: string
+  key: string | undefined
+  scope: string | undefined
+  frame: string | undefined
+  /** An answer of the server: where it is kept is not known until a load has asked. */
+  adopt: boolean
+  /** An answer of the server that came a moment ago: the first load asks for nothing. */
+  fresh: boolean
+}
+
 const callOf = (value: QuerySource): QueryCall | undefined =>
   value ? (typeof value === 'string' || value instanceof URL ? { url: value } : value) : undefined
 
 const UNSTABLE =
   'torioki: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
   'so every read would be another query. Make the object once, outside the source. For a time limit there is `timeout`.'
-
-const numbers = new WeakMap<object, number>()
-let count = 0
-
-/**
- * A source as text: equal text is the same call. It has to be known at once, where the value is
- * read, and the key of the cache is not (a scope or a header may be worked out later). Functions
- * do not count, because a source makes new ones each time it runs; an object that is not plain
- * (a `Blob`, a signal) counts as itself.
- */
-function identityOf(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    if (typeof value === 'function') return 'f'
-    return typeof value === 'string' ? JSON.stringify(value) : `${typeof value}:${String(value)}`
-  }
-  if (value instanceof URL) return `url:${value.href}`
-  if (value instanceof Date) return `date:${value.getTime()}`
-  if (value instanceof URLSearchParams) return `search:${value}`
-  if (value instanceof Headers) return `headers:${identityOf([...value].sort())}`
-  if (Array.isArray(value)) return `[${value.map(identityOf).join(',')}]`
-  const prototype = Object.getPrototypeOf(value)
-  if (prototype === Object.prototype || prototype === null) {
-    const fields = Object.entries(value)
-      .filter(([, field]) => field !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    return `{${fields.map(([name, field]) => `${JSON.stringify(name)}:${identityOf(field)}`).join(',')}}`
-  }
-  if (!numbers.has(value)) numbers.set(value, ++count)
-  return `#${numbers.get(value)}`
-}
 
 /** The `cache` of a call: that of the source over the options of the query. */
 function cacheOf(
@@ -156,10 +147,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
 
     let has = false
     let data: T | undefined
-    /** Whose answer `data` is. With `keepPrevious` it may be that of another source. */
-    let owner:
-      | { id: string; key: string | undefined; scope: string | undefined; frame: string | undefined }
-      | undefined
+    let owner: Owner | undefined
     let loading = false
     let error: unknown
 
@@ -189,7 +177,11 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     /** A drop that nobody heard: which answers it made old is not known, so none is remembered. */
     const catchUp = () => {
       const drops = api.drops()
-      if (drops !== seen) remembered.clear()
+      if (drops !== seen) {
+        remembered.clear()
+        // An answer of the server may be one of those: it is checked as any other.
+        if (owner) owner.fresh = false
+      }
       seen = drops
     }
 
@@ -199,7 +191,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
      */
     const forgetUncached = () => {
       for (const [name, answer] of remembered) if (answer.key === undefined) remembered.delete(name)
-      if (has && owner?.key === undefined) {
+      if (has && owner?.key === undefined && !owner?.adopt) {
         has = false
         data = undefined
         owner = undefined
@@ -215,13 +207,54 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       }
     }
 
-    /** Of the source that `id` names. */
-    const show = (name: string, value: T, where: Kept) => {
+    /**
+     * Of the source that `id` names. An answer that says the same as the one shown keeps its
+     * object, so that who compares `current` sees no change. `exact`: the value itself.
+     */
+    const show = (name: string, value: T, where: Kept, exact = false) => {
+      if (!exact && has && owner?.id === name && sameData(data, value)) value = data as T
       has = true
       data = value
-      owner = { id: name, key: where.key, scope: where.scope, frame }
+      owner = { id: name, key: where.key, scope: where.scope, frame, adopt: false, fresh: false }
       remember(name, value, where)
     }
+
+    /** The options of the present call as the client gets them, without what a request adds. */
+    const baseOf = (to: QueryCall) => {
+      const { url, ...rest } = to
+      return { url, rest, base: { ...rest, cache: cacheOf(rest.cache, shared, false) } }
+    }
+
+    /** What the client knows of the present source: the answer of any query, or of the server. */
+    const known = () => {
+      if (!call) return undefined
+      const { url, base } = baseOf(call)
+      return api.known<T>(url, base)
+    }
+
+    /** Shows what the client or the query itself knows of `name`. False: nothing is known. */
+    const recall = (name: string): boolean => {
+      // The client's first: it follows every event, also while nobody reads the query.
+      const theirs = known()
+      const own = theirs ? undefined : remembered.get(name)
+      const found = theirs ?? own
+      if (!found) return false
+      has = true
+      data = found.data
+      owner = {
+        id: name,
+        key: found.key,
+        scope: found.scope,
+        frame,
+        adopt: theirs?.hydrated ?? false,
+        fresh: theirs?.fresh ?? false,
+      }
+      if (own) remember(name, own.data, own)
+      return true
+    }
+
+    /** The first load of an answer that the server has just fetched asks for nothing. */
+    const settled = () => has && owner?.fresh === true && owner.id === id
 
     /**
      * Runs the source, so that who reads follows the state it reads. With another source: what is
@@ -230,17 +263,21 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
      */
     const sync = () => {
       let to = callOf(source())
-      const objects = count
+      const objects = numbered()
       let name = to && identityOf(to)
       // An object that was not seen before. If a second run gives yet another one, every read is
       // another source: each answer would make the readers read again, and ask again, without end.
-      const unstable = count !== objects && identityOf(callOf(source())) !== name
+      const unstable = numbered() !== objects && identityOf(callOf(source())) !== name
       if (unstable) {
         to = undefined
         name = undefined
       }
       call = to
-      if (name === id && unstable === broken) return
+      if (name === id && unstable === broken) {
+        // With nobody reading, as on a server, nothing loads: what the client has learned since is shown.
+        if (!active && !has && name !== undefined) recall(name)
+        return
+      }
       if (!active) catchUp()
       id = name
       broken = unstable
@@ -248,12 +285,8 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       place = undefined
       error = unstable ? new TypeError(UNSTABLE) : undefined
       frame = to && identityOf({ ...to, url: undefined, query: undefined, body: undefined })
-      const known = name === undefined ? undefined : remembered.get(name)
-      if (known) {
-        has = true
-        data = known.data
-        owner = { id: name!, key: known.key, scope: known.scope, frame }
-        remember(name!, known.data, known)
+      if (name !== undefined && recall(name)) {
+        // Shown at once.
       } else if (name === undefined || !keepPrevious || owner?.frame !== frame) {
         // A source that is off shows nothing, also with `keepPrevious`: it may be a user who left.
         // So does one that differs in more than what it asks for: it may be another user's.
@@ -279,25 +312,43 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
     const load = (reload: boolean): Promise<void> => {
       const mine = next()
       const name = id!
-      const { url, ...rest } = call!
+      const { url, rest, base } = baseOf(call!)
       const current = () => turn === mine
       const abort = new AbortController()
       controller = abort
       const signal = rest.signal ? AbortSignal.any([rest.signal, abort.signal]) : abort.signal
+      // An answer of the server that came while the source stayed is newer than what is shown.
+      const news = reload ? undefined : known()
+      const took = news?.fresh === true && !(has && owner?.id === name && news.data === data)
+      if (took) {
+        has = true
+        data = news!.data
+        owner = { id: name, key: undefined, scope: undefined, frame, adopt: true, fresh: true }
+        error = undefined
+      }
+      // Nothing is asked for an answer the server has just fetched: `loading` stays false.
+      const quiet = !reload && settled()
       // Who read `loading` while the load was due has seen it true already.
-      const told = loading || due
+      const told = (loading || due) && !took
       due = false
       busy = true
-      loading = true
+      loading = !quiet
       if (!told) update()
+      let silent = false
       running = (async () => {
         try {
-          const base = { ...rest, cache: cacheOf(rest.cache, shared, false) }
           const where = await api.where(url, base)
           if (!current()) return
+          if (has && owner?.adopt && owner.id === name) {
+            // An answer of the server: it is kept where this call is.
+            owner.adopt = false
+            owner.key = where.key
+            owner.scope = where.scope
+          }
           if (has && owner && (owner.id === name ? owner.key !== where.key : owner.scope !== where.scope)) {
             // The same source is kept elsewhere now: another scope or header. Or what is shown is
             // the answer of the source before, and the scope is another. It may be another user's.
+            if (owner.id === name) api.forget(url, base)
             has = false
             data = undefined
             owner = undefined
@@ -307,6 +358,17 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
           // Heard while the key was asked for, under the old one: it may be another user's.
           if (place && place.key !== where.key) latest = undefined
           place = where
+          if (quiet) {
+            if (has && owner?.fresh && owner.id === name) {
+              owner.fresh = false
+              error = undefined
+              silent = true
+              return
+            }
+            // A drop came in between: it is asked for as any other.
+            loading = true
+            update()
+          }
           if (!reload && where.key !== undefined) {
             const kept = await api.peek<T>(url, base)
             if (!current()) return
@@ -362,7 +424,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
             latest = undefined
             controller = undefined
             loading = false
-            update()
+            if (!silent) update()
           }
         }
       })()
@@ -374,6 +436,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       if (!active) return
       if (event.type === 'invalidate') {
         seen = api.drops()
+        if (owner) owner.fresh = false
         for (const [name, answer] of remembered) {
           if (touches(answer.tags, event.tags)) remembered.delete(name)
         }
@@ -413,6 +476,13 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       )
     }
 
+    /** The server's answer for the source that is shown: the load takes it, and asks for nothing. */
+    const hydrated = () => {
+      if (!active) return
+      const news = id === undefined ? undefined : known()
+      if (news?.fresh && !(has && owner?.id === id && news.data === data)) void load(false)
+    }
+
     const subscribe = createSubscriber((notify) => {
       update = notify
       active = true
@@ -422,6 +492,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       if (id !== undefined) due = true
       schedule()
       const off = api.subscribe(hear)
+      const offHydrate = api.onHydrate(hydrated)
       const stop = refetchOnFocus
         ? watchReturn(() => {
             if (active && id !== undefined) void load(false)
@@ -431,6 +502,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
         active = false
         update = () => {}
         off()
+        offHydrate()
         stop?.()
         next()
         loading = false
@@ -451,7 +523,7 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
       },
       get loading() {
         read()
-        return loading || (active && due)
+        return loading || (active && due && !settled())
       },
       get error() {
         read()
@@ -493,10 +565,17 @@ export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
         }
         next()
         place = where
-        show(name, value, where)
+        show(name, value, where, true)
         error = undefined
         loading = false
         update()
+      },
+
+      async load() {
+        sync()
+        // A load that runs for this source is the one to wait for.
+        if (id !== undefined) await (busy ? running : load(false))
+        return has ? data : initial
       },
     }
   }

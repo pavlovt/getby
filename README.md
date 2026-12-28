@@ -153,6 +153,8 @@ with `url` and the options of a call, or `null`, `undefined` or `false` for "do 
 - A stale answer is shown at once, and fetched again behind it.
 - Queries of one URL share their answer. A write or `api.invalidate` fetches them again.
 - `refetch()`, `invalidate()` and `set(value)` do what they say. `invalidate()` drops the path with any query.
+- A query that is made later shows a known answer at its first read. For a page that a server renders,
+  `api.dehydrate()` and `api.hydrate()` hand the answers to the browser.
 - Options: `initial`, `keepPrevious`, `refetchOnFocus`, `max` (50 kept answers), and the cache options.
 
 ## With Hino
@@ -211,7 +213,7 @@ export const todos = resource(
   asks without end.
 - On Cloudflare Workers, make the client in the request. A client shared between requests has not been tried.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
-  infinite queries, optimistic updates, devtools, server rendering helpers, events between tabs.
+  infinite queries, optimistic updates, devtools, entries for SvelteKit, Next.js and Nuxt, events between tabs.
 
 ## License
 

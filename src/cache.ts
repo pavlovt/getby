@@ -62,6 +62,8 @@ export interface CacheInfo {
   request: Request
   /** What the answer was made from: the object that a `set` event for it carries. */
   entry?: Entry | undefined
+  /** Where the entry is kept: its key, the tags a drop names, and its `scope`. With an `entry` of a call only. */
+  place?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
 }
 
 /** What is dropped: a path and everything below it, a path with any query, or names. */

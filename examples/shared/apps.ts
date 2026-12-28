@@ -11,5 +11,6 @@ export interface App {
 }
 
 export const apps: Record<string, App> = {
+  vanilla: { port: 4302, command: 'pnpm exec vite preview --port 4302 --strictPort' },
   sveltekit: { port: 4301, command: 'node build', env: { ORIGIN: 'http://localhost:4301' }, ssr: true },
 }

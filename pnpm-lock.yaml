@@ -169,6 +169,22 @@ importers:
         specifier: ^8.4.6
         version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)
 
+  examples/vanilla:
+    dependencies:
+      example-api:
+        specifier: workspace:*
+        version: link:../api
+      torioki:
+        specifier: workspace:*
+        version: link:../..
+    devDependencies:
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)
+
   examples/workers:
     dependencies:
       torioki:

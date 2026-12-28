@@ -30,6 +30,7 @@ const context = {
   typed: "import('openapi-fetch').Client<import('./schema.d.ts').paths>",
   query: "typeof import('torioki/svelte').query",
   selected: '{ id: number | null }',
+  answers: "import('torioki').Dehydrated",
   $state: '<T>(value: T) => T',
 }
 const types = `type User = { id: number; name: string }
@@ -51,7 +52,11 @@ writeFileSync(
   JSON.stringify({
     extends: '../../tsconfig.json',
     compilerOptions: {
-      paths: { torioki: ['../../src/index.ts'], 'torioki/svelte': ['../../src/svelte.ts'] },
+      paths: {
+        torioki: ['../../src/index.ts'],
+        'torioki/reactive': ['../../src/reactive.ts'],
+        'torioki/svelte': ['../../src/svelte.ts'],
+      },
     },
     include: ['*.ts'],
   }),

@@ -22,5 +22,6 @@ export type {
   UnauthorizedHook,
   Whereabouts,
 } from './fetch.js'
+export type { Dehydrated, Known } from './memory.js'
 export type { Fetch, Retry, RetryOptions } from './network.js'
 export { memoryStore, type Store, type StoreFill } from './store.js'

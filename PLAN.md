@@ -590,6 +590,65 @@ Step 16. Everything after it depends on these.
 - **`torioki/reactive`** exports `createQuery`, and `test/contract.ts` holds the cases that every entry
   has to pass.
 
+### Choices made in step 16
+
+Where the text above was silent or did not fit the code. Each takes the side that cannot show another
+visitor's data.
+
+- **The memory is `src/memory.ts`, one for each client object.** A client made with `create()` has its
+  own: it has other defaults, and may be another visitor's. `raw()` fills it after it has parsed an
+  answer, so a plain `api()` call in `load` or in a Server Component is known to a query. `api.set`
+  fills it with the value itself.
+- **A client whose cache is shared remembers nothing** (`family.shared`: not a browser, and no
+  `shared: false`). Before the key is known, nothing says whose an answer is, and on a server no load
+  ever comes to check it. There `api.known()` gives nothing, and `dehydrate()` and `hydrate()` throw
+  with a message that says to make a client for the request. So a request's client that uses a store
+  the requests share, with a `scope`, has no hand-over. Step 17 or 20 may need a way to say "this
+  client object is one visitor's" apart from `shared`, which is about the store.
+- **The answers did not all move.** The query keeps its own `remembered` (and `max`) as before, for a
+  shared client and for answers that are not cached, which are shown only while it is read. It asks
+  the client first, because the client follows every event. Every test of step 6 passes unchanged.
+- **A call is known by how it is written**, not by its key, which is asynchronous: the method, the URL
+  with the query (sorted, as in a key), and the options of the call that may say whose the answer is.
+  `timeout`, `retry`, `signal`, the hooks, `staleTime` and the like do not count; of `cache` only
+  `scope`, `vary` and `key`. The options of the client do not count either: the memory is the
+  client's. A `Request` is not remembered, because its headers are not seen. `identityOf` moved to
+  `src/identity.ts` for this.
+- **A URL of the client's own origin is known by its path.** The server may see `http://internal:3000`
+  where the browser sees the site. A key and tags have the origin in them, so `dehydrate()` carries
+  neither: `{ v: 1, answers: [{ name, url, data }] }`.
+- **A hydrated answer has no key until a query has loaded it.** The first load asks `api.where`,
+  takes that place as the answer's, and stops there. Until then any drop removes it from the memory,
+  and so does a `set` for the same path and query.
+- **"Fresh at its first read" is five seconds from `hydrate()`** (`HYDRATED_FRESH`), not one read: two
+  queries of one answer, and a component that hydrates a moment later, must not ask either. In that
+  time `loading` is false from the first read, so the HTML is the same. A hydrated answer is not
+  written to the store: after the first load the next check asks the server.
+- **`hydrate()` while a query is read** shows the server's answer in that query. It is told through
+  `api.onHydrate`, not through `subscribe`: a third kind of `ClientEvent` would break code that reads
+  `event.tags` in an `else`.
+- **The memory does not listen.** A listener would keep the client of each request alive in the events
+  of a client they share. The events keep a log of the last 256 (`fetcher.changes(from)`), and
+  the memory reads it before it answers. When more happened than the log holds, it forgets everything.
+  An answer is taken only if it is the newest of its key since its call began: the entry of a `set`
+  is compared by identity, through a `WeakRef` in the log.
+- **500 answers at most** (`MAX_KNOWN`), the one used longest ago first. No option yet.
+- **The same object** is kept by comparing the parsed data (`sameData`: plain objects and arrays by
+  what is in them), not the text: the text would have to be kept beside the data. `set(value)` of a
+  query still shows the value itself.
+- **`load()`** is the load a reader starts, not a `refetch`: a fresh answer that is kept makes no
+  request. It joins a load that runs, and gives what `current` is then.
+- **A read with nobody following**, as on a server, asks the client again while the query has nothing,
+  so a query that was read before `load` had finished still shows the answer.
+- For the layer above, the client got `known`, `forget` and `onHydrate`; the fetcher `put`, `changes`,
+  `address` and `shared`; `cacheInfo` has `place` (the key, the tags and the scope of the entry).
+- **`test/contract.ts`** takes an entry as `{ state, mount }`: state that the framework follows, and a
+  query read as a component reads it. That fits a hook, where a query cannot be made outside a
+  component. `test/support/plain.ts` is the entry with no framework, and the Svelte one is at the end
+  of `test/svelte.svelte.test.ts`. The cases of a server are in `test/memory.test.ts`, because an
+  entry cannot be run as a server in the same test run.
+- `examples/vanilla` was built after the step, on the pages of the other apps.
+
 ### Steps
 
 As before: every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing, and a commit on

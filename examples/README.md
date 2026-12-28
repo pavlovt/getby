@@ -16,6 +16,7 @@ pnpm --filter example-api build
 | [`openapi`](openapi) | A typed client made from an OpenAPI document, with torioki under it | `pnpm --filter example-openapi test` |
 | [`workers`](workers) | A client shared between requests on Cloudflare Workers | `pnpm --filter example-workers test` |
 | [`ai`](ai) | A model that is made up, calls to it, the SDKs over torioki, and the tools of an agent | `pnpm --filter example-ai test` |
+| [`vanilla`](vanilla) | `torioki/reactive` with no framework: pages drawn by hand | `pnpm e2e vanilla` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |
 
 The apps serve the same pages and pass the same browser test, in [`shared`](shared). The test needs
