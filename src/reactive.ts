@@ -240,6 +240,9 @@ function cacheOf(
   return Object.values(options).some((value) => value !== undefined) ? options : own
 }
 
+/** What a timer of the platform holds, in milliseconds. */
+const LONGEST_WAIT = 2 ** 31 - 1
+
 const touches = (tags: readonly string[], dropped: readonly string[]) =>
   dropped.some((tag) => tags.includes(tag))
 
@@ -334,6 +337,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     let old = false
     let chosen: { value: unknown } | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
+    /** The milliseconds that `timer` was set for. */
+    let waiting = 0
 
     let active = false
     let due = false
@@ -403,9 +408,14 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
 
     /** How long until the next request of `refetchInterval`. 0: none. */
     const interval = () => {
-      const ms =
-        typeof refetchInterval === 'function' ? refetchInterval(has ? data : undefined) : refetchInterval
-      return ms && ms > 0 ? ms : 0
+      let ms: number | false | undefined
+      try {
+        ms = typeof refetchInterval === 'function' ? refetchInterval(has ? data : undefined) : refetchInterval
+      } catch (error) {
+        console.error(error)
+      }
+      // A timer given more than this fires at once: the query would ask without end.
+      return ms && ms > 0 && ms <= LONGEST_WAIT ? ms : 0
     }
 
     /** Starts the wait for the next request of `refetchInterval`, after an answer or a failure. */
@@ -414,6 +424,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       timer = undefined
       const ms = active && id !== undefined ? interval() : 0
       if (!ms) return
+      waiting = ms
       timer = setTimeout(() => {
         timer = undefined
         // A hidden page asks nothing: it catches up when it is shown.
@@ -1008,8 +1019,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       lastShape = shape
       value = to
       sync()
-      // An interval that the options ask for now, with none waiting.
-      if (active && !busy && timer === undefined && id !== undefined) arm()
+      // The options may ask for another interval than the one that is waited for, or for none.
+      if (active && !busy && id !== undefined && interval() !== (timer === undefined ? 0 : waiting)) arm()
       // What the render has shown is what it would show: going over says nothing new, unless it failed.
       if (snapshot(to, opts, true) !== before) update()
     }

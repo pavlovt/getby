@@ -97,6 +97,34 @@ describe.each([
     view.unmount()
   })
 
+  it('waits anew when a render gives another `refetchInterval`, and not at all for none', async () => {
+    const { api, gets } = setup()
+    let change!: (ms: number | undefined) => void
+    const { seen, Watch } = watch(() => {
+      const [ms, set] = useState<number | undefined>(60_000)
+      change = set
+      return useQuery<Row>(api, '/todos', { refetchInterval: ms })
+    })
+    const view = show(h(Watch))
+    await vi.waitFor(() => {
+      view.flush()
+      expect(seen.query?.current).toBeDefined()
+    })
+    expect(gets()).toBe(1)
+    view.flush(() => change(5))
+    await vi.waitFor(() => {
+      view.flush()
+      expect(gets()).toBeGreaterThan(2)
+    })
+    view.flush(() => change(undefined))
+    await sleep(20)
+    view.flush()
+    const asked = gets()
+    await sleep(30)
+    expect(gets()).toBe(asked)
+    view.unmount()
+  })
+
   it('takes equal sources as one, and gives the same object while nothing changes', async () => {
     const { api, gets } = setup()
     let again!: () => void

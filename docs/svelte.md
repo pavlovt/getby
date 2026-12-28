@@ -98,7 +98,7 @@ list.current.length
 
 ## Ask again and again
 
-`refetchInterval` asks again this long after the last answer or failure, so a slow server is not asked twice at once. It asks only while the query is read and the page is shown, and catches up when the page is shown again. A function gets the data and can stop it:
+`refetchInterval` asks again this long after the last answer or failure, so a slow server is not asked twice at once. It asks only while the query is read and the page is shown, and catches up when the page is shown again. A function gets the data and can stop it: `Infinity`, or more than a timer can hold (2 147 483 647), is no interval.
 
 ```ts
 const job = query<Job>(api, () => `/jobs/${id}`, {

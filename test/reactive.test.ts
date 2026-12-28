@@ -639,6 +639,30 @@ describe('`refetchInterval` on a page', () => {
   })
 })
 
+describe('`refetchInterval` that is no time', () => {
+  it.each<[string, number | (() => number)]>([
+    ['Infinity', Number.POSITIVE_INFINITY],
+    ['more than a timer holds', 2 ** 31],
+    ['NaN', Number.NaN],
+    [
+      'a function that throws',
+      () => {
+        throw new Error('no interval')
+      },
+    ],
+  ])('%s asks once', async (_, refetchInterval) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { api, query, watch, gets } = setup()
+    const q = query<Row>(api, () => '/todos', { refetchInterval })
+    const view = watch(q)
+    await view.idle()
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    view.stop()
+    errors.mockRestore()
+    expect(gets()).toBe(1)
+  })
+})
+
 describe('`refetchOnFocus`', () => {
   /** A page whose tab can be hidden and shown, and whose network can return. */
   function page() {

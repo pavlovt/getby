@@ -107,7 +107,7 @@ function Count() {
 
 `keepPrevious` holds while the URL, the query or the body changes. With another `scope` or header the old data may be another user's, so it is not shown.
 
-`refetchInterval` asks again this long after the last answer or failure. It asks only while the component and the page are shown. A function gets the data and can stop it:
+`refetchInterval` asks again this long after the last answer or failure. It asks only while the component and the page are shown. A function gets the data and can stop it: When a later render gives another time, the wait starts again with it. `Infinity`, or more than a timer can hold (2 147 483 647), is no interval.
 
 ```tsx
 function Progress({ id }: { id: number }) {

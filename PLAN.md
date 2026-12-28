@@ -297,6 +297,8 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
 - The `onError` hooks hear of an `onResponse` hook that throws, with the error as it was thrown (no
   `mapError`), and of a failure that `staleIfError` answered.
 - An entry whose `WeakRef`s are both gone counts as another: the memory forgets the answer.
+- A `refetchInterval` above 2 147 483 647 is none, as is one whose function throws. A render that
+  gives another time than the one waited for starts the wait again.
 - `known()` gives nothing for a call with `cache: false` or `'no-store'`.
 - An entry of a store with a status outside 200 to 599, no `statusText` or a header that is not a pair
   of text counts as a miss.
