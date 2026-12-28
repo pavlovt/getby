@@ -99,10 +99,20 @@ export function copyOf(response: Response): Response {
 
 /** Another `Response` takes the place of one, and its time limit. */
 export function passOn(from: Response, to: Response): void {
-  const limit = limits.get(from)
-  if (!limit || from === to) return
+  if (from === to) return
+  // Also with no time limit: the first answer may be left unread.
+  const limit = limits.get(from) ?? { end: () => {}, copies: 1 }
   limit.first ??= from
   limits.delete(from)
+  // The other may have a limit of its own, as an answer of `api.fetch` that a hook gave has: both end.
+  const other = limits.get(to)
+  if (other) {
+    const { end } = limit
+    limit.end = () => {
+      end()
+      other.end()
+    }
+  }
   limits.set(to, limit)
 }
 
@@ -151,6 +161,19 @@ function wait(ms: number, signal: AbortSignal): Promise<void> {
       resolve()
     }, ms)
     signal.addEventListener('abort', abort, { once: true })
+  })
+}
+
+/** Waits for `task`, which does not reject, and rejects with the caller's reason when the caller aborts first. */
+function unlessAborted(task: Promise<unknown>, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    if (signal.aborted) return abort()
+    signal.addEventListener('abort', abort, { once: true })
+    void task.then(() => {
+      signal.removeEventListener('abort', abort)
+      resolve()
+    })
   })
 }
 
@@ -237,17 +260,21 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     // What the server says is over the delay of its own.
     const asked = answer && retryAfter(answer.headers)
     const own = () => (typeof delay === 'function' ? delay(attempt) : delay)
-    const ms = asked === undefined ? own() : Math.min(asked, maxRetryAfter)
-    if (onRetry) {
-      const what = answer ? { response: answer } : { error: failure }
-      try {
-        await onRetry({ attempt, request, delay: ms, ...what })
-      } catch (error) {
-        console.error(error)
+    let ms: number
+    try {
+      ms = asked === undefined ? own() : Math.min(asked, maxRetryAfter)
+      if (onRetry) {
+        const what = answer ? { response: answer } : { error: failure }
+        const told = (async () => onRetry({ attempt, request, delay: ms, ...what }))().catch((error) =>
+          console.error(error),
+        )
+        // An abort is heard while the hook runs too.
+        await unlessAborted(told, request.signal)
       }
+    } finally {
+      // Not read by now, it must be let go or its connection stays taken.
+      if (answer) letGo(answer)
     }
-    // Not read by now, it must be let go or its connection stays taken.
-    if (answer) letGo(answer)
     await wait(ms, request.signal)
   }
 }

@@ -362,12 +362,12 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     }
 
     /** How long until the next request of `refetchInterval`. 0: none. */
-    const interval = () => {
+    const interval = (report = true) => {
       let ms: number | false | undefined
       try {
         ms = typeof refetchInterval === 'function' ? refetchInterval(has ? data : undefined) : refetchInterval
       } catch (error) {
-        console.error(error)
+        if (report) console.error(error)
       }
       // A timer given more than this fires at once: the query would ask without end.
       return ms && ms > 0 && ms <= LONGEST_WAIT ? ms : 0
@@ -980,7 +980,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       sync()
       // The options may ask for another interval than the one that is waited for, or for none.
       // Counted from when the wait began, or renders that come often would put it off for ever.
-      if (active && !busy && id !== undefined && interval() !== (timer === undefined ? 0 : waiting))
+      if (active && !busy && id !== undefined && interval(false) !== (timer === undefined ? 0 : waiting))
         arm(timer === undefined ? Date.now() : since)
       // What the render has shown is what it would show: going over says nothing new, unless it failed.
       if (snapshot(to, opts, true) !== before) update()

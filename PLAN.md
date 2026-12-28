@@ -318,8 +318,7 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   the one who stored it asked for is not kept with the entry.
 - **The time limit ends with the body.** The timer of an attempt is cleared when the body has been read
   to its end (by the fetch that stores it, or by the client that parses it), when it is let go unread (a
-  retry, a `304`, a `401` that is sent again, a request behind a stale answer, an `onResponse` that
-  throws), and with the headers of a `HEAD`, of an answer without a body and of a stream. A copy of a
+  retry, a `304`, a `401` that is sent again, a request behind a stale answer), and with the headers of a `HEAD`, of an answer without a body and of a stream. A copy of a
   `401` is under the limit of the first: reading one copy to its end ends it, since every copy then has
   the whole body; letting one go ends it only when it is the last. An `onResponse` that gives another
   `Response` passes the limit on to it. A `Response` that `api.fetch` gives keeps its timer to the end,

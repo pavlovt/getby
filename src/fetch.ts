@@ -1159,7 +1159,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         request,
         entry,
       }
-      return answered(entryResponse(entry, method), info, resolved)
+      return heard(answered(entryResponse(entry, method), info, resolved), request, resolved)
     },
 
     drops: () => events.drops,

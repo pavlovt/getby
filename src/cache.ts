@@ -122,6 +122,8 @@ export function parseEntry(text: string | undefined | null): Entry | undefined {
   if (typeof text !== 'string') return undefined
   try {
     const entry = JSON.parse(text) as Entry
+    // Throws for a header or a `statusText` that no `Response` takes: such an entry is a miss too.
+    new Response(null, { statusText: entry?.statusText, headers: entry?.headers })
     const ours =
       entry?.v === 1 &&
       typeof entry.url === 'string' &&

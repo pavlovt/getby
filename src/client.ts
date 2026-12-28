@@ -179,6 +179,12 @@ const SHARED =
   'torioki: this client may be shared between visitors (it is not in a browser, and has no `cache: { shared: false }`), ' +
   'so it remembers no answers to hand over. Make a client for each request, with `cache: { shared: false }`.'
 
+/** Whether a call with this `cache` reads what is kept. */
+const reads = (cache: ClientOptions['cache']) => {
+  const mode = typeof cache === 'object' ? cache.mode : cache
+  return mode !== false && mode !== 'no-store'
+}
+
 /** An answer that can be shown again and carried: not a stream, and not bytes. */
 const carried = (data: unknown) =>
   !(
@@ -248,6 +254,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       const data = (await parsed(response, request, parse)) as T
       // Only an answer that is cached: nothing says whose another one is.
       if (memory && entry && place && carried(data)) memory.take(url, call, data, { ...place, entry }, before)
+      // The server's answer is one that is not kept: what was remembered of this call is not shown again.
+      else if (memory && !place && reads(call.cache)) memory.forget(url, call)
       return answer(data, true)
     } catch (error) {
       if (!request.signal.aborted) await fetcher.report(request, error, call)
