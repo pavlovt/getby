@@ -31,9 +31,11 @@ An API that wraps every body can be unwrapped here:
 ```ts
 const api = createClient({
   onResponse: async ({ response }) => {
-    if (!response.ok) return
+    // A `204` and an answer to a `HEAD` have no body to unwrap.
+    if (!response.ok || !response.body) return
     const { data } = await response.json()
-    return Response.json(data)
+    // With the status and the headers of the answer.
+    return Response.json(data, response)
   },
 })
 ```

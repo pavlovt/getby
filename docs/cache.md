@@ -44,6 +44,7 @@ They go in `cache`, on the client or on a call. The call's option is used in pla
 | `staleIfError` | `false` | Give a stale answer when the request fails. |
 | `tags` | none | Names for [`api.invalidate({ tags })`](invalidation.md#tags). |
 | `vary` | none | Header names whose values are part of the key, such as `accept-language`. |
+| `mode` | none | One of `fetch`'s strings (`'no-store'`, `'reload'`, `'no-cache'`, `'force-cache'`), for a call that needs it together with other options. |
 | `scope` | none | Whose data this is. See [Caching on a server](server.md). |
 | `key` | none | A function `(request) => string` in place of the built-in key. |
 | `store` | memory | Where answers are kept. Client only. See [Stores](stores.md). |

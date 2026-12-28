@@ -249,7 +249,9 @@ Vue and Angular by themselves.
   sends it, before the hook.
 - A source of a query that differs on every run by time or chance, such as `query: { t: Date.now() }`,
   asks without end.
-- On Cloudflare Workers, make the client in the request. A client shared between requests has not been tried.
+- On Cloudflare Workers a client shared between requests keeps its cache, and calls that run together
+  share one request, which belongs to the visitor who started it. Make the client in the request where
+  that matters.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
   infinite queries, devtools, entries for Next.js and Nuxt, events between tabs.
 

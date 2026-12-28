@@ -118,7 +118,7 @@ const found = await api.raw('/users/7', { ignoreResponseError: true })
 if (!found.ok) console.log(found.status, found.data)
 ```
 
-Nothing of it is cached, and `onError` does not hear of it. A query of Svelte takes a bad status as a failure whatever the client says.
+Nothing of it is cached, and `onError` does not hear of it. A query, of Svelte or of React, takes a bad status as a failure whatever the client says.
 
 ## The status and the headers too
 
