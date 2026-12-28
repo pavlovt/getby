@@ -2,13 +2,13 @@
 //
 //   pnpm website <folder of pavlovt.github.io>
 //
-// It writes projects/torioki/ there: a landing page, a page per file in docs/, the markdown of each,
-// and llms.txt and llms-full.txt. The header, with the site's navigation, is taken from the site's
+// It writes projects/torioki/ there: a landing page with the banner of the README, a page per file in
+// docs/, the markdown of each, and llms.txt and llms-full.txt. The header, with the site's navigation, is taken from the site's
 // home page, and the layout from the site's docs.css, which every project's documentation shares. It
 // fails if a link in what it wrote leads nowhere. It publishes nothing.
 // Adapted from hino/scripts/website.mjs.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
@@ -17,6 +17,7 @@ import { createHighlighter } from 'shiki'
 const GITHUB = 'https://github.com/pavlovt/torioki'
 const NPM = 'https://www.npmjs.com/package/torioki'
 const COVER = 'torioki.png?v=1'
+const BANNER = 'banner.png?v=1'
 const ORIGIN = 'https://pavlovt.github.io/'
 const SITE_DOCS = `${ORIGIN}projects/torioki/docs/`
 const TAGLINE =
@@ -211,6 +212,7 @@ await api('/reports', { cache: { staleTime: 300_000 } }) // no request for five 
     'torioki: fetch with a cache inside',
     TAGLINE,
     `<main class="wrap">
+  <img src="${BANNER}" width="2400" height="800" alt="torioki: fetch with a cache inside. Four calls in an editor: a read from the network, the same read from the cache, a write that drops it, and the read asked again." style="display: block; width: 100%; height: auto; margin-bottom: 2rem; border-radius: var(--radius); outline: 1px solid light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.16)); outline-offset: -1px;">
   <div class="hero">
     <div>
     <h1>torioki</h1>
@@ -258,6 +260,8 @@ function write(file, text) {
 }
 
 write('index.html', landing())
+// The banner of the README, which the landing page shows.
+copyFileSync(join(repo, 'docs/banner.png'), join(site, 'projects', 'torioki', 'banner.png'))
 write('docs/index.html', docsPage('README'))
 write('docs/README.md', markdownOf('README'))
 for (const { name } of pages) {
