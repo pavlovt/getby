@@ -910,8 +910,8 @@ As before: each step ends with the tests, the type check and the lint passing, a
 ## To 1.0
 
 Asked by the user on 2026-12-28, at 0.6.0, with step 15 written and not yet committed: what is missing
-for 1.0. This section is the answer. Its scope ("What is in 1.0, and what waits") and the time of step 39
-were proposed that day, and the user has not confirmed them yet.
+for 1.0. This section is the answer. The user confirmed its scope ("What is in 1.0, and what waits") the
+same day. The time of step 39, two weeks, was proposed and is not confirmed yet.
 
 ### What 1.0 promises
 
@@ -968,7 +968,8 @@ These wait for 1.x, because they add something and change nothing that is there:
 - Streams, `stream` and the chat pages (28, 31 to 33), with their review (35).
 - Everything under "Still later".
 
-If the user wants every framework in 1.0, steps 22 to 26 move before step 40. Nothing else changes.
+Confirmed by the user on 2026-12-28: Svelte, SvelteKit, React and Next.js in 1.0, the other frameworks
+in 1.x.
 
 ### Steps
 
