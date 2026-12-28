@@ -1369,6 +1369,14 @@ runs under a test (`test/coverage.test.ts` has those that were new). Some branch
 is at 45%: `pageClient` and `useClient` want the context of a Svelte render, and the browser test of
 `examples/sveltekit` runs them.
 
+### Found in step 38
+
+`docs/limits.md` against the code: `Retry-After` was no longer listed. One line was wrong since step 21 (an
+answer of a call with headers of its own is not handed over at all), and two limits that step 21 left were
+missing. Private vulnerability reporting was off for the repository; the user said to turn it on, and
+`SECURITY.md` points to it. The sizes are written by `scripts/size.mjs`, and the `package` job of CI fails
+when one is off by more than 5%.
+
 ### The apps of step 39
 
 Chosen by the user on 2026-12-28, from a look at their projects that day.

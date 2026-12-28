@@ -262,6 +262,24 @@ export const todos = resource(
 `query()` for rune files in React, Vue and Angular through re-runes is planned, and so are entries for
 Vue and Angular by themselves.
 
+## Size
+
+Each entry with all of torioki that it imports. An entry of a framework takes the client that you made, so
+it adds to `torioki`; `sveltekit` and `next` have it in them. Svelte, React and Next.js are not counted.
+There are no dependencies.
+
+<!-- sizes -->
+| Entry | Minified and gzipped |
+|---|---|
+| `torioki` | 12.2 kB |
+| `torioki/reactive` | 5.3 kB |
+| `torioki/svelte` | 5.1 kB |
+| `torioki/sveltekit` | 12.4 kB |
+| `torioki/react` | 6 kB |
+| `torioki/next` | 12.5 kB |
+| `torioki/openapi` | 1.4 kB |
+<!-- /sizes -->
+
 ## Limits
 
 - Outside a browser, a relative URL needs a `baseURL`.
@@ -276,6 +294,11 @@ Vue and Angular by themselves.
   that matters.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
   infinite queries, devtools, an entry for Nuxt, events between tabs.
+
+## Security and versions
+
+How to report a vulnerability: [SECURITY.md](SECURITY.md). What a version may change:
+[Versions](docs/versions.md).
 
 ## License
 

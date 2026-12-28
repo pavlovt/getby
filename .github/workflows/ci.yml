@@ -59,6 +59,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter torioki
+      - name: The sizes in the README
+        run: node scripts/size.mjs --check
       - run: pnpm pack --pack-destination "$RUNNER_TEMP/packed"
       - name: Install it and make a call
         run: |
