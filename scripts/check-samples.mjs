@@ -1,14 +1,19 @@
-// Type-checks the `ts` samples of the README against the source. A `ts no-check` sample is left out.
+// Type-checks the `ts` samples of the README and of docs/ against the source. A `ts no-check` sample is
+// left out.
 import { execSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
-const dir = '.tmp/readme'
+const dir = '.tmp/samples'
 rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 
-const readme = readFileSync('README.md', 'utf8').replaceAll('\r\n', '\n')
-const samples = [...readme.matchAll(/^```ts\n([\s\S]*?)^```$/gm)].map((match) => match[1])
-if (samples.length === 0) throw new Error('No samples found in README.md')
+const files = ['README.md', ...readdirSync('docs').filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)]
+const samples = files.flatMap((file) =>
+  [...readFileSync(file, 'utf8').replaceAll('\r\n', '\n').matchAll(/^```ts(?: file=\S+)?\n([\s\S]*?)^```$/gm)].map(
+    (match, index) => ({ name: `${file.replace(/\W+/g, '-')}-${index + 1}`, code: match[1] }),
+  ),
+)
+if (samples.length === 0) throw new Error('No samples found')
 
 /** What a sample uses without declaring it. */
 const context = {
@@ -20,6 +25,8 @@ const context = {
   serviceKey: 'string',
   redis: "Parameters<typeof import('hinojs/cache').redisStore>[0]",
   manifest: "import('hinojs/client').ClientManifest",
+  query: "typeof import('torioki/svelte').query",
+  selected: '{ id: number | null }',
   $state: '<T>(value: T) => T',
 }
 const types = `type User = { id: number; name: string }
@@ -27,13 +34,13 @@ type Todo = { id: number; title: string }
 type Api = Record<string, never>
 `
 
-samples.forEach((sample, index) => {
+samples.forEach(({ name: file, code: sample }) => {
   const declared = Object.entries(context)
     .filter(([name]) => new RegExp(`(?<![.\\w$])${name.replace('$', '\\$')}(?![\\w$])`).test(sample))
     .filter(([name]) => !new RegExp(`(const|let|import\\s*\\{[^}]*)\\s*\\b${name}\\b`).test(sample))
     .map(([name, type]) => `declare const ${name}: ${type}`)
     .join('\n')
-  writeFileSync(`${dir}/sample${index}.ts`, `${sample}\n${types}${declared}\nexport {}\n`)
+  writeFileSync(`${dir}/${file}.ts`, `${sample}\n${types}${declared}\nexport {}\n`)
 })
 
 writeFileSync(
@@ -47,4 +54,4 @@ writeFileSync(
   }),
 )
 execSync(`pnpm exec tsc -p ${dir}/tsconfig.json`, { stdio: 'inherit' })
-console.log(`${samples.length} samples of README.md type-check.`)
+console.log(`${samples.length} samples of README.md and docs/ type-check.`)

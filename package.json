@@ -18,7 +18,7 @@
     "type": "git",
     "url": "git+https://github.com/pavlovt/torioki.git"
   },
-  "homepage": "https://github.com/pavlovt/torioki#readme",
+  "homepage": "https://pavlovt.github.io/projects/torioki/",
   "bugs": "https://github.com/pavlovt/torioki/issues",
   "type": "module",
   "engines": {
@@ -41,9 +41,10 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && node scripts/check-readme.mjs",
+    "typecheck": "tsc --noEmit && node scripts/check-samples.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
+    "website": "node scripts/website.mjs",
     "prepack": "pnpm build"
   },
   "peerDependencies": {
@@ -61,6 +62,8 @@
     "esbuild": "^0.28.2",
     "hinojs": "^0.48.0",
     "hono": "^5.0.6",
+    "marked": "^18.4.4",
+    "shiki": "^4.8.2",
     "svelte": "^5.63.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"

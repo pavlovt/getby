@@ -12,6 +12,10 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 npm install torioki
 ```
 
+It is not on npm yet, so this works from its first npm release.
+
+**[Documentation](https://pavlovt.github.io/projects/torioki/docs/)**
+
 ## Calls
 
 ```ts
