@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node client.ts",
+    "test": "node client.ts && node typed.ts && torioki paths openapi.json -o api-paths.ts --check",
     "typecheck": "tsc -p tsconfig.json",
-    "generate": "node generate.ts && pnpm dlx openapi-typescript@7.13.0 openapi.json -o schema.d.ts"
+    "generate": "node generate.ts && pnpm dlx openapi-typescript@7.13.0 openapi.json -o schema.d.ts && torioki paths openapi.json -o api-paths.ts"
   },
   "dependencies": {
     "example-api": "workspace:*",

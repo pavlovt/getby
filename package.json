@@ -26,7 +26,11 @@
     "node": ">=22.12"
   },
   "sideEffects": false,
+  "bin": {
+    "torioki": "./bin/torioki.mjs"
+  },
   "files": [
+    "bin",
     "dist",
     "docs/*.md",
     "docs/*.txt"
@@ -35,6 +39,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./openapi": {
+      "types": "./dist/openapi.d.ts",
+      "import": "./dist/openapi.js"
     },
     "./reactive": {
       "types": "./dist/reactive.d.ts",

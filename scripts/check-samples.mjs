@@ -2,17 +2,24 @@
 // left out.
 import { execSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { pathsSource } from '../src/openapi.ts'
 
 const dir = '.tmp/samples'
 rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 // The samples of an OpenAPI client use the types of the example's document.
 copyFileSync('examples/openapi/schema.d.ts', `${dir}/schema.d.ts`)
+// And the paths that the OpenAPI page shows, as `torioki paths` writes them.
+const shown = ['sign-in', 'me', 'todos', 'todos/{id}', 'todos/{id}/comments', 'users/{userId}/avatar']
+writeFileSync(
+  `${dir}/api-paths.ts`,
+  pathsSource({ paths: Object.fromEntries(shown.map((path) => [`/api/${path}`, {}])) }),
+)
 
 const files = ['README.md', ...readdirSync('docs').filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`)]
 const samples = files.flatMap((file) =>
   [...readFileSync(file, 'utf8').replaceAll('\r\n', '\n').matchAll(/^```ts(?: file=\S+)?\n([\s\S]*?)^```$/gm)].map(
-    (match, index) => ({ name: `${file.replace(/\W+/g, '-')}-${index + 1}`, code: match[1] }),
+    (match, index) => ({ name: `${file.replace(/\W+/g, '-')}-${index + 1}`, code: match[1], file }),
   ),
 )
 if (samples.length === 0) throw new Error('No samples found')
@@ -32,19 +39,28 @@ const context = {
   selected: '{ id: number | null }',
   answers: "import('torioki').Dehydrated",
   $state: '<T>(value: T) => T',
+  apiPaths: "typeof import('./api-paths.ts').apiPaths",
 }
-const types = `type User = { id: number; name: string }
-type Todo = { id: number; title: string }
-type Api = Record<string, never>
-`
+/** On the OpenAPI page the client knows its API, except where a sample makes its own. */
+const known = { ...context, api: "import('torioki').TypedClient<import('./schema.d.ts').paths>" }
+/** The types a sample uses without declaring them. One that it declares itself is left out. */
+const types = {
+  User: '{ id: number; name: string }',
+  Todo: '{ id: number; title: string }',
+  Api: 'Record<string, never>',
+}
 
-samples.forEach(({ name: file, code: sample }) => {
-  const declared = Object.entries(context)
+samples.forEach(({ name: file, code: sample, file: page }) => {
+  const declared = Object.entries(page === 'docs/openapi.md' ? known : context)
     .filter(([name]) => new RegExp(`(?<![.\\w$])${name.replace('$', '\\$')}(?![\\w$])`).test(sample))
     .filter(([name]) => !new RegExp(`(const|let|import\\s*\\{[^}]*)\\s*\\b${name}\\b`).test(sample))
     .map(([name, type]) => `declare const ${name}: ${type}`)
     .join('\n')
-  writeFileSync(`${dir}/${file}.ts`, `${sample}\n${types}${declared}\nexport {}\n`)
+  const named = Object.entries(types)
+    .filter(([name]) => !new RegExp(`\\btype ${name}\\b`).test(sample))
+    .map(([name, type]) => `type ${name} = ${type}\n`)
+    .join('')
+  writeFileSync(`${dir}/${file}.ts`, `${sample}\n${named}${declared}\nexport {}\n`)
 })
 
 writeFileSync(
@@ -54,6 +70,7 @@ writeFileSync(
     compilerOptions: {
       paths: {
         torioki: ['../../src/index.ts'],
+        'torioki/openapi': ['../../src/openapi.ts'],
         'torioki/reactive': ['../../src/reactive.ts'],
         'torioki/svelte': ['../../src/svelte.ts'],
       },

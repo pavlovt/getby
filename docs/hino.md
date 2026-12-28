@@ -14,6 +14,8 @@ const client = createTypedClient<Api>(manifest, { fetch: api.fetch })
 
 Errors stay those of Hino's client. Streams and sockets pass through.
 
+Hino's typed client takes its types from the server's code, so it is for a front end in the same repository. A front end elsewhere gets them from the document that Hino serves: see [OpenAPI](openapi.md).
+
 ## Hino's stores
 
 Every store of `hinojs/cache` is a torioki store as it is. There is no adapter to install:

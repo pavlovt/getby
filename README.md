@@ -172,15 +172,18 @@ const client = createTypedClient<Api>(manifest, { fetch: api.fetch })
 
 Every store of `hinojs/cache` is a torioki store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
 
-A client made from an OpenAPI document takes `api.fetch` in the same way, such as
-[openapi-fetch](https://pavlovt.github.io/projects/torioki/docs/openapi/):
+With the types of an [OpenAPI document](https://pavlovt.github.io/projects/torioki/docs/openapi/), a client
+knows its API: a wrong path, parameter or body does not compile, and the type of an answer is not named.
+Hino writes such a document, so a front end in another repository gets the types of the server:
 
 ```ts
-import createTypedClient from 'openapi-fetch'
-import type { paths } from './schema.d.ts'
+import type { paths } from './schema.d.ts' // npx openapi-typescript https://api.example.com/openapi.json -o schema.d.ts
 
-const typed = createTypedClient<paths>({ baseUrl: 'https://api.example.com', fetch: api.fetch })
+const typed = createClient<paths>({ baseURL: 'https://api.example.com' })
+const todo = await typed.get('/api/todos/{id}', { params: { id: 7 } }) // { id, title, done }
 ```
+
+`npx torioki paths` writes the paths of the document as one object, to keep in a configuration.
 
 In SvelteKit, make the client in `load`, with the `fetch` of the event and the origin of the site:
 
