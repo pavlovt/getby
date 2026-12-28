@@ -5,7 +5,8 @@ torioki is an HTTP client built on `fetch`, for the browser and the server, with
 
 This file is the architecture and the steps of version 0.1.0. Each step names the model that does it. The
 project was called zapas until 0.2.0, which changed only the name. What comes after 0.2 is at the end:
-[every framework, and the server](#after-02-every-framework-and-the-server).
+[every framework, and the server](#after-02-every-framework-and-the-server). What 1.0 needs is the last
+section: [To 1.0](#to-10).
 
 ## Settled with the user
 
@@ -905,3 +906,90 @@ As before: each step ends with the tests, the type check and the lint passing, a
 | 33 | **A chat page in every app.** `/chat` in `vanilla`, `svelte`, `sveltekit`, `react`, `next`, `vue`, `nuxt`, `angular` and `re-runes`, and `examples/shared/chat.spec.ts`. | Sonnet | The same browser test passes in every app. What was awkward is listed here, as for step 12. |
 | 34 | **For assistants: the page.** `docs/for-agents.md` with checked samples, the lines to paste, a doc comment on every export and option with its test, `for-agents` first in `llms.txt`. The README and the site say where an assistant should look. | Sonnet | The wrong samples fail with the quoted errors. The live pages show it. A patch version, so that the package has the page. |
 | 35 | **Review.** Two parts. First, an independent read of steps 30 to 33: an answer of a model reaching another user through `scope: 'service'` or a missing key header, a kept answer dropped or given where it must not be, a `stream` that leaks a request, a listener or a part of an older run. Second, a test of the docs: an agent that gets only the packed package (its `docs/` and `dist/`) writes five small programs against the fake model: a kept `POST`, a stream, an SDK with `api.fetch`, a tool, a chat component. They must type-check and pass hidden tests at the first try. | Opus | A list of real problems, or none. Each program that failed names the page that misled, and Sonnet fixes the page. A problem of design goes back to Fable. |
+
+## To 1.0
+
+Asked by the user on 2026-12-28, at 0.6.0, with step 15 written and not yet committed: what is missing
+for 1.0. This section is the answer. Its scope ("What is in 1.0, and what waits") and the time of step 39
+were proposed that day, and the user has not confirmed them yet.
+
+### What 1.0 promises
+
+Before 1.0 a change that breaks something is a minor version. From 1.0 it is a major one. So 1.0 is a
+promise that these stay as they are:
+
+- What `torioki`, `torioki/reactive` and every entry of a framework that is there on that day export:
+  the names, the options, their defaults and the types.
+- The rules of "The caching fetch", "What may be stored" and "Tags and dropping", and the safety rule of
+  a server.
+- What is in a store and what a server hands over: the keys, the tags, the `Entry` and the data of
+  `dehydrate()`. Both have `v: 1`, and an entry or a hand-over with another number is not used. A later
+  format gets another number.
+
+### What stands in the way
+
+Found on 2026-12-28. The tests (424), the type check with the 78 samples of the docs, and the lint pass.
+What is missing is not in them.
+
+1. **A query still changes.** Step 18 adds to it (`select`, `refetchInterval`, `set` with a function,
+   `action` and `change`). Step 19 may change how the core reads a source in a render. Steps 17 and 20
+   are the first proof of the hand-over of a server, each with its framework.
+2. **The newer code has had no independent read.** The only review, step 8, read steps 4 and 6. Signing
+   in again, the memory of a client, `dehydrate()` and the keys of model providers in the safety rule came
+   after it. The worst that torioki can do is give one visitor's answer to another, and these are the
+   places where it could.
+3. **Nobody has used it.** Every release up to 0.6.0 has the same date, and `docs/limits.md` says that it
+   has had little use outside its own tests.
+4. **Rules that would be frozen as they are.** "What to watch for" in `docs/limits.md` has three that
+   are awkward and not decided: `api.set` and `set` of a query take the body from before an `onResponse`
+   hook that unwraps it; `peek` and `set` do not run `onRequest`; a source that differs on every run asks
+   without end, and nothing stops it.
+5. **The tests cover less than the description says.** "For the browser and the server": the browser
+   test runs in Chromium only, the rest in Node 22, 24 and 26 and in `workerd`. Firefox, WebKit, Bun and
+   Deno are not run. No coverage is measured.
+6. **The docs of a stable release.** A doc comment on every export and option, with its test (step 34).
+   No `SECURITY.md`. No page that says what a major version is. `docs/limits.md` still lists `Retry-After`
+   as missing, and 0.3.0 added it.
+
+### What is in 1.0, and what waits
+
+In 1.0: the client, the cache, `torioki/reactive`, Svelte with SvelteKit, React with Next.js, and Hino on
+both ends. Two entries that follow state in different ways (a subscriber, and `useSyncExternalStore`)
+have then passed the contract, each with server rendering.
+
+Next.js is in, although it adds an entry: `Hydrate` and the provider of `torioki/react` are proven only
+by it, as step 17 proves the hand-over for Svelte. An entry is not frozen before its server part ran.
+
+These wait for 1.x, because they add something and change nothing that is there:
+
+- Vue, Nuxt, Angular and re-runes (steps 22 to 25), with their review (26). The risk that is taken: one
+  of them needs something of the core that breaks. Then it is a major version.
+- `Cache-Control: max-age`, the store of a browser, events between tabs (27).
+- Streams, `stream` and the chat pages (28, 31 to 33), with their review (35).
+- Everything under "Still later".
+
+If the user wants every framework in 1.0, steps 22 to 26 move before step 40. Nothing else changes.
+
+### Steps
+
+As before: every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing, and a commit on
+`main`. A step that breaks something is a minor version, with a line in the changelog that begins with
+**Changed:** or **Breaking:**.
+
+The order: 15, 17, 18, 19, 20, 21, then 36 to 40, with 34 before 38. Two steps of the earlier tables
+change:
+
+- **Step 21** also reads steps 17 and 18, and the change of the safety rule of step 30. Step 26 then
+  reads only steps 23 and 24.
+- **Step 34** moves before step 38. It needs nothing of the streams: the page for assistants covers what
+  is there, and the stream steps add to it.
+
+A page of the docs that is new is also on the website and in its `sitemap.xml`.
+
+| # | Step | Model | Done when |
+|---|---|---|---|
+| 36 | **The rules that would be frozen.** Decide each of the three of point 4 above: change it, or keep it and say why. For `set` and an `onResponse` hook: either `set` takes what the caller sees, or the hook is named in the docs as the wrong place to unwrap, with the right one. For `peek` and `set`: either they run `onRequest`, or a hook that changes the URL or a `vary` header fails where it can be seen. For a source that never settles: a query that went over to a new source many times in a row without an answer stops, with an error that names the cause. Then one read of every default of the options table. What is under "Settled with the user" and "Also settled" is not opened again. | Fable | Each rule is changed, with its tests, or is under "Choices made in step 36" with the reason. Ask the user before a change that breaks a call that works today. |
+| 37 | **Where it runs.** Firefox and WebKit in `examples/shared/playwright.config.ts`. The scripts of `examples/node` under Bun and under Deno, a job of CI for each. Coverage of `src/` with vitest, and the lines of `src/fetch.ts`, `src/cache.ts` and `src/memory.ts` that no test runs: a test for each, or a line here that says why not. | Sonnet | CI passes with them. What fails because of the browser or the runtime, and not of torioki, is in `docs/limits.md` with its cause. The coverage is written here. |
+| 38 | **The docs of a stable release.** `SECURITY.md`: how to report, and what counts first (an answer that reaches another visitor). A page "Versions": what 1.0 promises, as above, what a major version is, and that a store may hold entries of an older version. A test that an entry and a hand-over with another `v` are not used. `docs/limits.md` read line by line against the code, `Retry-After` among them. The sizes of the entries in the README, from a script that CI runs. | Sonnet | The files are there, the samples compile, and the live pages show them. |
+| 39 | **Real use.** One app of the user's that is not an example runs on torioki, with a cache on a server or with server rendering if it has one, for two weeks or longer. What was awkward or broke is listed here under "Found in real use", as for step 12, and is fixed or goes to step 36's list. | The user picks the app. Sonnet moves it and fixes what is small; a problem of design goes to Fable. | The list is here, and nothing on it is open. `docs/limits.md` no longer says that torioki has had little use. |
+| 40 | **The last read, and 1.0.0.** An independent read of `dist/*.d.ts` and the docs as one: a name that does not fit the others, two options that do the same, a type that is exported and should not be, an `unknown` that could be a type, a rule that the docs and the code say differently. Then the changelog, the README, the website, the tag and the release. | Opus reads. Sonnet fixes and releases. | A list of real problems, or none, and none open. Ask the user before the release: 1.0.0 is theirs to call. |
