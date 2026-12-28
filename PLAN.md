@@ -276,7 +276,9 @@ only in `api.set`, which is how Hino wants a cache filled.
 ## The parsed client
 
 - **Answer.** By `responseType`, or by content type: JSON types give the parsed value (an empty body
-  gives `undefined`), `text/*` and XML give a string, anything else a `Blob`. 204, 205 and `HEAD` give
+  gives `undefined`), `text/*` and XML give a string, anything else a `Blob`. `text/event-stream`, `application/x-ndjson` and
+  `application/jsonl` give the stream, because they may have no end. An answer with no content type and an
+  empty body gives `undefined`. 204, 205 and `HEAD` give
   `undefined`.
 - **Errors.** A status outside 200 to 299, a network failure, a timeout or a body that cannot be parsed
   throws a `ZapasError` with `kind` (`'http'`, `'network'`, `'timeout'`, `'parse'`), `status`,

@@ -205,6 +205,9 @@ interface Body {
   replayable: boolean
 }
 
+/** Gives an error to the `onError` hooks. */
+type Report = (error: unknown, ofStore?: boolean) => Promise<void>
+
 interface Located extends Place {
   ttl: number
 }
@@ -489,7 +492,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     body: Body,
     resolved: Resolved,
     previous: Entry | undefined,
-    report: (error: unknown) => Promise<void>,
+    report: Report,
   ): Flight {
     const { key, tags, ttl } = located
     const flight: Flight = { tags, old: false, promise: undefined as never }
@@ -503,7 +506,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         try {
           await mine?.(value)
         } catch (error) {
-          await report(error)
+          await report(error, true)
         }
       }
       try {
@@ -511,7 +514,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           try {
             fill = await store.claim(key, ttl, tags)
           } catch (error) {
-            await report(error)
+            await report(error, true)
           }
         }
         const asked = previous !== undefined && addConditions(request.headers, previous)
@@ -560,7 +563,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     request: Request,
     body: Body,
     resolved: Resolved,
-    report: (error: unknown) => Promise<void>,
+    report: Report,
   ): Promise<Result & { kept: boolean }> {
     const live = (response: Response, kept: boolean) => ({
       response,
@@ -645,9 +648,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     const map = (error: unknown) => (options.mapError ? options.mapError(error, request) : error)
     // It runs behind the call as well, where nobody would catch what a `mapError` throws.
-    const report = async (error: unknown) => {
+    // A failure of the store is not one of the call: it is given as it is.
+    const report = async (error: unknown, ofStore = false) => {
       try {
-        await reportTo(hooks.onError, request, map(error), options)
+        await reportTo(hooks.onError, request, ofStore ? error : map(error), options)
       } catch (failure) {
         console.error(failure)
       }
@@ -668,7 +672,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
               : dropTags(namespace, drops, (path) => resolveUrl(path, options.baseURL ?? url.origin)),
           )
         } catch (error) {
-          await report(error)
+          await report(error, true)
         }
       }
     } catch (error) {

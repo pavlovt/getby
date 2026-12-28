@@ -113,7 +113,10 @@ const NO_BODY = [204, 205, 304]
 /** A new `Response` for each caller: a body can be read once. */
 export function entryResponse(entry: Entry, method = 'GET'): Response {
   const empty = method === 'HEAD' || NO_BODY.includes(entry.status)
-  return new Response(empty ? null : entry.body, {
+  // A string body gives a `Response` a `content-type` that the answer did not have.
+  const typed = entry.headers.some(([name]) => name === 'content-type')
+  const body = typed ? entry.body : entry.body === '' ? null : new TextEncoder().encode(entry.body)
+  return new Response(empty ? null : body, {
     status: entry.status,
     statusText: entry.statusText,
     headers: entry.headers,

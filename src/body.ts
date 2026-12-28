@@ -1,0 +1,61 @@
+import { ZapasError } from './errors.js'
+
+export type ResponseType = 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream'
+
+export interface ParseOptions {
+  /** By the content type when left out. */
+  responseType?: ResponseType
+  /** In place of `JSON.parse`, for dates or big numbers. */
+  parseJson?: (text: string) => unknown
+}
+
+const JSON_TYPE = /^(application\/json|[^/]+\/[^/]+\+json)$/
+const TEXT_TYPE = /^(text\/.+|application\/xml|[^/]+\/[^/]+\+xml)$/
+/** These have no end to wait for, so they are given as they come. */
+const STREAM_TYPE = /^(text\/event-stream|application\/(x-ndjson|jsonl))$/
+
+/** Reading the body failed: the time limit or the network. An abort by the caller stays as it is. */
+export function failureOf(error: unknown, request: Request, response?: Response): unknown {
+  if (request.signal.aborted || error instanceof ZapasError) return error
+  const kind = (error as { name?: unknown } | undefined)?.name === 'TimeoutError' ? 'timeout' : 'network'
+  return new ZapasError(kind, request, { response, cause: error })
+}
+
+/** The value of an answer. Rejects with a `ZapasError` when the body cannot be read or parsed. */
+export async function parseAnswer(
+  response: Response,
+  request: Request,
+  options: ParseOptions,
+): Promise<unknown> {
+  const { parseJson = JSON.parse } = options
+  if (request.method === 'HEAD' || response.status === 204 || response.status === 205) return undefined
+  const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
+  const as =
+    options.responseType ??
+    (STREAM_TYPE.test(type)
+      ? 'stream'
+      : JSON_TYPE.test(type)
+        ? 'json'
+        : TEXT_TYPE.test(type)
+          ? 'text'
+          : 'blob')
+  if (as === 'stream') return response.body ?? undefined
+
+  let read: string | Blob | ArrayBuffer
+  try {
+    if (as === 'blob') read = await response.blob()
+    else if (as === 'arrayBuffer') read = await response.arrayBuffer()
+    else read = await response.text()
+  } catch (error) {
+    throw failureOf(error, request, response)
+  }
+  // An answer that says nothing about itself and holds nothing, as a 201 often does.
+  if (!options.responseType && !type && (read as Blob).size === 0) return undefined
+  if (as !== 'json') return read
+  if (read === '') return undefined
+  try {
+    return parseJson(read as string)
+  } catch (error) {
+    throw new ZapasError('parse', request, { response, data: read, cause: error })
+  }
+}
