@@ -306,6 +306,15 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   lifetime (the larger of `gcTime` and `staleTime`), with the new `storedAt` and the names it had. Not on
   every `304`: that is a write to Redis for each. The lifetime is the caller's, as for every write: what
   the one who stored it asked for is not kept with the entry.
+- **The time limit ends with the body.** The timer of an attempt is cleared when the body has been read
+  to its end (by the fetch that stores it, or by the client that parses it), when it is let go unread (a
+  retry, a `304`, a `401` that is sent again, a request behind a stale answer, an `onResponse` that
+  throws), and with the headers of a `HEAD`, of an answer without a body and of a stream. A copy of a
+  `401` is under the limit of the first: reading one copy to its end ends it, since every copy then has
+  the whole body; letting one go ends it only when it is the last. An `onResponse` that gives another
+  `Response` passes the limit on to it. A `Response` that `api.fetch` gives keeps its timer to the end,
+  as before: nothing says when the caller has read it. `timeout` is above 0 and at most 2 147 483 647,
+  or the call throws a `TypeError`, as it is and not through `mapError`.
 - `vary` and `tags` are joined, not replaced: the lists of the client, of `create()` and of the call are
   one list without repeats, and so are those of a query's options and of the `cache` of its source. A
   longer `vary` can only miss; a shorter one gave the answer of another language. No layer can take a

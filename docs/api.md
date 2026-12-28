@@ -48,7 +48,7 @@ Of a client and of a call.
 | `params` | none | The values of `{id}` and the like in the URL. See [path parameters](calls.md#path-parameters). |
 | `body` | none | A plain object or an array is sent as JSON. |
 | `fetch` | the global one | The function that makes the request. |
-| `timeout` | none | Milliseconds for one attempt. |
+| `timeout` | none | Milliseconds for one attempt: above 0, and at most 2 147 483 647. |
 | `retry` | `0` | A number, or `{ attempts, delay, statuses, methods }`. |
 | `onUnauthorized` | none | Runs on a `401`, once for all who wait; the call is then sent once more. |
 | `ignoreResponseError` | `false` | A bad status is given as any answer, not thrown. |

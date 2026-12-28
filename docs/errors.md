@@ -39,6 +39,10 @@ const api = createClient({ timeout: 10_000 }) // milliseconds
 
 `timeout` is for one attempt. With `retry: 2`, a call may take three times that, and the waits between.
 
+The limit covers the body as well as the headers, and ends when the body has been read. For a `Response` of `api.fetch` it runs to its end, because you read that body: a body that is still coming then fails with a `TimeoutError`. A stream (`text/event-stream`, lines of JSON) has no limit after its headers.
+
+`timeout` is a number above 0, and at most 2 147 483 647 (about 24 days). A call with another value throws a `TypeError`.
+
 ## Retries
 
 There are no retries unless you set them:

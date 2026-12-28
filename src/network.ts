@@ -41,6 +41,59 @@ const METHODS = ['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS']
 /** A body of one of these has no end to wait for, so the time limit ends with the headers. */
 const STREAMS = /^\s*(text\/event-stream|application\/(x-ndjson|jsonl))\b/i
 
+/** The longest wait of a timer. */
+const LONGEST = 2_147_483_647
+
+/** The time limit of an answer whose body is still to be read, and how many copies of it there are. */
+interface Limit {
+  end: () => void
+  copies: number
+}
+const limits = new WeakMap<Response, Limit>()
+
+/** The body was read to its end, so every copy of it has all of it: the time limit ends. */
+export function finished(response: Response): void {
+  limits.get(response)?.end()
+}
+
+/** Lets a body go that is not read, or its connection stays taken. The time limit ends with the last copy. */
+export function letGo(response: Response): void {
+  response.body?.cancel().catch(() => {})
+  const limit = limits.get(response)
+  if (!limit) return
+  limits.delete(response)
+  if (--limit.copies === 0) limit.end()
+}
+
+/** A copy under the same time limit. */
+export function copyOf(response: Response): Response {
+  const copy = response.clone()
+  const limit = limits.get(response)
+  if (limit) {
+    limit.copies++
+    limits.set(copy, limit)
+  }
+  return copy
+}
+
+/** Another `Response` takes the place of one, and its time limit. */
+export function passOn(from: Response, to: Response): void {
+  const limit = limits.get(from)
+  if (!limit || from === to) return
+  limits.delete(from)
+  limits.set(to, limit)
+}
+
+/** Throws for a `timeout` that no timer can wait for. */
+export function checkTimeout(timeout: unknown): void {
+  if (timeout === undefined) return
+  if (typeof timeout !== 'number' || !(timeout > 0) || timeout > LONGEST) {
+    throw new TypeError(
+      `torioki: \`timeout\` is ${String(timeout)}. It is a number of milliseconds above 0, at most ${LONGEST}.`,
+    )
+  }
+}
+
 const backoff = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000)
 
 /** How long the server asks to wait, in milliseconds, or nothing when it does not say. */
@@ -94,7 +147,8 @@ async function once(
       () => limit!.abort(new DOMException(`The request took longer than ${timeout} ms`, 'TimeoutError')),
       timeout,
     )
-    // The limit also covers reading the body, so the timer stays. It must not keep Node running.
+    // The limit also covers reading the body, so the timer stays until the body is read or let go.
+    // It must not keep Node running.
     ;(timer as { unref?: () => void }).unref?.()
   }
   const signal = limit && AbortSignal.any([caller, limit.signal])
@@ -102,7 +156,11 @@ async function once(
   try {
     // Called on its own: the browser's `fetch` refuses to be called as a method of another object.
     const response = await (fetcher ? fetcher(request, init) : fetch(request, init))
-    if (STREAMS.test(response.headers.get('content-type') ?? '')) clearTimeout(timer)
+    if (timer !== undefined) {
+      const bodiless = response.body === null || request.method === 'HEAD'
+      if (bodiless || STREAMS.test(response.headers.get('content-type') ?? '')) clearTimeout(timer)
+      else limits.set(response, { end: () => clearTimeout(timer), copies: 1 })
+    }
     return response
   } catch (error) {
     clearTimeout(timer)
@@ -118,6 +176,7 @@ async function once(
  */
 export async function send(request: Request, options: NetworkOptions = {}): Promise<Response> {
   const { fetch: fetcher, timeout, retry = 0, replayable = true } = options
+  checkTimeout(timeout)
   const {
     attempts,
     delay = backoff,
@@ -146,8 +205,7 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
       const response = await once(last ? request : request.clone(), fetcher, timeout, options.extras)
       if (last || !statuses.includes(response.status)) return response
       asked = retryAfter(response.headers)
-      // Not read, so it must be let go or its connection stays taken.
-      response.body?.cancel().catch(() => {})
+      letGo(response)
     } catch (error) {
       if (last || request.signal.aborted) throw error
     }

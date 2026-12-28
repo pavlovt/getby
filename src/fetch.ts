@@ -27,7 +27,7 @@ import {
   writeTags,
 } from './cache.js'
 import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
-import { type Fetch, type Retry, send } from './network.js'
+import { checkTimeout, copyOf, type Fetch, finished, letGo, passOn, type Retry, send } from './network.js'
 import { fillPath, type Params } from './path.js'
 import { memoryStore, type Store, type StoreFill } from './store.js'
 
@@ -654,9 +654,18 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   async function answered(response: Response, info: CacheInfo, resolved: Resolved): Promise<Response> {
     const { request, cached, stale } = info
     let given = remember(response, info)
-    for (const hook of resolved.hooks.onResponse) {
-      const other = await hook({ request, response: given, cached, stale, options: resolved.options })
-      if (other instanceof Response) given = remember(other, info)
+    try {
+      for (const hook of resolved.hooks.onResponse) {
+        const other = await hook({ request, response: given, cached, stale, options: resolved.options })
+        if (!(other instanceof Response)) continue
+        // What was read of the first is in the other, or will be: the time limit ends with it.
+        passOn(given, other)
+        given = remember(other, info)
+      }
+    } catch (error) {
+      // Nobody gets it now.
+      letGo(given)
+      throw error
     }
     return given
   }
@@ -741,7 +750,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
         const shared = family.shared || resolved.cache.options.shared === true
         if (asked && previous && response.status === 304) {
-          response.body?.cancel().catch(() => {})
+          letGo(response)
           const entry: Entry = { ...previous, storedAt: Date.now(), ...named }
           // The server says now that the answer may not be kept: it is given this once.
           if (!keepable(response.headers, shared)) {
@@ -766,10 +775,17 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
           if (response.status !== 304) await forget()
           const spare =
-            response.status === 401 && resolved.options.onUnauthorized ? response.clone() : undefined
+            response.status === 401 && resolved.options.onUnauthorized ? copyOf(response) : undefined
           return { type: 'live', response, spare }
         }
-        const text = method === 'HEAD' || response.body === null ? '' : await response.text()
+        let text = ''
+        if (method !== 'HEAD' && response.body !== null) {
+          try {
+            text = await response.text()
+          } finally {
+            finished(response)
+          }
+        }
         const entry: Entry = {
           v: 1,
           url: request.url,
@@ -842,7 +858,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
             const behind = new Request(request.body ? request.clone() : request, { signal: null })
             void start(located, behind, body, resolved, entry, report).promise.then(async (outcome) => {
               if (outcome.type === 'failed') await report(outcome.error)
-              if (outcome.type === 'live') outcome.response.body?.cancel().catch(() => {})
+              if (outcome.type === 'live') letGo(outcome.response)
             })
           }
           return from(entry, true, true)
@@ -882,7 +898,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
       if (outcome.type === 'live') {
         if (!running) return live(outcome.response, true)
-        if (outcome.spare) return live(outcome.spare.clone(), true)
+        if (outcome.spare) return live(copyOf(outcome.spare), true)
         // An answer that is not stored has one body, and it is the starter's.
         return live(await network(request, resolved, body), true)
       }
@@ -941,6 +957,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   async function fetchIt(input: FetchInput, init?: FetchOptions): Promise<Response> {
     const resolved = optionsOf(input, init)
     const { options, hooks } = resolved
+    // Here, and not where it is used: a mistake of the caller is no failure of the network.
+    checkTimeout(options.timeout)
     const signIn = options.onUnauthorized || undefined
     const renewal = signIn && renewalOf(signIn)
     // Read before the headers are made: a sign-in that ends from here on is newer than them.
@@ -962,14 +980,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       let answer = await run(request, body, resolved, report)
       if (signIn && renewal && answer.response.status === 401 && body.replayable) {
         const refused = answer.response
-        const context = { request, response: refused.clone(), options }
+        const context = { request, response: copyOf(refused), options }
         if (
           await until(
             renew(renewal, seen, () => signIn(context), report),
             request.signal,
           )
         ) {
-          refused.body?.cancel().catch(() => {})
+          letGo(refused)
           ;({ request, body } = await prepare(input, resolved))
           answer = await run(request, body, resolved, report)
         }

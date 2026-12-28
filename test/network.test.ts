@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type Fetch, send } from '../src/network.js'
+import { createClient } from '../src/index.js'
+import { copyOf, type Fetch, finished, letGo, send } from '../src/network.js'
 
 afterEach(() => vi.useRealTimers())
 
@@ -156,5 +157,151 @@ describe('send', () => {
 
   it.each([-1, 1.5, Number.NaN])('refuses retry %s', async (retry) => {
     await expect(send(get(), { fetch: answers(), retry })).rejects.toThrow('`retry`')
+  })
+})
+
+describe('the time limit of a call', () => {
+  const timeout = 30_000
+  const client = (fetch: Fetch, cache: boolean) =>
+    createClient({ baseURL: 'http://test', fetch, timeout, cache: cache && { shared: false } })
+  const kinds = [
+    ['kept', true],
+    ['not kept', false],
+  ] as const
+
+  it.each(kinds)('ends when the body has been read (%s)', async (_, cache) => {
+    vi.useFakeTimers()
+    const api = client(async () => Response.json({ n: 1 }), cache)
+    expect(await api('/a')).toEqual({ n: 1 })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each(kinds)(
+    'ends for an answer that is an error, and for one that cannot be parsed (%s)',
+    async (_, cache) => {
+      vi.useFakeTimers()
+      const broken = { headers: { 'content-type': 'application/json' } }
+      const api = client(
+        async (request) =>
+          request.url.endsWith('/a') ? Response.json({ no: 1 }, { status: 404 }) : new Response('{', broken),
+        cache,
+      )
+      await expect(api('/a')).rejects.toMatchObject({ status: 404 })
+      await expect(api('/b')).rejects.toMatchObject({ kind: 'parse' })
+      expect(vi.getTimerCount()).toBe(0)
+    },
+  )
+
+  it.each(kinds)('ends for each try of a call that was sent again (%s)', async (_, cache) => {
+    vi.useFakeTimers()
+    let tries = 0
+    const api = client(
+      async () => (tries++ === 0 ? new Response('busy', { status: 503 }) : Response.json({ n: 1 })),
+      cache,
+    )
+    const done = api('/a', { retry: { attempts: 1, delay: 10 } })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(await done).toEqual({ n: 1 })
+    expect(tries).toBe(2)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each(kinds)(
+    'ends with the headers of a HEAD, and of an answer without a body (%s)',
+    async (_, cache) => {
+      vi.useFakeTimers()
+      const api = client(
+        async (request) => new Response(null, { status: request.method === 'HEAD' ? 200 : 204 }),
+        cache,
+      )
+      await api.head('/a')
+      await api.fetch('/a', { method: 'HEAD' })
+      await api.fetch('/b')
+      await api.delete('/b')
+      expect(vi.getTimerCount()).toBe(0)
+    },
+  )
+
+  it('ends for a `304`', async () => {
+    vi.useFakeTimers()
+    const api = client(
+      async (request) =>
+        request.headers.has('if-none-match')
+          ? new Response(null, { status: 304 })
+          : Response.json({ n: 1 }, { headers: { etag: '"1"' } }),
+      true,
+    )
+    await api('/a')
+    expect(await api('/a')).toEqual({ n: 1 })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ends when a hook gave another `Response` that was read', async () => {
+    vi.useFakeTimers()
+    const api = client(async () => Response.json({ n: 1 }), false)
+    const onResponse = async ({ response }: { response: Response }) =>
+      Response.json({ ...(await response.json()), more: true })
+    expect(await api('/a', { onResponse })).toEqual({ n: 1, more: true })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ends when a hook throws, and nobody gets the answer', async () => {
+    vi.useFakeTimers()
+    const cancel = vi.fn()
+    const body = new ReadableStream({ cancel })
+    const api = client(async () => new Response(body), false)
+    const onResponse = () => {
+      throw new Error('mine')
+    }
+    await expect(api.fetch('/a', { onResponse })).rejects.toThrow('mine')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(cancel).toHaveBeenCalled()
+  })
+
+  it('still covers a body that is slow', async () => {
+    vi.useFakeTimers()
+    const slow: Fetch = async (_, init) =>
+      new Response(
+        new ReadableStream({
+          start: (controller) =>
+            init!.signal!.addEventListener('abort', () => controller.error(init!.signal!.reason)),
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      )
+    for (const cache of [true, false]) {
+      const done = client(slow, cache)('/a')
+      const failed = expect(done).rejects.toMatchObject({ name: 'ToriokiError', kind: 'timeout' })
+      await vi.advanceTimersByTimeAsync(timeout)
+      await failed
+    }
+  })
+
+  it('stays while a copy of the answer is still to be read', async () => {
+    vi.useFakeTimers()
+    const response = await send(get(), { fetch: async () => new Response('x'), timeout })
+    const copy = copyOf(response)
+    letGo(response)
+    expect(vi.getTimerCount()).toBe(1)
+    expect(await copy.text()).toBe('x')
+    finished(copy)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('stays for a `Response` that `api.fetch` gives to be read', async () => {
+    vi.useFakeTimers()
+    const api = client(async () => Response.json({ n: 1 }), false)
+    const response = await api.fetch('/a')
+    expect(vi.getTimerCount()).toBe(1)
+    expect(await response.json()).toEqual({ n: 1 })
+  })
+
+  it.each([0, -1, Number.NaN, Infinity, 2_147_483_648, '5'])('refuses a timeout of %s', async (value) => {
+    const fetch = answers()
+    const api = createClient({ baseURL: 'http://test', fetch })
+    const asked = api('/a', { timeout: value as number })
+    await expect(asked).rejects.toThrow(TypeError)
+    await expect(asked).rejects.toThrow('`timeout`')
+    await expect(send(get(), { fetch, timeout: value as number })).rejects.toThrow(TypeError)
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

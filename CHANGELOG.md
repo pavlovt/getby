@@ -8,6 +8,9 @@
 - With a `staleTime` of 0, a `304` stores the answer again when more than half of its lifetime is over. An answer that was confirmed every minute was still removed after its `gcTime`, with its `ETag`, and then sent whole.
 - A `POST` whose call asks for the cache (`cache: true` or cache options) no longer drops its path and its parent when it could not be kept: the cache switched off, no `scope` on a server, or no SHA-256. It drops what `invalidates` names.
 - The safety rule of a server also sees `x-auth-token`, `x-access-token` and `x-session-token`.
+- The timer of `timeout` ends when the body has been read or let go. It stayed until its time was over for every call that had answered, so a busy server held thousands of them. A `Response` of `api.fetch` keeps it, as before.
+- `timeout` must be above 0 and at most 2 147 483 647, or the call throws a `TypeError`. Such a value ended the call at once.
+- An `onResponse` hook that throws lets the body of the answer go.
 - An entry of a shared store that is damaged (a status that is none, headers that are not pairs) is a miss, where it made the call throw.
 
 ## 0.11.0 (2026-12-28)

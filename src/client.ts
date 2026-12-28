@@ -4,6 +4,7 @@ import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
 import { createMemory, type Dehydrated, type Known } from './memory.js'
+import { finished } from './network.js'
 import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } from './typed.js'
 
 /** The options of a client and of a call. */
@@ -203,6 +204,17 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     }
   }
 
+  /** The value of an answer. Its time limit ends here, unless the value is the body itself. */
+  async function parsed(response: Response, request: Request, parse: ParseOptions): Promise<unknown> {
+    let data: unknown
+    try {
+      data = await parseAnswer(response, request, parse)
+      return data
+    } finally {
+      if (data !== response.body) finished(response)
+    }
+  }
+
   async function raw<T>(url: FetchInput, call: ClientOptions = {}): Promise<RawResponse<T>> {
     const before = memory ? fetcher.changes().count : 0
     const response = await fetcher.fetch(url, { ...call, mapError: failureOf })
@@ -224,7 +236,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       if (!response.ok) {
         let data: unknown
         try {
-          data = await parseAnswer(response, request, parse)
+          data = await parsed(response, request, parse)
         } catch (error) {
           if (request.signal.aborted) throw error
           // The status is what matters: a body that cannot be parsed is given as it came.
@@ -233,7 +245,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         if (!ignores(call)) throw new ToriokiError('http', request, { response, data })
         return answer(data as T, false)
       }
-      const data = (await parseAnswer(response, request, parse)) as T
+      const data = (await parsed(response, request, parse)) as T
       // Only an answer that is cached: nothing says whose another one is.
       if (memory && entry && place && carried(data)) memory.take(url, call, data, { ...place, entry }, before)
       return answer(data, true)
