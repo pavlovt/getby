@@ -660,3 +660,188 @@ The examples of the AI integration are in its own section.
 Infinite and paged queries. Devtools. Suspense and `use()` in React, and streaming from the server.
 The Pages Router of Next.js beyond `<Hydrate>`, which it can use as it is. Upload and download progress.
 Record and replay.
+
+## AI integration
+
+Asked by the user on 2026-12-28. It is two things, and both are kept.
+
+1. **torioki in an app that calls a language model.** Streamed answers, an answer kept by the body of its `POST`, rate limits, the tools of an agent, the official SDKs, a chat page in every framework, Hino on the server.
+2. **torioki for an AI coding assistant that writes code with it.** `llms.txt`, a page of rules, the docs inside the package, as Hino and re-runes do.
+
+torioki stays a fetch client with no dependencies. Almost all of this is examples, rules and docs. The code that is added: one reactive function (`stream`), three header names in the safety rule, and one header for retries.
+
+### What is there already, and what was checked
+
+- **`api.fetch` is the `fetch` of an SDK.** Type-checked against `openai` 7.82, `@anthropic-ai/sdk` 1.25, the AI SDK (`@ai-sdk/openai` 4.0, `typeof globalThis.fetch`) and the HTTP transport of `@modelcontextprotocol/sdk` 1.32. The SDKs call it without `this`, which works.
+- **An answer of a `POST` is kept by its body**, when the call has `cache: true` or cache options. An SDK never gives those, so its `fetch` is a wrapper of one line:
+
+```ts
+const model = createClient({ invalidates: false }) // a model call changes nothing on the server
+const openai = new OpenAI({
+  maxRetries: 0, // one side retries, not both
+  fetch: (input, init) => model.fetch(input, { ...init, cache: { staleTime: 3_600_000, scope: 'service' } }),
+})
+```
+
+- **A stream is never stored**, and the time limit ends with its headers (`src/network.ts`). `api.post` gives the stream for `text/event-stream` and for lines of JSON.
+
+### What it needs from other steps
+
+- **Step 13:** `Retry-After`, with a cap. Add `retry-after-ms`, which OpenAI and Anthropic send; it wins over `Retry-After`. Not in the defaults: `529` (Anthropic's "overloaded") and `POST`. A model client says `retry: { attempts: 3, methods: ['POST'], statuses: [429, 500, 502, 503, 504, 529] }`. A model call that is sent twice is paid twice and changes nothing else.
+- **Step 18:** `createAction`. `stream` below is an action whose answer comes in parts: its first argument, `run`, `pending` and `error` mean the same.
+- **Step 28:** the reader. This section needs this shape; step 28 may choose other names:
+
+```ts
+import { readEvents, readLines } from 'torioki'
+
+interface ServerEvent { event: string; data: string; id?: string; retry?: number }
+function readEvents(from: Response | ReadableStream<Uint8Array>): AsyncIterable<ServerEvent>
+function readLines<T = unknown>(from: Response | ReadableStream<Uint8Array>, parse?: (line: string) => T): AsyncIterable<T>
+```
+
+  - `data` is text, not parsed: OpenAI ends a stream with `data: [DONE]`, which is not JSON.
+  - Comments and events without data are skipped. `event` is `'message'` when the server names none.
+  - Leaving the loop closes the connection.
+  - An abort is thrown as it is. A connection that is lost in the middle throws a `ToriokiError` of kind `'network'`.
+
+### Public API
+
+One function is new. It is in `torioki/reactive` as `createStream(createSubscriber)`, and in each entry: `stream` in `torioki/svelte`, `torioki/vue`, `torioki/angular` and the three of re-runes, `useStream` in `torioki/react`.
+
+```ts
+function stream<Input, Part, Value = Part[]>(
+  api: Client,
+  open: (input: Input, signal: AbortSignal) => AsyncIterable<Part> | PromiseLike<AsyncIterable<Part>>,
+  options?: {
+    initial?: Value                              // [] when left out
+    reduce?: (value: Value, part: Part) => Value // adds the part to the list when left out
+  },
+): Stream<Input, Value>
+
+interface Stream<Input, Value> {
+  readonly current: Value   // what has come so far
+  readonly pending: boolean // from run() until the stream ends
+  readonly error: unknown   // what the last run threw; `current` stays
+  run(input: Input): Promise<Value> // the whole value; it never rejects
+  stop(): void              // ends the request; `current` stays
+  reset(): void             // stops, and `current` is `initial` again
+}
+```
+
+```ts
+const answer = stream(
+  api,
+  async (question: string, signal) => readEvents(await api.post('/chat', { question }, { signal })),
+  { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+)
+```
+
+How it works:
+
+- A new `run` aborts the one before. A part of an older run is never taken.
+- `stop()` and `reset()` abort with the signal that `open` got. A stopped run resolves with what had come.
+- It stops when a query of that framework would: the last reader goes, or the component does.
+- A failure is in `error`, and `current` keeps what came. Nothing is tried again by itself: half an answer cannot be continued.
+- `current` changes at most once for the parts that one read of the network brought.
+- The messages of a conversation are the app's own state. The example keeps them in a list.
+
+Two small changes in the client:
+
+- **The safety rule also sees `x-api-key`, `api-key` and `x-goog-api-key`.** Today a call with `x-api-key` (Anthropic's header) is stored on a shared server with no `scope`. This changes behaviour: such a call is no longer cached until it has a `scope` or a `key`. It gets a line in the changelog and a minor version.
+- **`retry-after-ms`**, as said under step 13.
+
+### The rules
+
+What is kept:
+
+- A `POST` to a model only when the call says so. Its key has the URL, the `scope`, the `vary` headers and a hash of the body and its content type. The model, the messages and the temperature are in the body, so they are in the key.
+- Only an answer with a status of 200 to 299. A `429` or an error body is never stored.
+- A header that changes the answer and is not a credential, such as `anthropic-version` or `OpenAI-Organization`, goes in `vary`.
+
+What is never kept:
+
+- A streamed answer: not in the store, not in the client's memory, not in `dehydrate()`. The `current` of a `stream` is only in that object.
+- A call that names state on the provider's side by an id: a thread, a `previous_response_id`, a file that may change. The same body would then give another answer.
+- A call whose tools do something, or search the web.
+
+Whose answer is whose, on a shared server:
+
+- **The call from your server to the provider.** The key is the service's, so `scope: 'service'` is right when the answer depends on nothing but the body. It is wrong when a header says who asks.
+- **Your own route**, such as `/chat` behind a cookie. `scope` is the user's id, when the route adds anything of the user that the body does not show: a system prompt, their documents, a memory. When in doubt, the user's id.
+- **In a browser** the memory is one visitor's, as always.
+
+Also:
+
+- A model client has `invalidates: false`. Without it, every call that is not cached drops the kept answers of the same path, and every stream is such a call.
+- With a temperature above 0 a kept answer is one of many. "Try again" is `cache: 'reload'`.
+- A provider's key is never in the code of a browser. The browser calls your route, and the examples do it that way.
+- Only one side retries: the SDK with `maxRetries`, or torioki with `retry`.
+
+### Examples
+
+All of them run in CI with no key and no network. `examples/ai` has its own `package.json`, so the root package gets no SDK.
+
+**The fake model, `examples/ai/model`.** A plain Hono app, given to a client as `fetch: model.request`, so no port is opened. It is not a Hino app: `data: [DONE]` is not JSON, and Hino's `@Sse()` writes JSON. It speaks three wire formats:
+
+- OpenAI's: `POST /v1/chat/completions`, also streamed, and `POST /v1/embeddings`.
+- Anthropic's: `POST /v1/messages`, streamed as named events.
+- Lines of JSON: `POST /api/chat`, as Ollama.
+
+Its answer is a function of the last message, word by word, with no chance and no clock. Words in the message make it misbehave: `[429 x2]` (with `retry-after-ms`), `[529]`, `[cut]` (the connection ends in the middle), `[slow]`, `[tool search open]` (it asks for a tool). `model.calls` says what it got, and whether a client closed a stream.
+
+| Folder | Shows | Tested by |
+|---|---|---|
+| `ai/model` | The fake model | The real `openai` and `@anthropic-ai/sdk` read its answers and its streams |
+| `ai/node` | Scripts, one for each subject: `cache-answer` (a `POST` kept by its body, embeddings, "try again"), `rate-limit` (`429`, `retry-after-ms`, `529`, an `Idempotency-Key`), `usage` (a hook that adds up the tokens; a kept answer costs none), `stream-events`, `stream-lines`, `stop` (an abort in the middle) | Two equal calls make one request; the wait is the header's; the model sees the stream closed |
+| `ai/sdk` | `openai`, `@anthropic-ai/sdk` and the AI SDK, each with `api.fetch` as its `fetch` | Each SDK reads a kept answer; a stream passes through untouched; a `429` is tried again by one side only |
+| `ai/tools` | An agent loop whose tools call `examples/api` through torioki: a read with `staleTime` is asked once however often the model wants it, a write drops it, a `ToriokiError` becomes text for the model. And the MCP client with `fetch: api.fetch` against Hino's `mcp()` | The number of requests the API got; the text the model got for a `404` |
+| `ai/server` | Hino on the server: `POST /chat` with `@Sse()` streams from the model through a torioki client and passes the abort on; `POST /summary` is kept in a Hino store with `scope: 'service'`; `POST /advice` is kept for each user | `app.request`: two users never get each other's advice; a client that leaves ends the call to the model |
+| a `/chat` page in `vanilla`, `svelte`, `sveltekit`, `react`, `next`, `vue`, `nuxt`, `angular` and `re-runes` | `stream` in each framework, on the route of `ai/server`, which `examples/api` mounts | `examples/shared/chat.spec.ts`, the same for all: the text comes in parts, Stop stops and the server sees it, a second question ends the first, a `429` shows an error and the next try works, leaving the page ends the request, the HTML of the server has no answer |
+
+### For coding assistants
+
+- **`docs/llms.txt`** is made from the lists of `docs/README.md` by `scripts/llms.mjs`, as in Hino. It is committed, and a test fails when it is not what would be written. `llms-full.txt` is made by the build. `scripts/website.mjs` uses the same functions for the copies on the site, which it writes already.
+- **The docs are in the package**: `files` gets `docs/*.md` and `docs/*.txt`. An assistant reads `node_modules/torioki/docs/`, which matches the version in use. The examples are not in the package: they are apps, with lock files. `docs/examples.md` lists them by task, with links to GitHub at the version's tag.
+- **`docs/for-agents.md`**, "torioki for agents": the rules in short, then for each habit the code it writes, what happens, and the code to write. The habits are those of axios, ofetch and TanStack Query:
+  - no `.json()` and no `.data` on an answer;
+  - `api.post(url, body, options)`, not `{ body }`;
+  - no query keys, no `queryFn`, no provider in a browser;
+  - `current`, not `data`; the source is a function in Svelte, Vue and Angular, and a value in React;
+  - a write drops by itself, so no `invalidateQueries` after it;
+  - retries are off until `retry` is set;
+  - a `POST` is kept only with cache options on the call;
+  - a cache on a server needs a `scope`, and a module's client never renders a page there;
+  - a stream is read with the reader, and never kept.
+- Every sample of that page is type-checked by `scripts/check-samples.mjs`. A wrong one is checked too: it has to fail with the error the page quotes.
+- The page ends with a few lines to paste into `AGENTS.md`, `CLAUDE.md` or an editor's rules. They say where the docs are and name the five rules that are broken most. One page, not a file for each tool.
+- **Types.** Every export and every option has a doc comment with one line of use, because an assistant reads `dist/*.d.ts`. A test fails when one has none.
+
+### Left out, and why
+
+- **No `torioki/ai`, no adapters for providers, no types of messages or tool calls, no `useChat`, no counting of tokens, no checking of structured answers.** That is an AI SDK. The formats change every few months, and the official SDKs take `api.fetch`. Reading a provider's parts is three lines, and the examples show them.
+- **No kept or replayed streams.** An entry is one text with an end, and a stream has parts in time. The fake model covers the tests. It belongs with "Record and replay", later.
+- **No cache by meaning** (a similar prompt gives a kept answer). It needs embeddings and a search, and it gives wrong answers.
+- **No limit on calls at once, and no queue.** `Retry-After` covers a rate limit. For more there is `hinojs/resilience`.
+- **No continuing of a stream that was cut.** No provider can. A feed with ids is continued in step 28.
+- **No time limit for a stream that goes quiet.** The caller's signal ends it. Later, if asked for.
+- **No WebSocket or realtime APIs.**
+- **No test with a real model in CI.** It needs a key and money. Hino's `eval/` can be used for torioki later. Step 35 does a small one with no key.
+- **No MCP server for torioki's docs.** `llms.txt` and the package's docs do the same with nothing to run.
+
+### Steps
+
+As before: each step ends with the tests, the type check and the lint passing, and a commit. The order, among steps 12 to 28:
+
+- 29 right after step 12, so that every later page is in `llms.txt` by itself.
+- 30 right after step 14. It needs step 13.
+- 31 to 35 after step 28, in this order. They need the reader (28), `createAction` (18) and every framework's entry (19 to 25).
+
+| # | Step | Model | Done when |
+|---|---|---|---|
+| 29 | **For assistants: the files.** `scripts/llms.mjs` with `--check`, taken from Hino's; `docs/llms.txt` committed; `llms-full.txt` from the build; `scripts/website.mjs` uses the same functions. `docs/*.md` and `docs/*.txt` in `files`. `docs/examples.md`, the examples by task, which each later step adds to. | Sonnet | The test of `llms.txt` passes. `npm pack --dry-run` lists the docs. The site's `llms.txt` is the same text. A patch version, because the package changes. |
+| 30 | **Models, without streams.** The safety rule sees `x-api-key`, `api-key` and `x-goog-api-key`. `retry-after-ms`, if step 13 did not add it. `examples/ai/model`. `examples/ai/node`: `cache-answer`, `rate-limit`, `usage`. `examples/ai/sdk`. `examples/ai/tools`. `docs/ai.md`, "With language models": the wrapper, the rules above, rate limits, tools. | Sonnet | A test for each of the three headers, with and without a `scope`. The real SDKs read the fake model. Each script has a test that counts the requests. If Hino's `mcp()` cannot be mounted in `examples/api`, the MCP script is left out and the report says so. A minor version. Step 21 reads the change of the safety rule too. |
+| 31 | **Models, with streams.** `examples/ai/node`: `stream-events`, `stream-lines`, `stop`. The stream cases of `examples/ai/sdk`. `examples/ai/server`, mounted in `examples/api`. The streams part of `docs/ai.md`. | Sonnet | The tests of the table above. The model sees every stream closed that a client left. |
+| 32 | **`stream`.** `createStream` in `src/reactive.ts`, exported by `torioki/reactive` and by every entry (`useStream` in React). Cases in `test/contract.ts`. Its part of each framework's page. | Fable | The contract passes with every entry, in React also in `StrictMode`. Cases: a second `run` ends the first and none of its parts is shown, `stop`, `reset`, a failure in the middle keeps what came, the last reader goes, nothing of it is in `dehydrate()`, one change for one read. A minor version. |
+| 33 | **A chat page in every app.** `/chat` in `vanilla`, `svelte`, `sveltekit`, `react`, `next`, `vue`, `nuxt`, `angular` and `re-runes`, and `examples/shared/chat.spec.ts`. | Sonnet | The same browser test passes in every app. What was awkward is listed here, as for step 12. |
+| 34 | **For assistants: the page.** `docs/for-agents.md` with checked samples, the lines to paste, a doc comment on every export and option with its test, `for-agents` first in `llms.txt`. The README and the site say where an assistant should look. | Sonnet | The wrong samples fail with the quoted errors. The live pages show it. A patch version, so that the package has the page. |
+| 35 | **Review.** Two parts. First, an independent read of steps 30 to 33: an answer of a model reaching another user through `scope: 'service'` or a missing key header, a kept answer dropped or given where it must not be, a `stream` that leaks a request, a listener or a part of an older run. Second, a test of the docs: an agent that gets only the packed package (its `docs/` and `dist/`) writes five small programs against the fake model: a kept `POST`, a stream, an SDK with `api.fetch`, a tool, a chat component. They must type-check and pass hidden tests at the first try. | Opus | A list of real problems, or none. Each program that failed names the page that misled, and Sonnet fixes the page. A problem of design goes back to Fable. |
