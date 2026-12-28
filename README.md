@@ -1,0 +1,204 @@
+# zapas
+
+An HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
+"Запас" is Bulgarian for a reserve kept for later.
+
+- **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
+- **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
+- **It is reactive.** `query()` for Svelte 5 gives `current`, `loading` and `error`.
+- **It runs anywhere `fetch` does**, and has no dependencies.
+
+```powershell
+npm install zapas
+```
+
+## Calls
+
+```ts
+import { createClient } from 'zapas'
+
+const api = createClient({
+  baseURL: 'https://api.example.com',
+  headers: async () => ({ authorization: `Bearer ${await token()}` }),
+  timeout: 10_000,
+  retry: 2,
+  cache: { staleTime: 60_000 },
+})
+
+const users = await api<User[]>('/users', { query: { page: 1 } })
+const made = await api.post<User>('/users', { name: 'Ada' }) // and /users is dropped from the cache
+const full = await api.raw<User[]>('/users') // data, status, headers, cached, stale
+```
+
+`get`, `head` and `delete` take `(url, options)`. `post`, `put` and `patch` take `(url, body, options)`.
+A plain object or an array is sent as JSON.
+
+There are no retries unless you set `retry`, and no time limit unless you set `timeout`.
+
+### Errors
+
+```ts
+import { ZapasError } from 'zapas'
+
+try {
+  await api.post('/users', { email: 'taken@example.com' })
+} catch (error) {
+  if (error instanceof ZapasError && error.status === 409) {
+    console.log(error.kind, error.data) // 'http', and the parsed body of the response
+  }
+}
+```
+
+`kind` is `'http'`, `'network'`, `'timeout'` or `'parse'`. An abort by you is thrown as it is.
+
+## The cache
+
+A client keeps answers in memory. With `staleTime` at `0`, which is the default, every call still goes to
+the network: the cache then shares identical requests that run together and revalidates by `ETag`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `staleTime` | `0` | For how long, in milliseconds, an answer is given without a request. |
+| `gcTime` | `300_000` | For how long an answer is kept after it was stored. |
+| `staleWhileRevalidate` | `false` | Give a stale answer at once, and fetch behind it. |
+| `staleIfError` | `false` | Give a stale answer when the request fails. |
+| `tags` | none | Names for `api.invalidate({ tags })`. |
+| `vary` | none | Header names whose values are part of the key, such as `accept-language`. |
+| `scope` | none | Whose data this is: a string or a function. Part of the key. |
+| `store` | memory | Where answers are kept. |
+
+```ts
+await api('/reports', { cache: { staleTime: 300_000, tags: ['reports'] } })
+await api('/users', { cache: false }) // not this time
+api.cache.enabled = false // not at all, until you set it back
+
+await api.invalidate('/users') // /users with any query, and everything below it
+await api.invalidate({ tags: ['reports'] })
+await api.invalidate() // everything
+
+const kept = await api.peek<User[]>('/users') // { data, stale, storedAt }, never a request
+await api.set('/users/7', { id: 7, name: 'Ada' }) // write an answer by hand
+```
+
+Only `GET` and `HEAD` are kept. A `POST` that reads, such as a search, is kept when the call says
+`cache: true`. Only text answers are kept (JSON, text, XML).
+
+**What a write drops.** After a successful `POST`, `PUT`, `PATCH` or `DELETE`, the answers at and below its
+path are dropped, and those of its parent path: `PATCH /users/7` drops `/users/7` and the lists at `/users`.
+`invalidates: false` stops that, and `invalidates: ['/reports']` names what to drop in its place.
+
+### On a server: one user's answer must never reach another
+
+A client on a server serves many users from one cache. So outside a browser, a request that has an
+`authorization` or `cookie` header is **not cached** unless you say whose it is with `scope`:
+
+```ts
+await api('/orders', {
+  headers: { authorization: `Bearer ${userToken}` },
+  cache: { scope: userId, staleTime: 30_000 },
+})
+```
+
+The same holds for a `fetch` that may add cookies that zapas cannot see: one given to `create()` or to a
+call, or one given together with a `store`. A service that calls another API with one key for everyone says so:
+
+```ts
+import { redisStore } from 'hinojs/cache'
+
+const rates = createClient({
+  baseURL: 'https://rates.example.com',
+  headers: { authorization: `Bearer ${serviceKey}` },
+  cache: { store: redisStore(redis, { prefix: 'zapas:' }), scope: 'service', staleTime: 60_000 },
+})
+```
+
+`cache: { shared: false }` turns this rule off. Do not set it on a store that several users share.
+
+## Svelte
+
+```ts
+// todos.svelte.ts
+import { query } from 'zapas/svelte'
+
+export const filter = $state({ status: 'all' })
+
+export const todos = query<Todo[]>(api, () => ({ url: '/todos', query: { status: filter.status } }), {
+  staleTime: 5000,
+  keepPrevious: true,
+})
+```
+
+```svelte
+<script lang="ts">
+  import { filter, todos } from './todos.svelte.js'
+</script>
+
+<button onclick={() => (filter.status = 'open')}>Open only</button>
+{#if todos.error}<p role="alert">Failed to load</p>{/if}
+{#each todos.current ?? [] as todo (todo.id)}
+  <li>{todo.title}</li>
+{:else}
+  <li>{todos.loading ? 'Loading' : 'Nothing yet'}</li>
+{/each}
+```
+
+The second argument is the source. It runs again when the state it reads changes. Give a URL, or an object
+with `url` and the options of a call, or `null`, `undefined` or `false` for "do not fetch yet".
+
+- Nothing is fetched until something reads the query.
+- A stale answer is shown at once, and fetched again behind it.
+- Queries of one URL share their answer. A write or `api.invalidate` fetches them again.
+- `refetch()`, `invalidate()` and `set(value)` do what they say. `invalidate()` drops the path with any query.
+- Options: `initial`, `keepPrevious`, `refetchOnFocus`, `max` (50 kept answers), and the cache options.
+
+## With Hino
+
+[Hino](https://github.com/pavlovt/hino)'s typed client takes a `fetch`. Give it `api.fetch`, and typed calls get
+the cache, the shared requests, the time limit and the retries:
+
+```ts
+import { createClient as createTypedClient } from 'hinojs/client'
+
+const client = createTypedClient<Api>(manifest, { fetch: api.fetch })
+```
+
+`api.fetch` behaves as `fetch` does: a status of 400 or above is a `Response`, not an error.
+
+Every store of `hinojs/cache` is a zapas store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
+
+In SvelteKit, make the client in `load`, with the `fetch` of the event and the origin of the site:
+
+```ts
+export async function load(event: { url: URL; fetch: typeof fetch }) {
+  const api = createClient({ baseURL: event.url.origin, fetch: event.fetch })
+  return { users: await api<User[]>('/api/users') }
+}
+```
+
+## With re-runes
+
+zapas works as the fetcher of [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md):
+
+```ts no-check
+export const todos = resource(
+  () => filter.status,
+  (status, { signal }) => api<Todo[]>('/todos', { query: { status }, signal }),
+)
+```
+
+`query()` for React, Vue and Angular through re-runes is planned.
+
+## Limits
+
+- Outside a browser, a relative URL needs a `baseURL`.
+- With an `onResponse` hook that unwraps the body, `api.set` and `query.set` take the body as the server
+  sends it, before the hook.
+- A source of a query that differs on every run by time or chance, such as `query: { t: Date.now() }`,
+  asks without end.
+- On Cloudflare Workers, make the client in the request. A client shared between requests has not been tried.
+- Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
+  infinite queries, optimistic updates, devtools, server rendering helpers, events between tabs.
+
+## License
+
+MIT

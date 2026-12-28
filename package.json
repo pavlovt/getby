@@ -41,7 +41,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && node scripts/check-readme.mjs",
     "lint": "biome check .",
     "format": "biome check --write .",
     "prepack": "pnpm build"
