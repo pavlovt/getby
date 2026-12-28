@@ -1,0 +1,378 @@
+# zapas: plan
+
+zapas is an HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
+"Запас" is Bulgarian for a reserve kept for later.
+
+This file is the architecture and the steps of version 0.1.0. Each step names the model that does it.
+
+## Settled with the user
+
+- Calls return the parsed body, as ofetch does. Nobody calls `.json()`.
+- The cache is comparable to TanStack Query's, with far less to write: no query keys, no query
+  functions, no provider. It can be switched off, for a client, for a call, and while the app runs.
+- The API borrows from ofetch and axios.
+- The first reactive adapter is for Svelte 5.
+- zapas works with Hino (`D:\work\hino`) on the front end and the back end, and with re-runes
+  (`D:\work\small\re-runes`).
+- `resource` of re-runes stays as the small built-in. Later re-runes points to zapas where it now points to
+  TanStack Query.
+- The glue lives in zapas, as subpaths with optional peer dependencies.
+- 0.1.0 is: the client, the cache with a memory store, the Svelte adapter, and Hino's stores working as
+  zapas stores.
+- The repository is public on GitHub, `pavlovt/zapas`, from the first commit. npm at 0.1.0.
+
+## Also settled
+
+Proposed while writing this plan, and confirmed by the user on 2026-12-28.
+
+1. **No retries by default.** ofetch retries once. `retry: 2` on the client turns them on.
+2. **`api.post(url, body, options)`**, as in axios, and not `api.post(url, { body })`.
+3. **The cache is on by default with `staleTime: 0`.** A plain call still goes to the network every
+   time. What it gives at once: identical calls that run together share one request, `ETag` answers are
+   revalidated, and reactive queries of one URL share their answer.
+4. **No `zapas/hino` adapter.** The store type of zapas has the shape of Hino's `CacheStore`, so
+   `memoryStore`, `redisStore` and the Durable Objects store of Hino are zapas stores as they are. This
+   replaces the "Hino store adapter" that was agreed.
+5. **`gcTime` counts from when an answer was stored**, not from when it was last used as in TanStack
+   Query. A store such as Redis only knows a lifetime from the write.
+6. **No axios `interceptors` alias in 0.1.** An axios interceptor gets a config object and zapas hooks get
+   a `Request`, so an alias would look the same and behave differently.
+7. **Only text bodies are cached in 0.1** (JSON, text, XML). Binary answers pass through.
+
+## The three layers
+
+```
+query(api, source)          reactive: current, loading, error      zapas/svelte
+api(url, options)           parsed body, errors, shortcuts         zapas
+api.fetch(input, init)      a caching fetch: Request in, Response out
+```
+
+Each layer only calls the one below. The cache is in the lowest layer, so everything above it, and
+any library that takes a `fetch` (Hino's typed client), gets it.
+
+## Public API
+
+```ts
+import { createClient } from 'zapas'
+
+const api = createClient({
+  baseURL: 'https://api.example.com',
+  headers: async () => ({ authorization: `Bearer ${await token()}` }), // or a plain object
+  timeout: 10_000,
+  retry: 2,
+  cache: { staleTime: 60_000 },
+})
+
+const users = await api<User[]>('/users', { query: { page: 1 } }) // parsed
+const made = await api.post<User>('/users', { name: 'Ada' })        // drops what is kept of /users
+const full = await api.raw<User[]>('/users')                        // { data, status, headers, cached, stale, ... }
+const response = await api.fetch('/users')                          // a Response, as fetch gives
+
+await api.invalidate('/users')                // /users and everything below it
+await api.invalidate({ tags: ['reports'] })
+await api.invalidate()                        // everything this client stored
+const kept = await api.peek<User[]>('/users') // { data, stale, storedAt } or undefined; never a request
+await api.set('/users/7', user)               // write an answer by hand
+const off = api.subscribe((event) => {})      // 'set' and 'invalidate' events
+api.cache.enabled = false                     // off while the app runs
+
+const forRequest = api.create({ fetch: event.fetch }) // same store and events, other defaults
+```
+
+Shortcuts: `get`, `head`, `delete` take `(url, options)`; `post`, `put`, `patch` take `(url, body, options)`.
+
+### Options
+
+Of the client and of a call (the call wins; headers and hooks are merged):
+
+| Option | Default | Meaning |
+|---|---|---|
+| `baseURL` | none | Relative URLs are resolved against it. In a browser, the page's origin otherwise. |
+| `headers` | none | An object, a `Headers`, or a function that gives one (may be async). The client's function runs for every call. |
+| `query` | none | An object added to the URL. `undefined` and `null` values are left out, an array repeats the name. |
+| `body` | none | A plain object or array is sent as JSON with `content-type: application/json`. Anything `fetch` takes passes through. |
+| `fetch` | the global one | The function that makes the request. SvelteKit: `event.fetch`. Tests: `app.request`. |
+| `timeout` | none | Milliseconds for one attempt. |
+| `retry` | `0` | A number, or `{ attempts, delay, statuses, methods }`. |
+| `responseType` | by content type | `'json'`, `'text'`, `'blob'`, `'arrayBuffer'`, `'stream'`. |
+| `parseJson` | `JSON.parse` | For dates or big numbers. |
+| `cache` | on, see below | `false`, `true`, cache options, or one of fetch's own strings. |
+| `invalidates` | `'auto'` | What a write drops: `'auto'`, `false`, or a list of what `api.invalidate` takes. |
+| `onRequest`, `onResponse`, `onError` | none | Hooks. A function or a list. |
+| every other `RequestInit` field | | Passed to `fetch`: `method`, `signal`, `credentials`, `mode`, ... |
+
+Cache options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `store` | `memoryStore()` | Where answers are kept. Client only. |
+| `staleTime` | `0` | For how long an answer is given without a request, in milliseconds. |
+| `gcTime` | `300_000` | For how long an answer is kept after it was stored. The store's lifetime is the larger of this and `staleTime`, at most 24 days. |
+| `staleWhileRevalidate` | `false` | Give a stale answer at once and fetch behind it. |
+| `staleIfError` | `false` | Give a stale answer when the request fails. |
+| `tags` | none | Names for `api.invalidate({ tags })`. |
+| `vary` | none | Header names whose values are part of the key, such as `accept-language`. Not for credentials. |
+| `scope` | none | A string, or a function that gives one: whose data this is (a user id, a tenant). Part of the key. |
+| `shared` | `true` outside a browser | The store may be read for more than one user. Client only. |
+| `namespace` | `'zapas'` | Begins every key and tag. Two clients on one store need two. Client only. |
+| `maxBodySize` | `2_000_000` | Larger answers are not kept. Characters of text. Client only. |
+| `key` | none | A function `(request) => string` in place of the built-in key. |
+
+`cache` as one of fetch's strings: `'no-store'` skips the cache stage, `'reload'` does not read but
+stores, `'force-cache'` gives what is kept whatever its age. The string also goes to `fetch`.
+
+## The caching fetch, step by step
+
+`api.fetch(input, init)`. `input` is a string, a `URL` or a `Request`, as for `fetch`.
+
+1. **Build.** Merge the defaults with `init`, resolve the URL, add `query`, merge the headers, make a
+   `Request`. Run `onRequest`; a hook may return another `Request`.
+2. **Is the cache stage on?** Not when the client has `cache: false`, `api.cache.enabled` is false, or the
+   call has `cache: false` or `'no-store'`. Then: network (step 6), then step 8.
+3. **Can this request be cached?**
+   - `GET` and `HEAD`: yes. Another method: only when the call itself has `cache: true` or cache options,
+     and its body is a string, a `URLSearchParams` or was made JSON by zapas. A hash of the body is then
+     part of the key.
+   - **The safety rule.** With `shared` true, a request that has an `authorization`, `cookie` or
+     `proxy-authorization` header is not cached unless a `scope` or a `key` is given. One user's
+     answer must never reach another. In a browser `shared` is false: the memory is one visitor's.
+   - Not cacheable: network (step 6), then step 8.
+4. **Key.** `namespace`, `scope`, the method, the URL without its fragment and with the query sorted by
+   name (stable, so repeated names keep their order), the values of the `vary` headers, the body hash.
+5. **Read.** `store.get(key)`. A store that throws counts as a miss.
+   - Fresh (`now < storedAt + staleTime`, and not `'reload'`): answer from the cache. Done.
+   - `'force-cache'` and there is an answer: give it. Done.
+   - Stale with `staleWhileRevalidate`: give it now, and run step 6 behind it; a failure there is only
+     reported to `onError`.
+   - Otherwise go on, and remember the stale answer as `previous`.
+6. **One request per key.** A map of key to the running request. A caller that finds one waits for it and
+   gets its own `Response` made from the same stored answer. Otherwise it starts one:
+   1. `fill = await store.claim(key, ttl, tags)`, before the request. A `set`, `delete` or dropped tag
+      while the request runs makes the claim worthless, so an answer that was old before it was stored
+      is not kept.
+   2. With `previous`: send `If-None-Match` for its `ETag` and `If-Modified-Since` for its
+      `Last-Modified`, unless the caller set them.
+   3. Network, with the timeout and the retries.
+   4. `304` with `previous`: the answer is `previous` with a new `storedAt`. It is written again only when
+      `staleTime` is above 0 (with 0 the write would change nothing). Otherwise `fill()` with no value.
+   5. An answer that may be stored (below): read the text, `fill(json)`, send a `set` event, answer from
+      the entry.
+   6. An answer that may not be stored: `fill()`, and the caller who started gets the live `Response`.
+      Callers who waited make their own request.
+   7. A failure with `previous` and `staleIfError`: give `previous`, marked stale. Otherwise reject, for
+      the callers who waited too.
+   8. Always take the request out of the map.
+7. **Network.** For each attempt: the caller's signal and a timeout signal together (`AbortSignal.any`),
+   then `fetch`. Try again after a network error or a status of 408, 425, 429, 500, 502, 503 or 504, when
+   the method is `GET`, `HEAD`, `PUT`, `DELETE` or `OPTIONS` (or is in `retry.methods`), the body can be
+   sent again, and the caller did not abort. Wait `min(1000 * 2 ** attempt, 30_000)` ms between attempts
+   by default.
+8. **A write drops what it made old.** After a 2xx answer to a request that is not `GET` or `HEAD` and was
+   not cached itself, with the cache stage on: `'auto'` drops every answer at or below the URL's path, and
+   the answers of its parent path alone (any query). `POST /users` drops `/users` and below;
+   `PATCH /users/7` drops `/users/7` and below, and the lists at `/users`. The drop is awaited before the
+   answer is given. If the store fails here the answer is still given, and the failure goes to `onError`.
+9. **`onResponse`**, for every answer, with `cached` and `stale`. Then return.
+
+`api.fetch` behaves as `fetch` does: a status of 400 or above is a `Response`, not an error. A network
+failure rejects with what `fetch` threw, a timeout with a `TimeoutError`, an abort with the caller's
+reason. `cacheInfo(response)` gives `{ cached, stale, storedAt }` for a `Response` of `api.fetch`.
+A `Response` made from the cache has an empty `url`: the platform does not let it be set.
+
+### What may be stored
+
+All of these hold:
+
+- the status is 200 to 299, and not 206;
+- the content type is `application/json`, ends in `+json`, is `text/*` except `text/event-stream`, is
+  `application/xml` or ends in `+xml`; or there is no body (204, `HEAD`). `application/x-ndjson` and
+  `application/jsonl` are streams and are never stored;
+- `content-length`, when there is one, and the text that was read are within `maxBodySize`;
+- the answer has no `Cache-Control: no-store`;
+- with `shared` true: no `Set-Cookie`, and no `Cache-Control: private`.
+
+An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt }`.
+Freshness is worked out by the reader, with the reader's `staleTime`.
+
+### Tags and dropping
+
+Every entry has these tags, each beginning with the namespace:
+
+- the namespace itself;
+- `under:` for the origin and for each prefix of the path, the whole path included;
+- `exact:` for the whole path;
+- `tag:` for each name in `tags`.
+
+Paths are without a trailing slash. `api.invalidate('/users')` drops `under:<origin>/users`;
+`{ exact: '/users' }` drops that path with any query; `{ tags }` drops the names; no argument drops the
+namespace. A pattern is a path, not a glob: Hino's stores drop by tag without searching keys, and a tag
+costs the same for one entry as for a million.
+
+`api.invalidate` rejects when the store fails: the old answer may still be there. It sends an
+`invalidate` event with the tags. `api.set` writes with `store.set`, which in Hino means "this value
+changed", and sends a `set` event. Events stay in the process, among a client and those made with
+`create()`.
+
+## The store
+
+The same shape as `CacheStore` in `D:\work\hino\src\cache\store.ts`. Values are JSON text.
+
+```ts
+export type StoreFill = (value?: string) => void | PromiseLike<void>
+
+export interface Store {
+  get(key: string): string | undefined | PromiseLike<string | undefined>
+  set(key: string, value: string, ttl: number, tags: readonly string[]): void | PromiseLike<void>
+  delete(key: string): void | PromiseLike<void>
+  deleteTags(tags: readonly string[]): void | PromiseLike<void>
+  claim(key: string, ttl: number, tags: readonly string[]): StoreFill | PromiseLike<StoreFill>
+}
+```
+
+`memoryStore({ max = 1000 })` of zapas follows Hino's: a `Map` in the order of use, entries with an end,
+a set of claims that `set`, `delete` and `deleteTags` empty. zapas fills with `claim` and writes with `set`
+only in `api.set`, which is how Hino wants a cache filled.
+
+## The parsed client
+
+- **Answer.** By `responseType`, or by content type: JSON types give the parsed value (an empty body
+  gives `undefined`), `text/*` and XML give a string, anything else a `Blob`. 204, 205 and `HEAD` give
+  `undefined`.
+- **Errors.** A status outside 200 to 299, a network failure, a timeout or a body that cannot be parsed
+  throws a `ZapasError` with `kind` (`'http'`, `'network'`, `'timeout'`, `'parse'`), `status`,
+  `statusText`, `data` (the parsed error body), `response`, `request` and `cause`. Its message is the
+  method, the URL and the status. An abort by the caller is thrown as it is.
+- **`api.raw`** gives `{ data, status, statusText, headers, url, ok, cached, stale, response }`.
+- **`api.peek`** reads the store and parses. It never makes a request.
+- **Hooks.** `onRequest({ request, options })` may return a `Request`.
+  `onResponse({ request, response, cached, stale, options })` may return a `Response`.
+  `onError({ request, error })` only looks. The client's hooks run before the call's.
+
+## The reactive layer
+
+```ts
+import { query } from 'zapas/svelte'
+
+const todos = query(api, () => ({ url: '/todos', query: { status: filter.status } }), { keepPrevious: true })
+const user = query(api, () => (id ? `/users/${id}` : null)) // null, undefined, false: do not fetch
+
+todos.current   // the data, or `initial`
+todos.loading   // a request runs or is about to
+todos.error     // what the last request threw; the data stays
+await todos.refetch()
+await todos.invalidate()  // drops this path with any query, so every page and filter of the list
+await todos.set(value)    // writes the cache: every query of this URL shows it
+```
+
+The names are those of `resource` in re-runes. Options: `initial`, `keepPrevious`, `refetchOnFocus`,
+`max` (50 kept answers), and the cache options of a call.
+
+`src/reactive.ts` exports `createQuery(createSubscriber)`. It uses nothing of a framework but that one
+function, which has the same shape in `svelte/reactivity` (Svelte 5.7 and later) and in
+`@re-runes/*/reactivity`. `src/svelte.ts` is `export const query = createQuery(createSubscriber)`.
+
+How it works:
+
+- **Lazy.** Nothing is fetched until something reads it where reads are followed (a template, a
+  `$derived`, an `$effect`). A read elsewhere gives what is known and starts nothing.
+- **A getter** calls `subscribe()`, then runs the source, so the reader follows the state that the source
+  reads. It works out the key. When the key is another one: abort the running request, show the answer
+  kept for the new key (or `initial`, or the previous data with `keepPrevious`), and start loading in a
+  microtask. A getter never calls `update()` itself: Svelte refuses a state change inside a `$derived`.
+- **Loading a key.** First `api.peek`: an answer that is kept is shown at once, even a stale one. Then,
+  when there was none or it is stale, `api(...)` with the query's signal. `loading` is true until it ends.
+  Only the answer of the newest request is taken.
+- **Events.** While it has readers it listens to `api.subscribe`: a `set` for its key gives the new data,
+  an `invalidate` that names one of its tags fetches again with the old data still shown.
+- **`refetch()`** always makes a request (`cache: 'reload'`), and its promise never rejects.
+- **The last reader goes.** The running request is aborted, the answers stay, the listener stops. The
+  next reader checks again.
+- **`refetchOnFocus`.** While read: when the tab is shown again or the network returns, fetch if stale.
+- **On the server** nothing starts, and `current` is `initial`. Helpers for server rendering are later.
+
+Tests: the logic of `reactive.ts` with a small `createSubscriber` written for the test, and the Svelte
+entry in a `*.svelte.test.ts` file with `$effect.root` and `flushSync`, with
+`@sveltejs/vite-plugin-svelte` in the vitest config and `resolve.conditions: ['browser']`, so that
+Svelte's client runtime runs.
+
+## With Hino
+
+- **Front end.** `createClient<Api>(manifest, { fetch: api.fetch })`. Hino's client calls
+  `fetch(input, init)` and keeps its own `ClientError`; `api.fetch` gives it the cache, shared requests,
+  the timeout and the retries of the zapas client's defaults. Streams and sockets are not touched.
+- **SvelteKit.** In `load`, `api.create({ fetch: event.fetch })`. For a cache on the server, make the
+  client in the request: `createClient({ fetch: event.fetch, cache: { shared: false } })`.
+- **Back end.** A service that calls another API makes a client with `cache: { store }`, where `store`
+  is any `CacheStore` of Hino: `redisStore(redis, { prefix: 'zapas:' })`, a Durable Objects store, or
+  none for memory. A key that is the same for every user, such as a service's API key, needs
+  `scope: 'service'`, because of the safety rule.
+- **Later, in Hino:** a way to get the URL of a typed call without sending it, for reactive queries over
+  the typed client; a plugin that gives a client by injection.
+
+## With re-runes
+
+- **Now:** zapas is the fetcher inside `resource`.
+- **After 0.1:** `zapas/react`, `zapas/vue` and `zapas/angular`, each
+  `createQuery(createSubscriber)` with the function of `@re-runes/<framework>/reactivity`.
+- **To check first:** the getter runs the source while a component renders. `resource` of re-runes follows
+  its source in an effect of its own (`packages/core/src/resource.ts`). If re-runes does not follow state
+  that is read in a getter during a render, `createQuery` gets a second function to be given, an effect.
+
+## Not in 0.1
+
+Record and replay (Memento's idea). Stores for the browser that survive a reload. Checking answers
+with Standard Schema. A mode that follows the server's `Cache-Control`. `Retry-After`. Infinite and
+paged queries, optimistic updates, devtools, server rendering helpers. Events between tabs. Caching
+binary answers. Keeping `current` the same object when a refetch gives the same text.
+
+## The project
+
+Copy Hino's setup (`D:\work\hino`): pnpm, `"type": "module"`, TypeScript with the same strict options,
+Biome with the same style (single quotes, no semicolons, 110 columns), vitest, Node 22.12 or later, MIT
+with the same holder as Hino's `LICENSE`, and the versions of Hino's `devDependencies`. Differences:
+`lib` has `DOM` and `DOM.Iterable`, and `src` uses nothing of Node, so that it runs in a browser and on
+Cloudflare Workers.
+
+```
+src/index.ts      what is exported
+src/client.ts     createClient, the parsed layer, the shortcuts
+src/fetch.ts      the caching fetch
+src/cache.ts      key, tags, entry, freshness, what may be stored
+src/network.ts    timeout and retries
+src/store.ts      Store, memoryStore
+src/body.ts       request bodies, parsing answers
+src/errors.ts     ZapasError
+src/events.ts     the events of a client
+src/reactive.ts   createQuery
+src/svelte.ts     query for Svelte 5
+test/
+```
+
+`package.json`: name `zapas`, version `0.1.0`, exports `.` and `./svelte`, `sideEffects: false`,
+`files: ["dist"]`, no dependencies, `svelte >=5.7` as an optional peer dependency. Dev dependencies
+beyond Hino's: `svelte`, `@sveltejs/vite-plugin-svelte`, `hinojs` (for the store test).
+
+The version is 0.1.0 from the first commit, and is tagged and released once, in step 10.
+
+## Steps
+
+The chat runs on Sonnet. A step marked Fable or Opus is done by a subagent that the chat starts with
+that model (the Agent tool's `model`), with this file and the step as its task. The chat checks what
+comes back, with the tests and the type check, before the next step. If Fable's limit is hit, Opus
+does the step, and the report says so.
+
+Every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` passing, and one commit on `main`.
+
+| # | Step | Model | Done when |
+|---|---|---|---|
+| 1 | **Set up.** `git init` on `main`, `package.json`, the TypeScript, Biome and vitest files, `.gitignore`, `LICENSE`, an empty `src/index.ts`, `pnpm install`. Make the public repository `pavlovt/zapas` and push the first commit, with this file. | Sonnet | `pnpm test`, `typecheck`, `lint` and `build` run; the repository is on GitHub. |
+| 2 | **Store.** `Store`, `StoreFill`, `memoryStore`. | Sonnet | Tests: lifetime, least recently used goes first, a claim that `set`, `delete` and `deleteTags` make worthless, `fill()` with no value. |
+| 3 | **Network.** `src/network.ts`: timeout, retries, signals. `src/errors.ts`. `src/events.ts`. | Sonnet | Tests with a fetch written for the test: which failures and statuses are tried again, the body rule, abort wins over retry, the delay. |
+| 4 | **The caching fetch.** `src/cache.ts` and `src/fetch.ts`: steps 1 to 9 above, with `invalidate`, `peek`, `set`, `subscribe`, `cacheInfo` and `cache.enabled` on the lowest layer. | Fable | A test for each rule of "The caching fetch", "What may be stored" and "Tags and dropping", among them: the safety rule, a drop while a request runs, callers who share a request, `304`, `staleIfError`, a store that throws. |
+| 5 | **The parsed client.** `src/body.ts`, `src/client.ts`, `src/index.ts`: `createClient`, the call, the shortcuts, `raw`, `create`, bodies, parsing, `ZapasError`, hooks. | Sonnet | Tests for each line of "The parsed client" and of the options table. |
+| 6 | **The reactive layer.** `src/reactive.ts`, `src/svelte.ts`, the vitest setup for Svelte. | Fable | Tests of the logic with a test `createSubscriber`, and in Svelte with `$effect.root`: lazy, a change of source, `keepPrevious`, events from another query, the last reader goes, `refetch`, `invalidate`, `set`. |
+| 7 | **Hino.** A test that runs the client on `memoryStore` of `hinojs/cache`, a type test that `CacheStore` fits `Store`, and a test that `api.fetch` works as the `fetch` of `hinojs/client` (see `D:\work\hino\docs\client.md`, "In tests"). | Sonnet | The three tests pass. If `hinojs` cannot be installed as a dev dependency, say so and test against `D:\work\hino\dist`. |
+| 8 | **Review.** An independent read of steps 4 and 6 against this file: wrong answers given from the cache, one user's answer reaching another, races, leaks of listeners and timers. | Opus | A list of real problems, or none. Sonnet fixes the small ones; a problem of design goes back to Fable. |
+| 9 | **Write-up.** `README.md` (what it is, install, the call, the cache, Svelte, Hino, re-runes, limits) and `CHANGELOG.md`. Every sample in the README is type-checked or run in a test. | Sonnet | The files are there and the samples compile. |
+| 10 | **Release 0.1.0.** Annotated tag `v0.1.0`, push `main` and the tag, `gh release create v0.1.0 --verify-tag` with the changelog section. | Sonnet | The release is on GitHub. `npm publish` is the user's: it needs their npm login. |
+| 11 | **Documentation site.** A docs site in the layout of Hino's, a page and a card on `pavlovt.github.io`, and zapas in `SITES` of `search.js`. | Sonnet | The live pages show it. Ask the user before starting: it changes another repository. |

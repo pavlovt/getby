@@ -1,0 +1,66 @@
+{
+  "name": "zapas",
+  "version": "0.1.0",
+  "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
+  "keywords": [
+    "fetch",
+    "http",
+    "client",
+    "cache",
+    "swr",
+    "svelte",
+    "hono",
+    "hinojs"
+  ],
+  "license": "MIT",
+  "author": "Todor Pavlov",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pavlovt/zapas.git"
+  },
+  "homepage": "https://github.com/pavlovt/zapas#readme",
+  "bugs": "https://github.com/pavlovt/zapas/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "prepack": "pnpm build"
+  },
+  "peerDependencies": {
+    "svelte": ">=5.7"
+  },
+  "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^26.6.12",
+    "hinojs": "^0.48.0",
+    "svelte": "^5.63.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
