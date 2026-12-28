@@ -910,3 +910,114 @@ describe('`mapError` of the client', () => {
     expect((error as AppError).from).toMatchObject({ kind: 'network' })
   })
 })
+
+/** Step 39, the second app: what a query shows at once must not be older than the cache keeps it. */
+describe('an answer that a query remembers has an age', () => {
+  const MINUTE = 60_000
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['a client that many visitors may share', {}],
+    ['a client of one visitor', { cache: { shared: false } }],
+  ])('is not shown when the source comes back after its `gcTime`: %s', async (_, options) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { api, query, watch } = setup(options)
+    let id: number | undefined = 1
+    const view = watch(query<Row>(api, () => id !== undefined && `/users/${id}`))
+    await view.idle()
+    id = undefined
+    view.run()
+    later(5 * MINUTE - 1000)
+    id = 1
+    view.run()
+    expect(view.last.current).toEqual({ at: '/users/1', n: 1 })
+    await view.idle()
+
+    id = undefined
+    view.run()
+    later(5 * MINUTE)
+    id = 1
+    view.run()
+    expect(view.last).toEqual({ current: undefined, loading: true, error: undefined })
+    expect((await view.idle()).current).toEqual({ at: '/users/1', n: 3 })
+  })
+
+  it('is kept for the `gcTime` of the query', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { api, query, watch } = setup()
+    let id: number | undefined = 1
+    const view = watch(query<Row>(api, () => id !== undefined && `/users/${id}`, { gcTime: MINUTE }))
+    await view.idle()
+    id = undefined
+    view.run()
+    later(MINUTE)
+    id = 1
+    view.run()
+    expect(view.last.current).toBeUndefined()
+  })
+
+  it('is not shown to a reader that comes after its `gcTime`', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { api, query, watch, server } = setup()
+    const q = query<Row>(api, () => '/todos')
+    const view = watch(q)
+    await view.idle()
+    view.stop()
+    later(5 * MINUTE)
+    server.fail = true
+    const again = watch(q)
+    expect(again.last.current).toBeUndefined()
+    expect((await again.idle()).current).toBeUndefined()
+    expect(again.last.error).toBeInstanceOf(ToriokiError)
+  })
+
+  it('stays while it is read: nothing is taken from a page that is open', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { api, query, watch } = setup()
+    const view = watch(query<Row>(api, () => '/todos'))
+    await view.idle()
+    later(10 * MINUTE)
+    view.run()
+    expect(view.last.current).toEqual({ at: '/todos', n: 1 })
+  })
+})
+
+describe('a query that is not cached shows nothing that it remembers', () => {
+  it('asks, with nothing shown, when its source comes back', async () => {
+    const { api, query, watch, server } = setup()
+    let v = 1
+    const view = watch(query<Row>(api, () => ({ url: '/versions', query: { v }, cache: false })))
+    await view.idle()
+    v = 2
+    view.run()
+    await view.idle()
+
+    server.fail = true
+    v = 1
+    view.run()
+    expect(view.last).toEqual({ current: undefined, loading: true, error: undefined })
+    // The request failed: no old answer stands beside the error.
+    expect((await view.idle()).current).toBeUndefined()
+    expect(view.last.error).toBeInstanceOf(ToriokiError)
+  })
+
+  it('still shows the answer before with `keepPrevious`, marked as stale', async () => {
+    const { api, query, watch } = setup()
+    let v = 1
+    const q = query<Row>(api, () => ({ url: '/versions', query: { v }, cache: false }), {
+      keepPrevious: true,
+    })
+    const view = watch(q)
+    await view.idle()
+    v = 2
+    view.run()
+    expect(view.last.current).toEqual({ at: '/versions?v=1', n: 1 })
+    expect(q.stale).toBe(true)
+    expect((await view.idle()).current).toEqual({ at: '/versions?v=2', n: 2 })
+    expect(q.stale).toBe(false)
+  })
+})

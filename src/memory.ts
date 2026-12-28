@@ -51,6 +51,10 @@ interface Slot {
   /** Of `hydrate()`: until when it counts as fresh. */
   fresh?: number | undefined
   at?: number | undefined
+  /** From when its age counts, by this clock: when it was stored or last confirmed, or when `hydrate()` took it. */
+  since: number
+  /** Of an answer of a call: when the store lets it go. */
+  end?: number | undefined
   /** The call has headers, a scope or a key of its own: it is not handed over. */
   own?: boolean
 }
@@ -136,6 +140,9 @@ export interface Memory {
  * options that may say whose the answer is. The store cannot answer at once, and neither can the
  * key (a hash, a scope), so this is what a query shows at its first read. It follows the events
  * of the client from their log, without listening: a client made for one request leaves nothing.
+ *
+ * An answer has an age, as in the store: it is not given once the call that stored it would keep
+ * it no longer, or the call that asks (the larger of the `staleTime` and the `gcTime` of each).
  */
 export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
   /** The one used last at the end. */
@@ -211,9 +218,15 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       catchUp()
       const slot = slots.get(name)
       if (!slot) return undefined
+      const now = Date.now()
+      if ((slot.end !== undefined && now >= slot.end) || now >= slot.since + fetcher.lifetime(options)) {
+        // The store has let it go, or would have for this call: what is remembered is a copy of it.
+        slots.delete(name)
+        return undefined
+      }
       put(name, slot)
       const { data, key, tags, scope, at } = slot
-      const fresh = slot.fresh !== undefined && Date.now() < slot.fresh
+      const fresh = slot.fresh !== undefined && now < slot.fresh
       return { data, key, tags, scope, hydrated: key === undefined, fresh, storedAt: at }
     },
 
@@ -240,6 +253,8 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         scope,
         entry: new WeakRef(origin.entry),
         at: origin.entry.storedAt,
+        since: origin.entry.storedAt,
+        end: origin.entry.storedAt + fetcher.lifetime(options),
         own: options !== undefined && personal(options),
       })
     },
@@ -289,7 +304,8 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         // Without a time, the answer is from now.
         const recent = here === undefined || now - here <= HYDRATED_RECENT
         const fresh = recent ? now + HYDRATED_FRESH : undefined
-        put(one.name, { data: one.data, url: one.url, tags: [], fresh, at: at ?? now })
+        // Its age counts from now: a page that was built ahead is shown, however old its answers are.
+        put(one.name, { data: one.data, url: one.url, tags: [], fresh, at: at ?? now, since: now })
         took = true
       }
       return took

@@ -20,7 +20,8 @@ export interface LoadEvent {
 /**
  * The client of one request, for `load`: it calls through the `fetch` of the event, which adds the
  * visitor's cookies, and resolves a path against the origin of the page. What it keeps is this
- * request's alone, so give it no `store`; `api.dehydrate()` hands it to the page.
+ * request's alone, so give it no `store`; `api.dehydrate()` hands it to the page. A `fetch` in the
+ * options is used in place of the event's, as for an API that is called without the visitor's cookies.
  */
 export function eventClient(event: LoadEvent, options?: ClientOptions): Client
 export function eventClient<Paths extends {}>(event: LoadEvent, options?: ClientOptions): TypedClient<Paths>
@@ -31,8 +32,8 @@ export function eventClient(event: LoadEvent, options: ClientOptions = {}): Clie
     ...rest,
     // A path such as `/api` is one of the site's own.
     baseURL: new URL(rest.baseURL ?? event.url.origin, event.url.origin),
-    // SvelteKit's `fetch` wants to be called on its own.
-    fetch: (request, init) => event.fetch(request, init),
+    // SvelteKit's `fetch` wants to be called on its own. One that was given is the app's choice.
+    fetch: rest.fetch ?? ((request, init) => event.fetch(request, init)),
     cache: {
       ...(typeof cache === 'object' ? cache : typeof cache === 'string' ? { mode: cache } : undefined),
       store: undefined,

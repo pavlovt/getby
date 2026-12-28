@@ -1,5 +1,5 @@
 import { type CacheOptions, type CacheSetting, cacheInfo, type Entry, joinNames } from './cache.js'
-import { type Client, type ClientOptions, dropsBegun, type TypedClient } from './client.js'
+import { type Client, type ClientOptions, dropsBegun, lifetimeOf, type TypedClient } from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
@@ -154,10 +154,10 @@ export interface CreateQuery {
   ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
 }
 
-/** An answer the query remembers, with where it is kept: `key` is missing when it is not cached. */
+/** An answer the query remembers, with where it is kept. One that is not cached is not remembered. */
 interface Remembered<T> {
   data: T
-  key: string | undefined
+  key: string
   tags: readonly string[]
   scope: string | undefined
   at: number | undefined
@@ -378,7 +378,6 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
      * query is read: a reader that comes later may be another user.
      */
     const forgetUncached = () => {
-      for (const [name, answer] of remembered) if (answer.key === undefined) remembered.delete(name)
       if (has && owner?.key === undefined && !owner?.adopt) {
         has = false
         data = undefined
@@ -386,8 +385,26 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       }
     }
 
+    /**
+     * What is shown was stored longer ago than its call keeps an answer: a reader that comes now
+     * does not see it. While the query is read it stays, as on any page that is left open. Not an
+     * answer of the server that no call has confirmed: its time is the server's, and the page has it.
+     */
+    const forgetOld = () => {
+      if (!has || !call || !owner || owner.id !== id || owner.adopt) return
+      if (Date.now() < (at ?? 0) + lifetimeOf(api, baseOf(call).base)) return
+      has = false
+      data = undefined
+      owner = undefined
+    }
+
+    /**
+     * Only an answer that is cached, and so has an age and a key that says whose it is. One of a
+     * call with `cache: false` is shown while its source stays, and asked for anew when it comes back.
+     */
     const remember = (name: string, value: T, where: Kept, stored: number | undefined) => {
       remembered.delete(name)
+      if (where.key === undefined) return
       remembered.set(name, { data: value, key: where.key, tags: where.tags, scope: where.scope, at: stored })
       for (const oldest of remembered.keys()) {
         if (remembered.size <= max) break
@@ -454,11 +471,17 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       return api.known<T>(url, base)
     }
 
+    /** What the query itself remembers of a source, unless it is older than its call keeps an answer. */
+    const mine = (name: string, options: ClientOptions) => {
+      const own = remembered.get(name)
+      return own && Date.now() < (own.at ?? 0) + lifetimeOf(api, options) ? own : undefined
+    }
+
     /** Shows what the client or the query itself knows of `name`. False: nothing is known. */
     const recall = (name: string): boolean => {
       // The client's first: it follows every event, also while nobody reads the query.
       const theirs = known()
-      const own = theirs ? undefined : remembered.get(name)
+      const own = theirs || !call ? undefined : mine(name, baseOf(call).base)
       const found = theirs ?? own
       if (!found) return false
       has = true
@@ -785,6 +808,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       if (stopped) wait()
       catchUp()
       forgetUncached()
+      forgetOld()
       // The next reader checks again.
       if (id !== undefined) due = true
       schedule()
@@ -1088,8 +1112,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       if (!to || name === undefined) return snap(opts.initial, false, undefined, false, undefined)
       const { url, ...rest } = to
       const behind = sharedOf(opts as Loose<never>)
-      const theirs = api.known<T>(url, { ...rest, cache: cacheOf(rest.cache, behind, false) })
-      const own = theirs ? undefined : remembered.get(name)
+      const base = { ...rest, cache: cacheOf(rest.cache, behind, false) }
+      const theirs = api.known<T>(url, base)
+      const own = theirs ? undefined : mine(name, base)
       const found = theirs ?? own
       if (found) {
         const stored = theirs ? theirs.storedAt : own?.at

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type ClientOptions, createClient, ToriokiError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
@@ -229,5 +229,113 @@ describe('an `onRequest` hook that throws when the call is sent again after a `4
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(mapError).not.toHaveBeenCalled()
     expect(onError).not.toHaveBeenCalled()
+  })
+})
+
+/** What step 39 found in the second app, the admin of brace-cms. */
+
+describe('what a client remembers has an age', () => {
+  const MINUTE = 60_000
+  /** A client of one visitor, as in a browser: it remembers its answers. */
+  const own = (options: ClientOptions = {}) =>
+    client(() => Response.json({ n: 1 }), {
+      ...options,
+      cache: { shared: false, ...(options.cache as object) },
+    })
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms)
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is gone when its `gcTime` is over, as it is from the store', async () => {
+    const { api } = own()
+    await api('/files')
+    later(5 * MINUTE - 1000)
+    expect(api.known('/files')?.data).toEqual({ n: 1 })
+    later(1000)
+    expect(await api.peek('/files')).toBeUndefined()
+    expect(api.known('/files')).toBeUndefined()
+  })
+
+  it('is kept for the `staleTime` when that is longer, and for the `gcTime` of the call', async () => {
+    const long = own({ cache: { staleTime: 10 * MINUTE } }).api
+    await long('/files')
+    later(9 * MINUTE)
+    expect(long.known('/files')?.data).toEqual({ n: 1 })
+    later(MINUTE)
+    expect(long.known('/files')).toBeUndefined()
+
+    const { api } = own()
+    await api('/files', { cache: { gcTime: MINUTE } })
+    later(MINUTE)
+    // Also for who asks with a longer one: the store has it no more.
+    expect(api.known('/files')).toBeUndefined()
+  })
+
+  it('is not given to a call that keeps answers for a shorter time', async () => {
+    const { api } = own()
+    await api('/files')
+    later(MINUTE)
+    expect(api.known('/files', { cache: { gcTime: MINUTE } })).toBeUndefined()
+  })
+
+  it('counts from the last time the server confirmed it', async () => {
+    const { api, fetch } = client(
+      (request) =>
+        request.headers.get('if-none-match')
+          ? new Response(null, { status: 304 })
+          : Response.json({ n: 1 }, { headers: { etag: '"a"' } }),
+      { cache: { shared: false } },
+    )
+    await api('/files')
+    later(4 * MINUTE)
+    await api('/files')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    later(4 * MINUTE)
+    expect(api.known('/files')?.data).toEqual({ n: 1 })
+    later(MINUTE)
+    expect(api.known('/files')).toBeUndefined()
+  })
+
+  it('of the server counts from the hand-over, however old the page is', async () => {
+    const server = own().api
+    await server('/files')
+    const page = server.dehydrate()
+    // A page that was built ahead.
+    later(7 * 24 * 60 * MINUTE)
+    const { api } = own()
+    api.hydrate(page)
+    expect(api.known('/files')).toMatchObject({ data: { n: 1 }, hydrated: true, fresh: false })
+    later(5 * MINUTE)
+    expect(api.known('/files')).toBeUndefined()
+  })
+
+  it('written by hand counts from the write', async () => {
+    const { api } = own()
+    await api.set('/files', { n: 2 })
+    later(5 * MINUTE)
+    expect(api.known('/files')).toBeUndefined()
+  })
+})
+
+describe('an answer that is not what the call expects', () => {
+  /** A session has ended: the redirect to the sign-in page was followed, and its HTML came with a 200. */
+  const page = () => new Response('<!doctype html><form>', { headers: { 'content-type': 'text/html' } })
+
+  it('is given as text when nothing says what it is to be', async () => {
+    const { api } = client(page)
+    expect(await api('/items')).toBe('<!doctype html><form>')
+  })
+
+  it('is a failure of the kind `parse` with `responseType: "json"`, and is not remembered', async () => {
+    const { api } = client(page, { responseType: 'json', cache: { shared: false } })
+    const error = (await thrown(api('/items'))) as ToriokiError
+    expect(error).toBeInstanceOf(ToriokiError)
+    expect(error).toMatchObject({ kind: 'parse', status: 200, data: '<!doctype html><form>' })
+    expect(api.known('/items')).toBeUndefined()
   })
 })

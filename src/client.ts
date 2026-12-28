@@ -211,6 +211,14 @@ export function dropsBegun(api: Client): number {
   return fetchers.get(api)?.begun().count ?? api.drops()
 }
 
+/**
+ * For how long `api` keeps the answer of a call with these options, in milliseconds: the larger of
+ * its `staleTime` and its `gcTime`. For the layers above, which show nothing that is older.
+ */
+export function lifetimeOf(api: Client, options?: ClientOptions): number {
+  return fetchers.get(api)?.lifetime(options) ?? 0
+}
+
 /** The clients whose cache is shared between visitors: they remember nothing. */
 const sharing = new WeakSet<object>()
 

@@ -46,6 +46,31 @@ describe('eventClient', () => {
   })
 })
 
+describe('eventClient with a `fetch` of its own', () => {
+  it('calls that one, and not the fetch of the event', async () => {
+    const site = server()
+    const inside = server()
+    const api = eventClient(event(site.fetch), { fetch: inside.fetch as never, baseURL: 'https://cms.test' })
+    await api('/items')
+    expect(site.asked).toHaveLength(0)
+    expect(inside.asked.map((request) => request.url)).toEqual(['https://cms.test/items'])
+  })
+
+  it('is still of one request: calls that run together share one, and nothing is read by the next', async () => {
+    const inside = server()
+    const options = {
+      fetch: inside.fetch as never,
+      baseURL: 'https://cms.test',
+      cache: { staleTime: 60_000 },
+    }
+    const api = eventClient(event(server().fetch), options)
+    await Promise.all([api('/items'), api('/items')])
+    expect(inside.asked).toHaveLength(1)
+    await eventClient(event(server().fetch), options)('/items')
+    expect(inside.asked).toHaveLength(2)
+  })
+})
+
 describe('forRequest, the client of a render on a server', () => {
   it('has the options of the client, and nothing of what it keeps', async () => {
     const { fetch, asked } = server()

@@ -1400,8 +1400,9 @@ Chosen by the user on 2026-12-28, from a look at their projects that day.
 ### Found in real use
 
 The dashboard of qa-gard is moved: on 2026-12-28, with torioki 0.16.1 from npm (the commit "Dashboard: call
-the server through torioki" of that repository). The admin of brace-cms is not moved yet. The two weeks of
-use begin with the move. What the move found, and what was decided for each, at 0.17.0:
+the server through torioki" of that repository). The admin of brace-cms was moved on 2026-12-29, with torioki
+0.17.0; what it found is points 6 to 10, decided at 0.18.0. The two weeks of use begin with each move. What
+the move of the dashboard found, and what was decided for each, at 0.17.0:
 
 1. **`mapError` was dropped by the calls that give data. Fixed now.** `ClientOptions` takes it, and `raw` of
    `src/client.ts` put `failureOf` in its place, so only `api.fetch` used it. The dashboard wanted one
@@ -1460,5 +1461,73 @@ The dashboard went to 0.17.0 the same day: its client has a `mapError`, so a que
 the app without a call by hand in the page. A server that does not answer is worded by the app, from the
 `kind` of the `ToriokiError`: tried in the browser, with the trial server stopped and started again.
 
-Still open for step 39: the two weeks of use of the dashboard, brace-cms, and the line of `docs/limits.md`
-that says torioki has had little use.
+The admin of brace-cms, moved on 2026-12-29: its `api()` of `src/lib/server/api.ts` calls through a client
+of the request, and four components of the browser (the history of an entry, the file picker, the passkeys,
+the deliveries of a webhook) read the admin's own routes with `query()`. Its browser never calls the API.
+What the move found, at 0.18.0 (`test/real-use.test.ts`, `test/reactive.test.ts`, `test/sveltekit.test.ts`):
+
+6. **What a client and a query remember had no age. Fixed now.** The claim was checked in the code and
+   holds: a slot of `src/memory.ts` went only when 500 newer ones pushed it out, and `remembered` of a
+   query (`src/reactive.ts`) at 50, while `docs/cache.md` said that an answer is removed `gcTime` after
+   it was stored. So the store had let an answer go, and `api.known` and a query still showed it: the
+   file picker of the admin showed, hours later, private files whose signed links had ended. Fixed and
+   not documented: it is old data that someone acts on, and the docs already said the other thing. The rule:
+   - `fetcher.lifetime(options)` gives the lifetime of a call at once (the larger of `staleTime` and
+     `gcTime`, as `ttlOf`), with no hook.
+   - A slot of the client is not given when the call that stored it would keep it no longer (`end`), or
+     the call that asks (`since` + its lifetime). Both, since two calls with another `gcTime` are one
+     slot: the shorter time wins, which is the side that shows nothing old.
+   - The time counts from `storedAt` of the entry, so a `304` that confirms it begins it again, as in
+     the store. An answer of `hydrate()` counts from the hand-over, by the browser's clock: the
+     server's time would take a page that was built ahead away at once, and the HTML has that answer.
+   - What a query remembers by itself has the same age, by the lifetime of its call.
+   - A reader that comes to a query after that time sees nothing old (`forgetOld`, at the first reader).
+     Not an answer of the server that no call has confirmed, for the same reason as above.
+   - Not changed: a query that is read all the time keeps what it shows, however old. Nothing is taken
+     from a page that is open, and `refetchInterval` and `refetchOnFocus` are there for it.
+     `docs/cache.md` and `docs/limits.md` say so.
+   - Rejected: a timer that empties the memory. A client made for one request must leave nothing
+     behind, and a check at the read is enough: what is not read is not shown. The slots still go at 500.
+7. **A query shows a remembered answer while it asks, also for data that someone acts on. One part fixed
+   now, the rest documented.** The diff of a version, with a button that sends only the number of the
+   version, was shown from memory, and stayed beside the error when the request failed. The app gave the
+   two queries `cache: false`. That is the right answer, and it was not whole: a query that is not cached
+   still remembered the answers of the sources it had left (while it was read), so version 1, then 2,
+   then 1 again showed the old diff of 1 at once, and kept it when the request failed. Fixed: an answer
+   that is not cached is not remembered by a query at all. It has no key and no age, so nothing says
+   when it is too old. With `cache: false` a source that comes back shows `initial` until the server
+   answers. Documented (`docs/svelte.md` and `docs/react.md`, "Data that someone acts on"): while the
+   source stays, any query keeps its data during a `refetch()` and after one that failed, so the button
+   waits for `loading`, `error` and `stale`; and the server should be sent what was shown. Rejected: an
+   option that empties `current` when a request fails. "The data stays" is settled, and a check of
+   `error` says the same. `keepPrevious` still shows the answer before, marked `stale`: who sets it
+   asked for that.
+8. **`eventClient(event, { fetch })` dropped the `fetch`. Fixed now.** The same fault as `mapError` in
+   point 1: the types took it and `event.fetch` took its place, so the app, which calls its API in the
+   same process with a `fetch` of its own, made a `createClient` for each request by hand. Now the given
+   one is used. It is safe as it is: the client is still of one request, with `shared: false` and no
+   store. Rejected: taking `fetch` out of the type. The app's case is a real one. The `WeakMap` by
+   `event.locals` of the app was needed for another reason, which is documented and not built: each
+   `eventClient(event)` is a new client, and the events of two `load` functions are not one object, so
+   torioki cannot find "the client of this request" by itself. `docs/sveltekit.md` has "One client for a
+   request": make it in `handle` and keep it in `event.locals`.
+9. **The HTML of a sign-in page came as a string. Documented.** A redirect that `fetch` followed, with
+   the status 200, where `res.json()` had failed. It was not documented well enough: `docs/calls.md`
+   had the table by content type and one line for `responseType`. It now says what this case gives, and
+   that `responseType: 'json'` on the client makes it a failure of the kind `parse` with the text in
+   `data`; `docs/limits.md` lists it, and a test holds both. Not changed: reading by the content type
+   is the rule of the parsed client since step 5, and a client that guesses JSON breaks every API that
+   answers with text.
+10. **The server part saved no request in this app. Recorded.** Its `load` functions pass data on with
+    `parent()`, so no two calls for the same thing ran at the same time, and its browser never calls the
+    API, so the hand-over of step 17 had nothing to do. What follows: nothing in the code. The docs
+    said what the server part does and not when that is nothing; `docs/sveltekit.md` says it now, so
+    that such an app expects one way to write its calls and no fewer requests. `ETag` and the safety
+    rule were tried by the move and found nothing.
+
+Version 0.18.0 and not 0.17.1: three calls that worked give something else (an old answer is no longer
+shown, a query without a cache no longer shows what it left, a `fetch` given to `eventClient` is called).
+
+Still open for step 39: the two weeks of use of both apps, brace-cms on a release with 0.18.0 (its move is
+not committed there, and its client by hand can become `eventClient(event, { fetch })`), and the line of
+`docs/limits.md` that says torioki has had little use.

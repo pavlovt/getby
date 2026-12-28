@@ -246,6 +246,11 @@ export interface Fetcher {
    * in the browser. It throws where the call would, for a URL that cannot be resolved.
    */
   address(input: string | URL, init?: FetchOptions): { method: string; url: string }
+  /**
+   * For how long the answer of a call is kept, in milliseconds: the larger of its `staleTime` and
+   * its `gcTime`. At once, as `address`: no hook runs.
+   */
+  lifetime(init?: FetchOptions): number
   /** The store may hold the answers of many visitors: not a browser, and no `shared: false`. */
   readonly shared: boolean
   /** `set` and `invalidate` events of this client and of those made with `create()`. */
@@ -1243,6 +1248,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         method: (options.method ?? 'GET').toUpperCase(),
         url: url.origin === home ? text.slice(url.origin.length) : text,
       }
+    },
+
+    lifetime(init) {
+      const { staleTime, gcTime } = resolve(layers, init).cache.options
+      return ttlOf(staleTime, gcTime)
     },
 
     shared: family.shared,
