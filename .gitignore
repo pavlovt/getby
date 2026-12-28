@@ -7,3 +7,4 @@ coverage/
 .env.*
 .svelte-kit/
 examples/*/build/
+docs/llms-full.txt

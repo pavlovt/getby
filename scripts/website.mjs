@@ -13,15 +13,13 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Marked } from 'marked'
 import { createHighlighter } from 'shiki'
+import { llmsFullTxt, llmsTxt, markdownOf, plain, sections as indexSections, TAGLINE } from './llms.mjs'
 
 const GITHUB = 'https://github.com/pavlovt/torioki'
 const NPM = 'https://www.npmjs.com/package/torioki'
 const COVER = 'torioki.png?v=1'
 const BANNER = 'banner.png?v=1'
 const ORIGIN = 'https://pavlovt.github.io/'
-const SITE_DOCS = `${ORIGIN}projects/torioki/docs/`
-const TAGLINE =
-  'An HTTP client built on fetch, for the browser and the server, with a cache inside it: parsed answers, no query keys, and a query() for Svelte 5.'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 if (!process.argv[2]) throw new Error('Usage: pnpm website <folder of pavlovt.github.io>')
@@ -30,7 +28,6 @@ const home = readFileSync(join(site, 'index.html'), 'utf8')
 
 const read = (file) => readFileSync(join(repo, file), 'utf8').replaceAll('\r\n', '\n')
 const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
-const plain = (markdown) => markdown.replaceAll('`', '')
 
 const highlighter = await createHighlighter({
   themes: ['github-light', 'github-dark'],
@@ -139,19 +136,8 @@ ${body}
 }
 
 // The sidebar is the index of docs/: its sections, and the pages of each with a line about them.
-const sections = []
-for (const line of read('docs/README.md').split('\n')) {
-  const section = /^## (.+)$/.exec(line)?.[1]
-  const entry = /^- \[(.+?)\]\(([\w-]+)\.md\): (.+)$/.exec(line)
-  if (section) sections.push({ title: section, pages: [] })
-  else if (entry) sections.at(-1).pages.push({ title: entry[1], name: entry[2], blurb: plain(entry[3]) })
-}
-// The changelog is the repository's CHANGELOG.md, not a file in docs/.
-sections
-  .find(({ title }) => title === 'Reference')
-  .pages.push({ title: 'Changelog', name: 'changelog', blurb: 'what changed in each release, newest first.' })
+const sections = indexSections()
 const pages = sections.flatMap((section) => section.pages)
-const markdownOf = (name) => read(name === 'changelog' ? 'CHANGELOG.md' : `docs/${name}.md`)
 
 function sidebar(current) {
   const up = current === 'README' ? '' : '../'
@@ -269,35 +255,9 @@ for (const { name } of pages) {
   write(`docs/${name}.md`, markdownOf(name))
 }
 
-// llms.txt and llms-full.txt, for AI assistants. In the long file a link to another page is absolute,
-// so that a page makes sense on its own: with an anchor to the page of the site, without one to the .md.
-const absolute = (markdown, name) =>
-  markdown
-    .split(/(^```[\s\S]*?^```)/m)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part
-            .replace(/\]\(([\w-]+)\.md(#[^)]*)?\)/g, (_, page, hash) =>
-              hash ? `](${SITE_DOCS}${page}/${hash})` : `](${SITE_DOCS}${page}.md)`,
-            )
-            .replace(/\]\((#[^)\s]*)\)/g, `](${SITE_DOCS}${name}/$1)`),
-    )
-    .join('')
-const LLMS_HEAD = `# torioki\n\n> ${TAGLINE}\n\n`
-const list = ({ title, pages }) =>
-  `## ${title}\n\n${pages.map((page) => `- [${plain(page.title)}](${SITE_DOCS}${page.name}.md): ${page.blurb}`).join('\n')}\n`
-write('llms.txt', LLMS_HEAD + sections.map(list).join('\n'))
-write(
-  'llms-full.txt',
-  LLMS_HEAD +
-    pages
-      .map(
-        ({ name }) =>
-          `---\n\n${absolute(markdownOf(name), name).replace(/^(# .+)\n/, `$1\n\nURL: ${SITE_DOCS}${name}.md\n`)}`,
-      )
-      .join('\n'),
-)
+// llms.txt and llms-full.txt, for AI assistants: the same text as in the package.
+write('llms.txt', llmsTxt())
+write('llms-full.txt', llmsFullTxt())
 
 // Every link and image that stays on the site must lead somewhere.
 const broken = []
