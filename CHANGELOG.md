@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-28)
 
 - **Breaking:** `//host/x` is a path, joined to `baseURL` (and to the origin of a page) as any other. It led to another host, with the headers of the client: a server that passed a visitor's path on was an open proxy. Write another host with its scheme.
 - **Breaking:** `vary` and `tags` of the client, of `create()` and of a call are joined to one list, and so are those of a query and of the `cache` of its source. The call's list replaced the client's: its key lost a header that the client had named, and a drop of the client's tag left its answer. Such calls get other keys, so what a shared store keeps for them is asked for once more.
