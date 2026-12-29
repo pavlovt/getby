@@ -1553,14 +1553,36 @@ Done:
 - A client of a module whose `fetch` adds the visitor's cookie gave one user the other's list. The docs say to
   use the clients of one request only. Nothing refuses the other.
 - A write of one's own usually loads twice, once for its own drop and once for its event: 10 of the 29 calls
-  of six writes in Nuxt and in Angular. `docs/streams.md` says it now.
+  of six writes in Nuxt and in Angular. `docs/streams.md` said it, and proposal 1 below is the way out.
 - A write of a Next.js server action is unknown to the client in the browser. `docs/next.md` says it now.
 - The note that a Vue query has no `current` without a `load()` after a plain call: not so in Vue, in the
   browser or rendered on a server (tried on 2026-12-29). The crash of the Nuxt task page was not tried.
 
+- Proposal 1, a write of one's own loads once (0.25.0). The choices:
+  - An id for each write, not one for the page: only that says what a given write dropped, and it is known
+    again in a later event. The header is `x-torioki-write`, the option `writeId` on both sides (`origin`, as
+    the audit had it, is what a URL has). In the lowest layer, so a write through `api.fetch` has it.
+  - Only a request that drops carries it (no read, no `POST` that asks for the cache, no `invalidates:
+    false`), and only to the origin of the client's `baseURL` or of the page: a header of our own makes a
+    browser ask another origin first.
+  - Whichever of the two drops comes first, the answer of the write or its event, drops all of its own, and
+    the second leaves out what the first dropped: an event often comes before the answer. Both come after the
+    change, if the server sends the event when the change can be read. That is asked of the server.
+  - "What the first dropped" is by entry, and the store drops by tag. So the second drop names what the first
+    did not cover (`uncovered` in `src/cache.ts`: the same name, or a place at or below one that was dropped
+    with all below), the store drops all of that, and the `invalidate` event has `except`, the names of the
+    first: a query that has one of them does not load again. The store may so lose an answer that the first
+    drop brought. It is asked for at its next first read. The memory of the client forgets it too.
+  - In doubt all is dropped: an id that is not known (another tab, a reload), a write that failed or ended
+    with no drop, a second event of an id (a retry that the server took twice, or somebody who read the id in
+    the feed and sent it again), an event more than a minute after its write, more than 100 writes. When the
+    first drop fails in the store after the second was cut, the second is dropped in full then.
+  - `api.invalidate(target, { writeId })` is public, since the trackers read their feed with Hino's typed
+    client and not with `followChanges`.
+  - Not done: `syncTabs` does not carry the ids, so another tab that hears both loads twice.
+
 Open, proposals of the audit that the user has not decided (its section 2 has each with its cost):
 
-1. The client names itself in its writes, and `followChanges` leaves out its own events.
 3. The status of a failed call is handed over, so a page rendered on a server can say "not found".
 6. `followChanges` with one stream for several pages (`linger`, `dropAtEnd`).
 7. `api.send(call)` for a call as `request()` gives it.

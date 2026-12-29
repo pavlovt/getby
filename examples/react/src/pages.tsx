@@ -20,7 +20,14 @@ export function ListPage() {
   })
 
   // Somebody added or changed a todo, in this tab or another.
-  useEffect(() => followChanges(api, '/api/changes', { drops: '/api/todos' }), [])
+  useEffect(
+    () =>
+      followChanges(api, '/api/changes', {
+        drops: '/api/todos',
+        writeId: ({ data }) => JSON.parse(data).write,
+      }),
+    [],
+  )
 
   const list = todos.current ?? []
   return (

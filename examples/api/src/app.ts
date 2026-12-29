@@ -59,7 +59,7 @@ export class Sessions {
 @Injectable()
 export class Lists {
   private lists = new Map<string, Todo[]>()
-  readonly changes = new EventLogs<{ changed: true }>({ size: 20 })
+  readonly changes = new EventLogs<{ changed: true; write?: string }>({ size: 20 })
 
   of(user: string): Todo[] {
     let list = this.lists.get(user)
@@ -73,8 +73,9 @@ export class Lists {
     return list
   }
 
-  changed(user: string): void {
-    this.changes.add(user, { changed: true })
+  /** `write` is the id that the client gave the write, which its page knows again in the event. */
+  changed(user: string, write?: string): void {
+    this.changes.add(user, { changed: true, write })
   }
 }
 
@@ -147,7 +148,7 @@ export class TodoController {
     const list = this.lists.of(user)
     const todo = { id: Math.max(0, ...list.map((entry) => entry.id)) + 1, title: body.title, done: false }
     list.push(todo)
-    this.lists.changed(user)
+    this.lists.changed(user, c.req.header('x-torioki-write'))
     return todo
   }
 
@@ -158,7 +159,7 @@ export class TodoController {
     const user = Caller.get(c)
     const todo = this.find(user, params.id)
     todo.done = body.done
-    this.lists.changed(user)
+    this.lists.changed(user, c.req.header('x-torioki-write'))
     return todo
   }
 

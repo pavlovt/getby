@@ -26,6 +26,7 @@ import {
   storable,
   tagsOf,
   ttlOf,
+  uncovered,
   writeTags,
 } from './cache.js'
 import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
@@ -125,6 +126,13 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   cache?: CacheSetting
   /** What a write drops: at and below its path and its parent's lists, nothing, or a list. */
   invalidates?: 'auto' | false | readonly Invalidation[]
+  /**
+   * Gives each write an id of its own, in the header `x-torioki-write` or the one named here, so
+   * that the server can put it into the event it sends for the write: `followChanges` with its
+   * `writeId`, or `api.invalidate(target, { writeId })`, then leaves out what the write has dropped
+   * itself. Only a write to the origin of the client's `baseURL`, or of the page, carries it.
+   */
+  writeId?: boolean | string
   /** Runs before a request, and may give another: `onRequest: ({ request }) => { ... }`. */
   onRequest?: OneOrMore<RequestHook>
   /** Runs with every answer of the server, and may give another. */
@@ -192,6 +200,16 @@ export interface Whereabouts {
   scope?: string
 }
 
+/** The options of `api.invalidate(target, { writeId })`. */
+export interface InvalidateOptions {
+  /**
+   * The id of the write that an event of the server speaks of, as the server copied it from the
+   * header of the write. When it is a write of this client, what the write dropped itself is left
+   * out: it was asked for again then. Any other id, or none, drops all.
+   */
+  writeId?: string | null | undefined
+}
+
 /** What names a call: a URL, or a `Request`. */
 export type FetchInput = string | URL | Request
 
@@ -206,8 +224,11 @@ export interface Written {
 export interface Fetcher {
   /** The caching fetch. A status of 400 or above is a `Response`, as with `fetch`. */
   fetch(input: FetchInput, init?: FetchOptions): Promise<Response>
-  /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
-  invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
+  /**
+   * Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything.
+   * With the `writeId` of an event: less what that write of this client has dropped itself.
+   */
+  invalidate(target?: Invalidation | readonly Invalidation[], options?: InvalidateOptions): Promise<void>
   /**
    * What is kept for a call, however old. It never makes a request. The `onRequest` hooks run, since
    * they may change where the call is kept. `onResponse` runs on an answer of the server, not on one
@@ -279,6 +300,7 @@ const OWN = [
   'retry',
   'cache',
   'invalidates',
+  'writeId',
   'onRequest',
   'onResponse',
   'onError',
@@ -320,6 +342,36 @@ interface Family {
   switch: { enabled: boolean }
   /** By the hook: how often it has signed in again, and the run that is under way. */
   renewals: WeakMap<UnauthorizedHook, Renewal>
+  /** The writes that were sent with an id, by the id, the oldest first. */
+  writes: Map<string, Write>
+}
+
+/**
+ * A write that was sent with an id. Its answer drops, and so does the event that the server sends
+ * for it: the one that comes second leaves out what the first has dropped.
+ */
+interface Write {
+  /** The drop that came first, and when. */
+  first?: { by: 'write' | 'event'; tags: readonly string[]; at: number }
+  /** What the second left out while the drop of the first still ran: dropped if that one fails. */
+  owed?: readonly string[]
+}
+
+/** The header of the id of a write, unless `writeId` names another. */
+const WRITE_HEADER = 'x-torioki-write'
+/** How many writes are remembered. One that is forgotten is dropped twice, as without an id. */
+const MAX_WRITES = 100
+/** How long after its answer the event of a write is still taken for its own. */
+const WRITE_HEARD = 60_000
+
+/** An id that nobody can guess: an event of another write with it would be left out. */
+function newId(): string {
+  const bytes = new Uint8Array(12)
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes)
+  else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256)
+  let id = ''
+  for (const byte of bytes) id += byte.toString(16).padStart(2, '0')
+  return id
 }
 
 interface Renewal {
@@ -675,12 +727,13 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     flights: new Map(),
     switch: { enabled: true },
     renewals: new WeakMap(),
+    writes: new Map(),
   }
   return make(family, [options])
 }
 
 function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
-  const { store, namespace, events, flights } = family
+  const { store, namespace, events, flights, writes } = family
 
   const stageOn = (resolved: Resolved) =>
     resolved.cache.on && resolved.cache.mode !== 'no-store' && family.switch.enabled
@@ -785,16 +838,79 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
   }
 
-  async function drop(tags: readonly string[]): Promise<void> {
+  /** `except`: what another drop has dropped after the same change. The store drops all of `tags`. */
+  async function drop(tags: readonly string[], except?: readonly string[]): Promise<void> {
     if (tags.length === 0) return
     events.begin()
     detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)))
     await store.deleteTags(tags)
-    events.emit({ type: 'invalidate', tags })
+    events.emit(except?.length ? { type: 'invalidate', tags, except } : { type: 'invalidate', tags })
+  }
+
+  /**
+   * The drop of a write that has an id, or of the event that speaks of it. Whichever comes first
+   * drops all of its own. The other one comes after the same change, and leaves out what the first
+   * dropped: that was asked for again then. An id that is not known, a second event of an id, and
+   * an event that comes long after its write drop all.
+   */
+  async function dropOnce(id: string | undefined, by: 'write' | 'event', tags: readonly string[]) {
+    const write = id === undefined ? undefined : writes.get(id)
+    if (id === undefined || !write) return drop(tags)
+    const { first } = write
+    if (first) {
+      writes.delete(id)
+      if (first.by === by || (by === 'event' && Date.now() - first.at > WRITE_HEARD)) return drop(tags)
+      write.owed = tags
+      return drop(uncovered(namespace, tags, first.tags), first.tags)
+    }
+    write.first = { by, tags, at: Date.now() }
+    try {
+      await drop(tags)
+    } catch (error) {
+      if (writes.get(id) === write) writes.delete(id)
+      // The other one left out what this one did not drop after all.
+      if (write.owed) await drop(write.owed)
+      throw error
+    }
   }
 
   const baseOf = () =>
     layers.reduce<string | URL | undefined>((base, layer) => layer.baseURL ?? base, undefined)
+
+  /** What the answer of a request drops, by its method and its options. False: it reads. */
+  function dropsOf(request: Request, resolved: Resolved): 'auto' | false | readonly Invalidation[] {
+    const method = request.method.toUpperCase()
+    if (isRead(method)) return false
+    // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
+    // `invalidates` names. One that asked for no store asked for no cache.
+    const reads = method === 'POST' && resolved.cache.explicit && resolved.cache.mode !== 'no-store'
+    return resolved.options.invalidates ?? (reads ? false : 'auto')
+  }
+
+  /**
+   * Gives a write its id, in its header, and remembers it. Only a request that drops, and that
+   * goes to the origin of the client: a header of our own makes a browser ask another origin
+   * first whether it may be sent. `id` is that of the same call, when it is sent again.
+   */
+  function named(request: Request, resolved: Resolved, id?: string): string | undefined {
+    const header = resolved.options.writeId
+    if (!header || dropsOf(request, resolved) === false) return undefined
+    let home: string | undefined
+    try {
+      home = resolveUrl('', baseOf()).origin
+    } catch {
+      // No base and no page: no origin is the client's own.
+    }
+    if (new URL(request.url).origin !== home) return undefined
+    const mine = id ?? newId()
+    request.headers.set(header === true ? WRITE_HEADER : header, mine)
+    if (!writes.has(mine)) writes.set(mine, {})
+    for (const oldest of writes.keys()) {
+      if (writes.size <= MAX_WRITES) break
+      writes.delete(oldest)
+    }
+    return mine
+  }
 
   /** Step 6: the one request of a key. Its claim is taken before the request is sent. */
   function start(
@@ -1083,6 +1199,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     return renewal.running
   }
 
+  /** A write that has ended and dropped nothing is no longer waited for: its event drops all. */
+  function forget(id: string | undefined): void {
+    if (id !== undefined && writes.get(id)?.first?.by !== 'write') writes.delete(id)
+  }
+
   async function fetchIt(input: FetchInput, init?: FetchOptions): Promise<Response> {
     const resolved = optionsOf(input, init)
     const { options, hooks } = resolved
@@ -1093,6 +1214,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     // Read before the headers are made: a sign-in that ends from here on is newer than them.
     const seen = renewal?.count ?? 0
     let { request, body } = await prepare(input, resolved)
+    let write = named(request, resolved)
 
     const map = (error: unknown) => (options.mapError ? options.mapError(error, request) : error)
     // It runs behind the call as well, where nobody would catch what a `mapError` throws.
@@ -1135,21 +1257,20 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
             unmapped = { error }
             throw error
           }))
+          write = named(request, resolved, write)
           answer = await run(request, body, resolved, report)
         }
       }
       result = answer
       // Step 8: a write drops what it made old, before its answer is given.
-      const method = request.method.toUpperCase()
-      // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
-      // `invalidates` names. One that asked for no store asked for no cache.
-      const reads = method === 'POST' && resolved.cache.explicit && resolved.cache.mode !== 'no-store'
-      const drops = options.invalidates ?? (reads ? false : 'auto')
+      const drops = dropsOf(request, resolved)
       // Also with the cache stage off: what is kept is as old after the write.
-      if (!answer.kept && !isRead(method) && answer.response.ok && drops !== false) {
+      if (!answer.kept && answer.response.ok && drops !== false) {
         try {
           const url = new URL(request.url)
-          await drop(
+          await dropOnce(
+            write,
+            'write',
             drops === 'auto'
               ? writeTags(namespace, url)
               : dropTags(namespace, drops, (path) => resolveUrl(path, options.baseURL ?? url.origin)),
@@ -1159,12 +1280,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         }
       }
     } catch (error) {
+      forget(write)
       if (unmapped) throw unmapped.error
       const mapped = map(error)
       await reportTo(hooks.onError, request, mapped, options)
       throw mapped
     }
 
+    forget(write)
     const { cached, stale, storedAt, entry, located } = result
     const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
     if (entry && located) {
@@ -1225,8 +1348,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   return {
     fetch: fetchIt,
 
-    async invalidate(target) {
-      await drop(dropTags(namespace, target, (path) => resolveUrl(path, baseOf())))
+    async invalidate(target, { writeId } = {}) {
+      const tags = dropTags(namespace, target, (path) => resolveUrl(path, baseOf()))
+      await dropOnce(typeof writeId === 'string' ? writeId : undefined, 'event', tags)
     },
 
     async peek(input, init) {

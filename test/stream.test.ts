@@ -208,6 +208,18 @@ describe('followChanges', () => {
     expect(dropped.mock.calls).toEqual([['/projects/4'], ['/projects']])
   })
 
+  it('gives the id of the write that an event speaks of, and none where the event has none', async () => {
+    stop = followChanges(api, '/changes', {
+      drops: '/todos',
+      writeId: ({ data }) => JSON.parse(data).write,
+    })
+    await later()
+    feeds[0]!.send('data: {"write":"abc"}\n\ndata: {}\n\ndata: {"write":""}\n\ndata: broken\n\n')
+    await later()
+    // The last one could not be read: all of it goes, as with no id.
+    expect(dropped.mock.calls).toEqual([['/todos', { writeId: 'abc' }], ['/todos'], ['/todos'], ['/todos']])
+  })
+
   it('opens again with the last id, after the wait of the server, and drops all', async () => {
     stop = followChanges(api, '/changes', { drops: '/todos', request: { headers: { 'x-a': '1' } } })
     await later()

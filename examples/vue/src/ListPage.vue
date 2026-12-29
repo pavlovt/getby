@@ -21,7 +21,7 @@ const add = action(api, async (text: string) => {
 })
 
 // Somebody added or changed a todo, in this tab or another.
-onUnmounted(followChanges(api, '/api/changes', { drops: '/api/todos' }))
+onUnmounted(followChanges(api, '/api/changes', { drops: '/api/todos', writeId: ({ data }) => JSON.parse(data).write }))
 </script>
 
 <template>

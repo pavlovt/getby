@@ -228,6 +228,12 @@ export interface FollowOptions {
    * Without it, every event drops all of `drops`.
    */
   change?: (event: ServerEvent) => Invalidation | readonly Invalidation[] | false | undefined
+  /**
+   * The id of the write that one event speaks of, as the server copied it from the header that
+   * `writeId` of the client sends: `({ data }) => JSON.parse(data).write`. An event of a write of
+   * this client then leaves out what that write dropped itself, so that it is not asked for twice.
+   */
+  writeId?: (event: ServerEvent) => string | null | undefined
   /** The options of the request of the feed: headers, a query. */
   request?: ClientOptions
 }
@@ -245,25 +251,30 @@ const GOOD = 10_000
 export function followChanges(
   api: Client | TypedClient<any>,
   url: string | URL,
-  { drops, change, request = {} }: FollowOptions,
+  { drops, change, writeId, request = {} }: FollowOptions,
 ): () => void {
   if (!inBrowser()) return () => {}
   const client = api as Client
   const stopped = new AbortController()
-  const drop = (target: Invalidation | readonly Invalidation[]) => {
-    client.invalidate(target).catch((error) => console.error(error))
+  const drop = (target: Invalidation | readonly Invalidation[], write?: string) => {
+    const dropped =
+      write === undefined ? client.invalidate(target) : client.invalidate(target, { writeId: write })
+    dropped.catch((error) => console.error(error))
   }
   const heard = (event: ServerEvent) => {
-    if (!change) return drop(drops)
-    let target: ReturnType<typeof change>
+    let target: ReturnType<NonNullable<typeof change>> = drops
+    let write: string | undefined
     try {
-      target = change(event)
+      if (change) target = change(event)
+      const id = writeId?.(event)
+      if (typeof id === 'string' && id !== '') write = id
     } catch (error) {
+      // An event that cannot be read: all of it goes.
       console.error(error)
       return drop(drops)
     }
     // Not `invalidate(undefined)`, which drops everything.
-    if (target) drop(target)
+    if (target) drop(target, write)
   }
 
   const follow = async () => {

@@ -22,7 +22,7 @@
   })
 
   // Somebody added or changed a todo, in this tab or another.
-  $effect(() => followChanges(api, '/api/changes', { drops: '/api/todos' }))
+  $effect(() => followChanges(api, '/api/changes', { drops: '/api/todos', writeId: ({ data }) => JSON.parse(data).write }))
 
   async function add(event: SubmitEvent) {
     event.preventDefault()

@@ -10,4 +10,4 @@ export interface Visitor {
   name: string
 }
 
-export const api = createClient({ cache: { staleTime: 10_000 } })
+export const api = createClient({ writeId: true, cache: { staleTime: 10_000 } })

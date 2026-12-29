@@ -42,6 +42,19 @@ test('a write shows in the list', async ({ page }) => {
   await expect(todos(page)).toHaveText([/Read the guide/, /Try the cache/, /Write an example/])
 })
 
+test('a write of the page asks for the list once, and not again at its own event', async ({ page }) => {
+  await signIn(page)
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'GET' && /\/api\/todos\b/.test(request.url())) asked.push(request.url())
+  })
+  await add(page, 'Counted once')
+  await expect(todos(page)).toHaveText([/Read the guide/, /Try the cache/, /Counted once/])
+  // The event of the write has come by now: the server sends it before it answers the write.
+  await page.waitForTimeout(500)
+  expect(asked).toHaveLength(1)
+})
+
 test('one record is read and changed', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Try the cache' }).click()

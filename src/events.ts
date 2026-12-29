@@ -24,6 +24,12 @@ export type ClientEvent =
       type: 'invalidate'
       /** The names that were dropped. */
       tags: readonly string[]
+      /**
+       * Of a drop that a write of this client or its event left for the other: the names that the
+       * other one dropped, after the same change. What has one of them was asked for again then,
+       * and need not be now. The store has dropped all of `tags`.
+       */
+      except?: readonly string[]
     }
 
 /**

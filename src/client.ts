@@ -1,5 +1,5 @@
 import { failureOf, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
-import { cacheInfo, type Entry, type Invalidation } from './cache.js'
+import { cacheInfo, type Entry } from './cache.js'
 import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
@@ -90,8 +90,12 @@ export interface Kept<T = unknown> {
 interface Tools {
   /** The caching fetch: a `Response`, whatever its status. */
   fetch: Fetcher['fetch']
-  /** Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything. */
-  invalidate(target?: Invalidation | readonly Invalidation[]): Promise<void>
+  /**
+   * Drops a path and everything below it, `{ exact }`, `{ tags }`, a list of them, or everything.
+   * `{ writeId }` is for what an event of the server says has changed: when the event has the id of
+   * a write of this client (see `writeId` of the options), what that write dropped is left out.
+   */
+  invalidate: Fetcher['invalidate']
   /** Where a call is kept, or nothing when it is not one that is cached. The `onRequest` hooks run, as for a call. */
   keyOf(url: FetchInput, options?: ClientOptions): Promise<Place | undefined>
   /** As `keyOf`, with the URL and the tags of a call that is not cached too. */

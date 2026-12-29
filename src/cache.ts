@@ -364,6 +364,26 @@ export function writeTags(namespace: string, url: URL): string[] {
   return tags
 }
 
+/**
+ * The names of `tags` that a drop of `dropped` has not dropped already: a name that is not in it,
+ * and no place at or below a place that it dropped with all below. A name of `tags` is only itself.
+ */
+export function uncovered(namespace: string, tags: readonly string[], dropped: readonly string[]): string[] {
+  if (dropped.includes(namespace)) return []
+  const under = `${namespace}:under:`
+  const exact = `${namespace}:exact:`
+  const above = dropped.filter((tag) => tag.startsWith(under)).map((tag) => tag.slice(under.length))
+  return tags.filter((tag) => {
+    if (dropped.includes(tag)) return false
+    const place = tag.startsWith(under)
+      ? tag.slice(under.length)
+      : tag.startsWith(exact)
+        ? tag.slice(exact.length)
+        : undefined
+    return place === undefined || !above.some((top) => place === top || place.startsWith(`${top}/`))
+  })
+}
+
 /** The URL as it is in a key: no fragment, the query sorted by name, repeated names in their order. */
 export function keyUrl(url: URL): string {
   const sorted = new URL(url)

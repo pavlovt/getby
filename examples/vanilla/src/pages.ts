@@ -46,7 +46,10 @@ export function listPage(into: HTMLElement): () => void {
   }
 
   // Somebody added or changed a todo, in this tab or another.
-  const unfollow = followChanges(api, '/api/changes', { drops: '/api/todos' })
+  const unfollow = followChanges(api, '/api/changes', {
+    drops: '/api/todos',
+    writeId: ({ data }) => JSON.parse(data).write,
+  })
 
   return () => {
     unfollow()

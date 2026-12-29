@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.0 (2026-12-29)
+
+Two things that the audit of Hino's trackers asked for.
+
+- `writeId` of a client, and `writeId` of `followChanges`: a write of the page loads once, not a second time at its own event. With `createClient({ writeId: true })` each write to the client's own origin has an id in the header `x-torioki-write`, the server puts it into the event of that write, and `followChanges(api, url, { drops, writeId: ({ data }) => JSON.parse(data).write })` leaves out what the write has dropped itself. What the event speaks of beyond that is dropped as before, and so is all of it in doubt: an id that is not known, a write that failed, a second event of one write.
+- `api.invalidate(target, { writeId })` does the same for a stream that the app reads itself.
+- An `invalidate` event of `api.subscribe` may have `except`, the names that the other drop of the same change has dropped.
+- Examples: every app that follows changes names its writes, and the API puts the id into its events. A browser test counts the requests of one write.
+
 ## 0.24.1 (2026-12-29)
 
 - Fixed: an answer of a call whose only header is `accept` is handed from a server to a browser. Hino's typed client adds that header to every call, so no query of its `request()` was handed over before. One that has no other header is now in the HTML of a page that a server rendered, and the browser does not ask for it again.

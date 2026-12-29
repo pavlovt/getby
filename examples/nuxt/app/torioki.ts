@@ -11,4 +11,4 @@ export interface Visitor {
 }
 
 /** The client of the app. `torioki/nuxt` gives each request on the server one of its own, like it. */
-export default createClient({ cache: { staleTime: 10_000 } })
+export default createClient({ writeId: true, cache: { staleTime: 10_000 } })

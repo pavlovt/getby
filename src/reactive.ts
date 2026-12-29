@@ -837,8 +837,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         for (const [name, answer] of remembered) {
           if (touches(answer.tags, event.tags)) remembered.delete(name)
         }
-        // The old data stays while the new is fetched.
-        if (id !== undefined && place && touches(place.tags, event.tags)) {
+        // The old data stays while the new is fetched. Not for what a write of this client and its
+        // event both speak of: it was asked for again at the first of the two.
+        const asked = event.except !== undefined && place !== undefined && touches(place.tags, event.except)
+        if (id !== undefined && place && !asked && touches(place.tags, event.tags)) {
           old = true
           void load(false)
           update()

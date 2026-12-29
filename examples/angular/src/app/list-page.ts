@@ -49,7 +49,12 @@ export class ListPage {
     const owner = inject(DestroyRef)
     // Somebody added or changed a todo, in this tab or another.
     afterNextRender(() => {
-      owner.onDestroy(followChanges(api, '/api/changes', { drops: '/api/todos' }))
+      owner.onDestroy(
+        followChanges(api, '/api/changes', {
+          drops: '/api/todos',
+          writeId: ({ data }) => JSON.parse(data).write,
+        }),
+      )
     })
   }
 

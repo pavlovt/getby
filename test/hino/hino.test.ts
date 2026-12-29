@@ -122,4 +122,32 @@ describe('the typed client of Hino on `api.fetch`', () => {
     expect(seen).toEqual(['GET /todos', 'POST /todos', 'GET /todos'])
     await app.close()
   })
+
+  it('names its writes as the client does, so that their events are left out', async () => {
+    const app = await createTestApp({ controllers: [TodoController] })
+    const seen: string[] = []
+    let write: string | null = null
+    const api = createClient({
+      baseURL: 'http://test',
+      writeId: true,
+      fetch: (request, init) => {
+        seen.push(`${request.method} ${new URL(request.url).pathname}`)
+        if (request.method === 'POST') write = request.headers.get('x-torioki-write')
+        return app.request(request, init)
+      },
+      cache: { staleTime: 60_000 },
+    })
+    const typed = createTypedClient<{ todos: typeof TodoController }>(
+      createClientManifest(app, { todos: TodoController }),
+      { baseUrl: 'http://test', fetch: api.fetch },
+    )
+    await typed.todos.add()
+    expect(write).toMatch(/^[0-9a-f]{24}$/)
+    expect(await typed.todos.list()).toHaveLength(2)
+    // The event of the server for that write: what the write dropped is still kept.
+    await api.invalidate('/todos', { writeId: write })
+    expect(await typed.todos.list()).toHaveLength(2)
+    expect(seen).toEqual(['POST /todos', 'GET /todos'])
+    await app.close()
+  })
 })

@@ -92,6 +92,7 @@ const APART = new Set([
   'timeout',
   'retry',
   'invalidates',
+  'writeId',
   'ignoreResponseError',
   'mapError',
   'cache',

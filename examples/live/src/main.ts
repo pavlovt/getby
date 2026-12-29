@@ -11,7 +11,7 @@ interface Todo {
   done: boolean
 }
 
-const api = createClient({ cache: { staleTime: 60_000 } })
+const api = createClient({ writeId: true, cache: { staleTime: 60_000 } })
 
 const me = query<{ name: string }>(api, () => '/api/me')
 const signedIn = () => (me.error ? undefined : me.current)
@@ -84,7 +84,11 @@ view(() => {
   const known = me.current !== undefined || me.error !== undefined
   signIn.hidden = !known || user !== undefined
   list.hidden = user === undefined
-  if (user) unfollow ??= followChanges(api, '/api/changes', { drops: '/api/todos' })
+  if (user)
+    unfollow ??= followChanges(api, '/api/changes', {
+      drops: '/api/todos',
+      writeId: ({ data }) => JSON.parse(data).write,
+    })
   list.querySelector('#who')!.textContent = user ? `Signed in as ${user.name}` : ''
   list.querySelector('ul')!.replaceChildren(
     ...(user ? (todos.current ?? []) : []).map((todo) => {

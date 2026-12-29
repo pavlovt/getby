@@ -6,7 +6,7 @@ export interface Todo {
   done: boolean
 }
 
-export const api = createClient({ cache: { staleTime: 10_000 } })
+export const api = createClient({ writeId: true, cache: { staleTime: 10_000 } })
 
 /** Who is signed in, or nobody. */
 export async function visitor(): Promise<{ name: string } | null> {
