@@ -2,7 +2,8 @@
 // minified and gzipped. The frameworks are not counted, they are the app's.
 //
 //   node scripts/size.mjs          writes the table into README.md
-//   node scripts/size.mjs --check  fails if a size in README.md is off by more than 5%
+//   node scripts/size.mjs --check  fails if a size in README.md is off by more than 5%, or if an app of
+//                                  `limits` has more of torioki in it than its limit
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
@@ -25,13 +26,35 @@ const entries = [
   'openapi',
 ]
 
-async function sizeOf(entry) {
+/**
+ * What an app has of torioki when it imports no more than this, in bytes, and the most it may be: the
+ * size of 2026-12-29 and 3%. A feature that needs more raises the number in its own commit, so that
+ * the growth is a decision.
+ */
+const limits = [
+  {
+    name: 'an app with a client',
+    code: `import { createClient } from './src/index.ts'
+      export const api = createClient({ baseURL: '/api' })`,
+    limit: 15_300,
+  },
+  {
+    name: 'an app with a client, the provider of React and `useQuery`',
+    code: `import { createClient } from './src/index.ts'
+      import { ToriokiProvider, useQuery } from './src/react.ts'
+      export const api = createClient({ baseURL: '/api' })
+      export { ToriokiProvider, useQuery }`,
+    limit: 20_900,
+  },
+]
+
+async function bytesOf(input, platform = 'neutral') {
   const result = await build({
-    entryPoints: [`src/${entry}.ts`],
+    ...input,
     bundle: true,
     minify: true,
     format: 'esm',
-    platform: entry === 'openapi' ? 'node' : 'neutral',
+    platform,
     external: [
       'svelte',
       'svelte/*',
@@ -48,7 +71,12 @@ async function sizeOf(entry) {
     write: false,
     logLevel: 'silent',
   })
-  return Math.round(gzipSync(result.outputFiles[0].contents, { level: 9 }).length / 100) / 10
+  return gzipSync(result.outputFiles[0].contents, { level: 9 }).length
+}
+
+async function sizeOf(entry) {
+  const platform = entry === 'openapi' ? 'node' : 'neutral'
+  return Math.round((await bytesOf({ entryPoints: [`src/${entry}.ts`] }, platform)) / 100) / 10
 }
 
 const name = (entry) =>
@@ -61,6 +89,16 @@ const written = block.exec(readme)?.[1]
 if (written === undefined) throw new Error('README.md has no <!-- sizes --> block')
 
 if (process.argv.includes('--check')) {
+  for (const { name, code, limit } of limits) {
+    const bytes = await bytesOf({ stdin: { contents: code, resolveDir: '.', loader: 'ts' } })
+    console.log(`${name}: ${bytes} bytes of at most ${limit}`)
+    if (bytes > limit) {
+      console.error(
+        'That is too much. Take something out, or raise the limit in scripts/size.mjs and say why.',
+      )
+      process.exitCode = 1
+    }
+  }
   const off = sizes.filter(([entry, size]) => {
     const said = Number(new RegExp(`\\| \`${entry}\` \\| ([\\d.]+) kB`).exec(written)?.[1])
     return !(Math.abs(said - size) <= size * 0.05)

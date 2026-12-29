@@ -14,6 +14,7 @@ export {
   type Kept,
   type RawResponse,
   type ReadyCall,
+  type ReadyOptions,
   type TypedClient,
 } from './client.js'
 export { type ErrorKind, ToriokiError } from './errors.js'

@@ -1916,6 +1916,9 @@ brackets are the audit's.
   text already would lose its `content-type`.
 - **Left out:** the form for `raw`, `keyOf` and `where`, which no app asked for, and for the readers of a
   client that knows its API: its paths give the types already. `send` is there for it too.
+- **`responseType` and `ignoreResponseError` are no options beside a call.** They give another answer than its type says.
+  Overloads, as `api()` has them, would only help where the option is written out. In the call itself they are
+  its maker's, who writes the type too.
 
 ### One stream for several pages (6)
 
@@ -1934,6 +1937,8 @@ brackets are the audit's.
   any gap, which is one load more at a sign-in; without it an app that uses `invalidate()` to refresh would
   miss what changed in between.
 - **`linger` is 0 by default**, so a stop still closes at once.
+- **A `204` ends it for all, and what `dropAtEnd` owes is dropped, also at the first connection:** nobody speaks of what is kept
+  from then on, whether a stream was open before or not.
 
 ### A query that is stopped (9)
 
@@ -1956,6 +1961,10 @@ Tried in Next.js 16.5.3, in Chromium and WebKit:
   other visitor's answer. So there is a cookie and no `dropped()`.
 - **A cookie for each action**, by an id. One name for all would let a second tab write over the first. It is
   not removed when it is read, as another tab may be the one that waits for it; each page remembers which it took.
+- **It lives for a minute.** It was ten seconds at first. The cookie comes when the action has ended, and `pending` ends when the
+  page has been rendered again. With a page that takes twelve seconds for that, the drop was lost in both browsers,
+  with and without a redirect; `examples/shared/actions.spec.ts` has both. A cookie goes along with every request, and Node refuses more
+  than 16 kB of headers, so from 4 kB of such cookies on an action says "everything" in one character.
 - **Off by default:** Next.js renders the page again when an action sets a cookie, and a cookie is the app's to allow.
 - **`pending` and not the `change` event of `cookieStore`,** which WebKit did not have.
 - **Left out:** keeping what the page after a redirect has brought (it was fetched after the write). The
@@ -1969,6 +1978,8 @@ from a request that ran. It was so in every client that is not shared, on a serv
 shared one with a fixed `scope`.
 
 - **Kept apart, not left out of the cache:** an app that gives the token with each call keeps its cache.
+- **A `fetch` given to the call does not count.** It is how SvelteKit's `event.fetch` is given, for the same visitor; torioki
+  cannot see what one adds. On a shared client it is the safety rule that keeps such an answer out.
 - **What counts is what the call brings,** compared with the client's own headers and hooks before it. So a
   client whose `headers` give a token that is renewed keeps its keys. The names are those of the safety rule.
 - **A hash, not the value:** a key may lie in Redis or in IndexedDB.
@@ -2037,7 +2048,17 @@ none of it, before what joins the parts again is counted (each needs a name to b
 error for an option whose part is not there). The clients of Hino's three trackers name none of these options; their pages use
 the hand-over.
 
-**The design, for the user to decide; nothing of it is built.** Only what an app can do without and that saves 0.4 kB or more:
+**Decided on 2026-12-29: no redesign, and no shorter error texts.** The size stays what it is, and CI keeps it there:
+`node scripts/size.mjs --check` fails when an app with a client has more than 15,300 bytes of torioki, or one with a client,
+React's provider and `useQuery` more than 20,900. That is 3% over what they had that day (esbuild, minified and gzipped):
+
+| | Client | With React's provider and `useQuery` |
+|---|---|---|
+| 0.25.0 | 14,173 | 19,523 |
+| What the audit of the apps asked for | 14,781 | 20,159 |
+| The fixes after the review of it | 14,869 | 20,273 |
+
+What was turned down, only what an app can do without and that saves 0.4 kB or more:
 
 ```ts no-check
 import { createClient } from 'torioki'
@@ -2057,8 +2078,8 @@ api('/todos', { retry: 2, timeout: 5000 }) // without `retries`, `retry` is an e
 - **What it breaks:** every client that names `retry`, `timeout` or `onUnauthorized`; `Client` and `ClientOptions` get a type parameter, which every
   entry, `TypedClient` and the types of a query pass on; `requestClient`, `eventClient`, `provideTorioki` and the Nuxt module make their
   client from the options of another, and have to carry its parts.
-- **Advice:** 1.3 of 18.6 kB (7%) for a second import, a type parameter through all entries, and an error that an app meets at the
-  first `retry`. It is not worth it. `torioki/reactive` is where a saving would show, and it is one state machine: a split of it would
+- **Why not:** 1.3 of 18.6 kB (7%) for a second import, a type parameter through all entries, and an error that an app meets at the
+  first `retry`. `torioki/reactive` is where a saving would show, and it is one state machine: a split of it would
   be a rewrite.
 - **Done now:** doubled helpers are one (`touches`, `isPlain`, bytes as text).
 

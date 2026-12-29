@@ -332,7 +332,7 @@ There are no dependencies.
 | `torioki/react` | 7.4 kB |
 | `torioki/vue` | 7.5 kB |
 | `torioki/angular` | 8.2 kB |
-| `torioki/next` | 15.7 kB |
+| `torioki/next` | 15.8 kB |
 | `torioki/next/client` | 0.6 kB |
 | `torioki/nuxt/runtime` | 1.6 kB |
 | `torioki/openapi` | 1.4 kB |

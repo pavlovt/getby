@@ -8,7 +8,7 @@ import { useEffect } from 'react'
 import { type Client, homeOf, type TypedClient } from './client.js'
 import { COOKIE, read } from './next-drops.js'
 
-/** For each client, the actions whose drops it has taken: their cookies stay for a few seconds. */
+/** For each client, the actions whose drops it has taken: their cookies stay for a minute. */
 const taken = new WeakMap<object, Set<string>>()
 
 /**

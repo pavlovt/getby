@@ -25,7 +25,7 @@ export interface RequestClientOptions extends ClientOptions {
   origin: string | URL
   /**
    * Tells the browser what the writes of a server action dropped, for `useActionDrops` of
-   * `torioki/next/client`. It is a cookie of the answer that the page can read, for ten seconds: the
+   * `torioki/next/client`. It is a cookie of the answer that the page can read, for a minute: the
    * paths and the `tags` that were dropped, and nothing of an answer. Next.js renders the page again
    * after an action that sets a cookie. Off by default.
    */
@@ -59,11 +59,14 @@ function tell(api: Client, where: ReturnType<typeof present>): void {
     const action = actions.get(request) ?? { id: crypto.randomUUID(), tags: new Set<string>() }
     actions.set(request, action)
     for (const tag of tags) action.tags.add(tag)
-    const text = written(namespaceOf(api), homeOf(api), action.tags)
+    // The name is the action's, so a second write of it writes the same cookie, with both.
+    const name = COOKIE + action.id
+    const others = jar.getAll().filter((one) => one.name.startsWith(COOKIE) && one.name !== name)
+    const values = others.map(({ value }) => value)
+    const text = written(namespaceOf(api), homeOf(api), action.tags, values)
     if (text === undefined) return
     try {
-      // The name is the action's, so a second write of it writes the same cookie, with both.
-      jar.set(COOKIE + action.id, text, { path: '/', maxAge: SECONDS, sameSite: 'strict' })
+      jar.set(name, text, { path: '/', maxAge: SECONDS, sameSite: 'strict' })
     } catch {
       // Not an action and not a route handler: a page that is rendered can set no cookie.
     }

@@ -456,6 +456,18 @@ describe('followChanges', () => {
       expect(asked).toHaveLength(5)
     })
 
+    it('drops what is owed at a 204 that answers the first connection', async () => {
+      status = 204
+      const first = follow({ ...project, dropAtEnd: true })
+      follow({ drops: '/people' })
+      await later()
+      expect(dropped.mock.calls).toEqual([['/projects/1']])
+      first()
+      await later(60_000)
+      expect(asked).toHaveLength(1)
+      expect(dropped).toHaveBeenCalledTimes(1)
+    })
+
     it('ends for all at a 204, drops what is owed, and a later call asks again', async () => {
       const first = follow({ ...project, dropAtEnd: true })
       follow({ drops: '/people' })

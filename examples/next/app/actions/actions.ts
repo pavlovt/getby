@@ -22,3 +22,9 @@ export async function addAndGo(state: State, form: FormData): Promise<State> {
   if (error) return { error }
   redirect('/actions/done')
 }
+
+export async function addAndGoLate(state: State, form: FormData): Promise<State> {
+  const { error } = await add(state, form)
+  if (error) return { error }
+  redirect('/actions/late')
+}

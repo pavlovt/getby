@@ -3,8 +3,8 @@ import { expect, type Page, test } from '@playwright/test'
 
 const todos = (page: Page) => page.getByRole('list', { name: 'Todos' }).getByRole('listitem')
 
-async function open(page: Page): Promise<void> {
-  await page.goto('/actions')
+async function open(page: Page, path = '/actions'): Promise<void> {
+  await page.goto(path)
   await page.locator('main[data-ready="true"]').waitFor()
   await page.getByLabel('Name').fill(`u-${Math.random().toString(36).slice(2, 12)}`)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -37,6 +37,20 @@ test('an action that leads to another page: the list there is new', async ({ pag
   await send(page, 'Add and leave', 'On the way')
   await expect(page.getByRole('heading', { name: 'Added' })).toBeVisible()
   await expect(todos(page).filter({ hasText: 'On the way' })).toBeVisible()
+})
+
+// A page that renders for longer than such a cookie used to live: ten seconds.
+test('an action whose page takes long to render again: the list is new', async ({ page }) => {
+  await open(page, '/actions/slow')
+  await send(page, 'Add', 'After a while')
+  await expect(todos(page).filter({ hasText: 'After a while' })).toBeVisible({ timeout: 20_000 })
+})
+
+test('an action that leads to a page that takes long to render: the list there is new', async ({ page }) => {
+  await open(page)
+  await send(page, 'Add and leave for a slow page', 'Late')
+  await expect(page.getByRole('heading', { name: 'Added' })).toBeVisible({ timeout: 20_000 })
+  await expect(todos(page).filter({ hasText: 'Late' })).toBeVisible()
 })
 
 test('an action that wrote nothing drops nothing', async ({ page }) => {

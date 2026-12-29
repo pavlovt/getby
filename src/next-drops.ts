@@ -6,19 +6,30 @@ import type { Invalidation } from './cache.js'
 
 /** What the name of such a cookie begins with. After it: an id, another for each action. */
 export const COOKIE = 'torioki-drops-'
-/** For how many seconds the browser has it: until the action has ended in the page that waits for it. */
-export const SECONDS = 10
+/**
+ * For how many seconds the browser has it. The page takes it when the action has ended there, which is
+ * after Next.js has rendered the page again, and that takes as long as its slowest query.
+ */
+export const SECONDS = 60
 /** The longest text. A cookie goes along with every request, and a browser takes about 4000 characters. */
 const LONGEST = 1000
+/** How much all of them may be: a server refuses a request whose headers are longer than about 16,000. */
+const MOST = 4000
 /** Everything. */
 const ALL = '*'
 
 /**
  * The names of drops without the namespace and the origin of the server, which are the server's own:
  * `/todos` with all below it, `=/todos` alone, `#name` of `tags`. What is of another origin than
- * `home` is left out: the page need not learn which addresses the server calls.
+ * `home` is left out: the page need not learn which addresses the server calls. `others` are the
+ * texts that the browser still has of other actions.
  */
-export function written(namespace: string, home: string, tags: Iterable<string>): string | undefined {
+export function written(
+  namespace: string,
+  home: string,
+  tags: Iterable<string>,
+  others: readonly string[] = [],
+): string | undefined {
   const names = new Set<string>()
   for (const tag of tags) {
     if (tag === namespace) return ALL
@@ -32,7 +43,8 @@ export function written(namespace: string, home: string, tags: Iterable<string>)
   if (names.size === 0) return undefined
   const text = JSON.stringify([...names])
   // Too much to name: all of it, which leaves nothing old.
-  return encodeURIComponent(text).length > LONGEST ? ALL : text
+  const sum = [text, ...others].reduce((length, one) => length + encodeURIComponent(one).length, 0)
+  return encodeURIComponent(text).length > LONGEST || sum > MOST ? ALL : text
 }
 
 /** What `invalidate` takes for such a text: `'all'`, a list, or nothing for what is not one. */

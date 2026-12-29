@@ -4,7 +4,7 @@ import { useActionState } from 'react'
 import { useActionDrops } from 'torioki/next/client'
 import { useQuery } from 'torioki/react'
 import { api, type Todo } from '../../lib/api.ts'
-import { add, addAndGo } from './actions.ts'
+import { add, addAndGo, addAndGoLate } from './actions.ts'
 
 /** A form for a server action. When it has ended, what it dropped on the server is dropped here too. */
 function ActionForm({ action, label }: { action: typeof add; label: string }) {
@@ -39,6 +39,7 @@ export function ActionsPage() {
       <Todos />
       <ActionForm action={add} label="Add" />
       <ActionForm action={addAndGo} label="Add and leave" />
+      <ActionForm action={addAndGoLate} label="Add and leave for a slow page" />
     </>
   )
 }

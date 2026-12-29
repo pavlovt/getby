@@ -23,9 +23,10 @@ vi.mock('next/headers.js', () => ({
     return {
       set(name: string, value: string, options: object) {
         if (rendering) throw new Error('Cookies can only be modified in a Server Action or Route Handler.')
-        expect(options).toEqual({ path: '/', maxAge: 10, sameSite: 'strict' })
+        expect(options).toEqual({ path: '/', maxAge: 60, sameSite: 'strict' })
         jar.set(name, value)
       },
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
     }
   },
 }))
@@ -136,6 +137,28 @@ describe('what the writes of a server action dropped', () => {
       await takeActionDrops(api)
       expect(await known('/api/rooms')).toEqual([])
     }
+  })
+
+  it('names less when the browser still has those of many actions, so that its requests are not refused', async () => {
+    const { api, known } = browser()
+    await fill(api, '/api/rooms')
+    visit.jar.set('theme', 'x'.repeat(5000))
+    // A minute of one visitor: each action is a request of its own, with the cookies of those before.
+    for (let one = 0; one < 100; one++) {
+      visit = { headers: new Headers(), jar: visit.jar }
+      const invalidates = Array.from({ length: 20 }, (_, n) => `/api/projects/${one}/tasks/${n}`)
+      await server()().post('/api/x', {}, { invalidates })
+    }
+    visit.jar.delete('theme')
+    const texts = [...visit.jar.values()]
+    expect(texts).toHaveLength(100)
+    expect(texts[0]).toContain('/api/projects/0/tasks/19')
+    expect(texts.at(-1)).toBe('*')
+    const sent = [...visit.jar].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('; ')
+    expect(sent.length).toBeLessThan(10_000)
+    receive(visit)
+    await takeActionDrops(api)
+    expect(await known('/api/rooms')).toEqual([])
   })
 
   it('names no address of the server: neither its own origin nor another one', async () => {

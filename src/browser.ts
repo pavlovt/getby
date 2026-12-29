@@ -392,7 +392,8 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
         if (answer.status === 204) {
           const owed = [...followers].flatMap(({ drops, dropAtEnd }) => (dropAtEnd ? drops : []))
           close()
-          return gap ? drop(owed) : undefined
+          // Also at the first connection: what is kept is spoken of by nobody from here on.
+          return drop(owed)
         }
         const body = answer.data
         const type = answer.headers.get('content-type') ?? ''

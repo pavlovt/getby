@@ -7,6 +7,7 @@ import {
   createClient,
   memoryStore,
   type ReadyCall,
+  type ReadyOptions,
   type RequestHook,
   ToriokiError,
 } from '../src/index.js'
@@ -358,6 +359,51 @@ describe('a call that is ready to be sent', () => {
     expect(await requests[0]!.text()).toBe('{"a":1}')
   })
 
+  it('keeps its own value where an option beside it is `undefined`', async () => {
+    const { api, requests } = setup()
+    const add = { ...list(), method: 'POST', body: '{"a":1}', query: { a: 1 } }
+    const nothing = {
+      method: undefined,
+      body: undefined,
+      headers: undefined,
+      query: undefined,
+      url: undefined,
+    }
+    await api.send(add, nothing as ReadyOptions)
+    const [sent] = requests
+    expect([sent!.method, sent!.url, await sent!.text()]).toEqual([
+      'POST',
+      'http://test/todos?a=1',
+      '{"a":1}',
+    ])
+    expect(sent!.headers.get('accept')).toBe('application/json')
+    await api.send(list())
+    expect(api.known(list(), { timeout: undefined } as ReadyOptions)?.data).toEqual([{ id: 2 }])
+  })
+
+  it('takes no option beside it that makes its answer another than its type says', async () => {
+    const { api } = setup()
+    const later: ClientOptions = { responseType: 'text' }
+    const wrong = () => [
+      // @ts-expect-error: a text is not the answer that the call is typed with.
+      api.send(list(), { responseType: 'text' }),
+      // @ts-expect-error: neither is the body of a failure.
+      api.send(list(), { ignoreResponseError: true }),
+      // @ts-expect-error: nor where nobody can see which options they are.
+      api.send(list(), later),
+      // @ts-expect-error: and so for what is kept.
+      api.peek(list(), { responseType: 'text' }),
+      // @ts-expect-error
+      api.known(list(), { responseType: 'text' }),
+      // @ts-expect-error
+      api.set(list(), [], { responseType: 'text' }),
+    ]
+    expect(wrong).toBeTypeOf('function')
+    // In the call itself it is the maker's, who gives the type too.
+    const text: ReadyCall<string> = { url: '/todos', responseType: 'text' }
+    expect(await api.send(text)).toBe('[{"id":1}]')
+  })
+
   it('drops as a write does, and rejects as any call does', async () => {
     const { api } = setup()
     await api.send(list())
@@ -440,6 +486,16 @@ describe('a call that is sent as another account', () => {
     // The same credential, said again, is the client's.
     expect(await api('/me', { headers: { authorization: 'service' } })).toBe('service')
     expect(asked).toHaveLength(3)
+    // A header is not handed over, whoever it names. `credentials` is no secret: the page is given the
+    // answer under the name of just that call.
+    vi.stubGlobal('window', globalThis)
+    vi.stubGlobal('document', {})
+    const browser = createClient({ baseURL: 'http://test' })
+    vi.unstubAllGlobals()
+    browser.hydrate(api.dehydrate())
+    expect(browser.known('/me')?.data).toBe('service')
+    expect(browser.known('/me', { credentials: 'omit' })?.data).toBe('nobody')
+    expect(JSON.stringify(api.dehydrate())).not.toContain('ann')
   })
 
   it('is one whose own hook gives a request with other `credentials`', async () => {

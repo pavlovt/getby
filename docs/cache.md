@@ -77,7 +77,7 @@ await api('/news', { cache: { vary: ['accept'], tags: ['news'] } })
 
 ## A call as somebody else
 
-A call that sends another credential than its client does (a `cookie`, an `authorization`, an API key in one of the usual headers), leaves out one of the client's, or has other `credentials`, such as `'omit'`, is a call of another account. Its answer is kept under a key of its own, for the same credentials: the client's own calls never get it, and no page that a server renders has it.
+A call that sends another credential than its client does (a `cookie`, an `authorization`, an API key in one of the usual headers), leaves out one of the client's, or has other `credentials`, such as `'omit'`, is a call of another account. Its answer is kept under a key of its own, for the same credentials: the client's own calls never get it. Nor is it handed over by a server, if the credential is in a header or comes from a hook. An answer of a call with other `credentials` alone is handed over, under the name of just that call: a query in the page with the same option finds it.
 
 ```ts
 declare const other: string
@@ -89,6 +89,7 @@ await api('/me', { headers: { cookie: other } }) // another answer, kept apart
 - The key has a hash of the credentials, not the credentials. Where the platform has no SHA-256, as on a page that is not served securely, such a call is not cached.
 - A `scope` of the call, a `scope` that is a function and a `key` say whose the answer is, so the key has no hash then. An empty `scope`, or a function that gives none, says nothing: the hash stays.
 - A drop is by path, and finds the answers of all of them.
+- A `fetch` given to one call, or to `create()`, does not make it another account: SvelteKit's `event.fetch` is given that way, and it is the same visitor. If yours adds a credential of somebody else, say so with a `scope`: `{ fetch: asService, cache: { scope: 'service' } }`.
 
 The same holds for a client made with `create()` whose `headers`, `credentials` or `onRequest` make it another account than the client it was made from:
 

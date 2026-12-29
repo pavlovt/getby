@@ -104,14 +104,26 @@ export type ReadyCall<T = unknown> = ClientOptions & {
   '~data'?: T
 }
 
+/**
+ * The options beside a call that is ready to be sent. Not those that make its answer another than the
+ * type of the call says: they belong in the call, or in the client.
+ */
+export type ReadyOptions = ClientOptions & {
+  /** Not here: it makes the answer another than the type of the call. */
+  responseType?: never
+  /** Not here: the body of a failure is not what the call is typed with. */
+  ignoreResponseError?: never
+}
+
 /** What a client has beside its calls, whether it knows its API or not. */
 interface Tools {
   /**
    * Sends a call that another typed client made, and gives the parsed body, typed by the call:
    * `await api.send(client.todos.create.request({ body: { title } }))`. The `options` are over those
-   * of the call. Their headers and their query are joined with the call's.
+   * of the call, and one that is `undefined` leaves the call's. Their headers and their query are
+   * joined with the call's.
    */
-  send<T = unknown>(call: ReadyCall<T>, options?: ClientOptions): Promise<T>
+  send<T = unknown>(call: ReadyCall<T>, options?: ReadyOptions): Promise<T>
   /** The caching fetch: a `Response`, whatever its status. */
   fetch: Fetcher['fetch']
   /**
@@ -168,14 +180,14 @@ export interface Client extends Call, Tools {
   /** What is kept for a call, however old. It never makes a request. The `onRequest` hooks run, as for a call. */
   peek<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<Kept<T> | undefined>
   /** The same for a call that is ready to be sent, typed by it. */
-  peek<T = unknown>(call: ReadyCall<T>, options?: ClientOptions): Promise<Kept<T> | undefined>
+  peek<T = unknown>(call: ReadyCall<T>, options?: ReadyOptions): Promise<Kept<T> | undefined>
   /**
    * Writes an answer by hand, as a call is to give it: no `onResponse` hook runs on it. The
    * `onRequest` hooks run, as for a call. False when the call is not one that is cached.
    */
   set(url: FetchInput, value: unknown, options?: ClientOptions): Promise<boolean>
   /** The same for a call that is ready to be sent: the value has the type of its answer. */
-  set<T = unknown>(call: ReadyCall<T>, value: NoInfer<T>, options?: ClientOptions): Promise<boolean>
+  set<T = unknown>(call: ReadyCall<T>, value: NoInfer<T>, options?: ReadyOptions): Promise<boolean>
   /**
    * What the client knows of a call at once, without a read of the store: the parsed answer of an
    * earlier call that was cached, or one that `hydrate()` gave. Nothing on a client whose cache
@@ -183,7 +195,7 @@ export interface Client extends Call, Tools {
    */
   known<T = unknown>(url: FetchInput, options?: ClientOptions): Known<T> | undefined
   /** The same for a call that is ready to be sent, typed by it. */
-  known<T = unknown>(call: ReadyCall<T>, options?: ClientOptions): Known<T> | undefined
+  known<T = unknown>(call: ReadyCall<T>, options?: ReadyOptions): Known<T> | undefined
   /** The same store, events and switch, with these defaults over the present ones. */
   create(defaults?: ClientOptions): Client
 }
@@ -417,7 +429,8 @@ function split(
   if (!isReady(input)) return [input, options]
   const { url, '~data': _, ...call } = input
   if (!options) return [url, call]
-  const joined: ClientOptions = { ...call, ...options }
+  const said = Object.entries(options).filter(([, value]) => value !== undefined)
+  const joined: ClientOptions = { ...call, ...Object.fromEntries(said) }
   // Not those of the call replaced: a body that is text already would lose its `content-type`.
   const headers = joinHeaders(call.headers, options.headers)
   if (headers !== undefined) joined.headers = headers
