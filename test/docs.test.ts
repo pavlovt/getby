@@ -13,7 +13,7 @@ describe('the files for coding assistants', () => {
 
   it('the examples are linked at the tag of this version', () => {
     const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
-    const tags = [...readFileSync('docs/examples.md', 'utf8').matchAll(/\/tree\/([^/)]+)\//g)]
+    const tags = [...readFileSync('docs/examples.md', 'utf8').matchAll(/\/torioki\/tree\/([^/)]+)\//g)]
     expect(tags.length).toBeGreaterThan(0)
     expect(new Set(tags.map((found) => found[1]))).toEqual(new Set([`v${version}`]))
   })

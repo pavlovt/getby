@@ -1542,6 +1542,35 @@ Both moved to 0.24.0 on 2026-12-29, committed and not pushed. Neither was expose
 Still open for step 39: the two weeks of use of both apps, which begins when each runs where it is used, and
 the line of `docs/limits.md` that says torioki has had little use.
 
+### Found in the trackers
+
+From Hino's M51 and the audit of its applications (`D:\\work\\hino\\AUDIT-APPS.md`, by Fable, 2026-12-29, torioki
+0.24.1): the trackers with Next.js, Nuxt and Angular. No review found an answer of one user that reached another.
+
+Done:
+
+- A `request()` of Hino's typed client was never handed to the browser. Fixed in 0.24.1.
+- A client of a module whose `fetch` adds the visitor's cookie gave one user the other's list. The docs say to
+  use the clients of one request only. Nothing refuses the other.
+- A write of one's own usually loads twice, once for its own drop and once for its event: 10 of the 29 calls
+  of six writes in Nuxt and in Angular. `docs/streams.md` says it now.
+- A write of a Next.js server action is unknown to the client in the browser. `docs/next.md` says it now.
+- The note that a Vue query has no `current` without a `load()` after a plain call: not so in Vue, in the
+  browser or rendered on a server (tried on 2026-12-29). The crash of the Nuxt task page was not tried.
+
+Open, proposals of the audit that the user has not decided (its section 2 has each with its cost):
+
+1. The client names itself in its writes, and `followChanges` leaves out its own events.
+3. The status of a failed call is handed over, so a page rendered on a server can say "not found".
+6. `followChanges` with one stream for several pages (`linger`, `dropAtEnd`).
+7. `api.send(call)` for a call as `request()` gives it.
+9. `query.stop()`, for a page that deletes what it shows.
+10. `torioki/next` hands what a server action dropped to the browser.
+12. The size: 48 kB minified, 18 kB gzip, in each tracker. Measure what a bundler could leave out.
+
+Over one flow of 22 steps the API answered 58 calls in the SvelteKit control without torioki, 44 with Nuxt, 65
+with Angular and 72 with Next.js.
+
 ## Asked for by Hino's trackers
 
 Asked by the user on 2026-12-29, at 0.18.0. Hino plans (its M51) the task tracker of `D:\work\hino\integrations`
