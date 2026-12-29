@@ -4,6 +4,9 @@ packages:
 # The native binaries of esbuild, workerd and sharp come from their optional platform packages;
 # their install scripts are not needed, so they stay disabled.
 allowBuilds:
+  '@parcel/watcher': false
+  lmdb: false
+  msgpackr-extract: false
   esbuild: false
   sharp: false
   workerd: false

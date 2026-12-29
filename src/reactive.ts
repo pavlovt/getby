@@ -115,7 +115,7 @@ export interface Query<T = unknown, C = T | undefined> {
  * says what a source may be with either kind of client. Between them: the type that is named, with
  * a source that carries its type and with a plain one.
  */
-export interface CreateQuery {
+export interface CreateQuery<More = unknown> {
   /**
    * With a client that knows its API, the path that the source gives says the type of the answer.
    * With any other client it is the type that the source carries, that of `initial`, or `unknown`.
@@ -123,34 +123,46 @@ export interface CreateQuery {
   <A extends Client | TypedClient<any>, const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
     api: A,
     source: () => S,
-    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I },
+    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I } & More,
   ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
   <A extends Client | TypedClient<any>, const S extends SourceOf<A>, R>(
     api: A,
     source: () => S,
-    options: SelectOptions<Held<A, S, undefined>, R> & { initial: R },
+    options: SelectOptions<Held<A, S, undefined>, R> & { initial: R } & More,
   ): Query<Held<A, S, undefined>, R>
   <A extends Client | TypedClient<any>, const S extends SourceOf<A>, R>(
     api: A,
     source: () => S,
-    options: SelectOptions<Held<A, S, undefined>, R>,
+    options: SelectOptions<Held<A, S, undefined>, R> & More,
   ): Query<Held<A, S, undefined>, R | undefined>
   <T, R>(
     api: Client,
     source: () => TypedSource<T>,
-    options: SelectOptions<T, R> & { initial: R },
+    options: SelectOptions<T, R> & { initial: R } & More,
   ): Query<T, R>
-  <T, R>(api: Client, source: () => TypedSource<T>, options: SelectOptions<T, R>): Query<T, R | undefined>
-  <T, R>(api: Client, source: () => QuerySource, options: SelectOptions<T, R> & { initial: R }): Query<T, R>
-  <T, R>(api: Client, source: () => QuerySource, options: SelectOptions<T, R>): Query<T, R | undefined>
-  <T>(api: Client, source: () => TypedSource<T>, options: QueryOptions<T> & { initial: T }): Query<T, T>
-  <T>(api: Client, source: () => TypedSource<T>, options?: QueryOptions<T>): Query<T>
-  <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> & { initial: T }): Query<T, T>
-  <T = unknown>(api: Client, source: () => QuerySource, options?: QueryOptions<T>): Query<T>
+  <T, R>(
+    api: Client,
+    source: () => TypedSource<T>,
+    options: SelectOptions<T, R> & More,
+  ): Query<T, R | undefined>
+  <T, R>(
+    api: Client,
+    source: () => QuerySource,
+    options: SelectOptions<T, R> & { initial: R } & More,
+  ): Query<T, R>
+  <T, R>(api: Client, source: () => QuerySource, options: SelectOptions<T, R> & More): Query<T, R | undefined>
+  <T>(
+    api: Client,
+    source: () => TypedSource<T>,
+    options: QueryOptions<T> & { initial: T } & More,
+  ): Query<T, T>
+  <T>(api: Client, source: () => TypedSource<T>, options?: QueryOptions<T> & More): Query<T>
+  <T>(api: Client, source: () => QuerySource, options: QueryOptions<T> & { initial: T } & More): Query<T, T>
+  <T = unknown>(api: Client, source: () => QuerySource, options?: QueryOptions<T> & More): Query<T>
   <A extends Client | TypedClient<any>, const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
     api: A,
     source: () => S,
-    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I },
+    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I } & More,
   ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
 }
 

@@ -16,6 +16,9 @@
       "!examples/**/build",
       "!examples/**/.svelte-kit",
       "!examples/**/.next",
+      "!examples/**/.nuxt",
+      "!examples/**/.output",
+      "!examples/**/.angular",
       "!examples/**/next-env.d.ts",
       "!examples/**/node_modules",
       "!examples/openapi/openapi.json",
@@ -37,6 +40,19 @@
     {
       "includes": ["test/**"],
       "linter": { "rules": { "correctness": { "noComponentHookFactories": "off" } } }
+    },
+    {
+      "includes": [
+        "src/vue.ts",
+        "src/nuxt*.ts",
+        "src/angular.ts",
+        "test/vue.test.ts",
+        "test/nuxt.test.ts",
+        "test/angular.test.ts",
+        "examples/nuxt/**",
+        "examples/angular/**"
+      ],
+      "linter": { "rules": { "correctness": { "useHookAtTopLevel": "off" } } }
     }
   ]
 }

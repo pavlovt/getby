@@ -15,6 +15,13 @@ export const apps: Record<string, App> = {
   // The dev server: only there does `StrictMode` run each render and effect twice.
   react: { port: 4303, command: 'pnpm exec vite --port 4303 --strictPort' },
   vue: { port: 4305, command: 'pnpm exec vite preview --port 4305 --strictPort' },
+  nuxt: {
+    port: 4306,
+    command: 'node .output/server/index.mjs',
+    ssr: true,
+    hydrates: true,
+  },
+  angular: { port: 4307, command: 'node dist/server/server.mjs', ssr: true, hydrates: true },
   sveltekit: {
     port: 4301,
     command: 'node build',

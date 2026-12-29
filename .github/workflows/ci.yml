@@ -13,6 +13,8 @@ permissions:
 # Next.js, in an example, reports nothing to its maker.
 env:
   NEXT_TELEMETRY_DISABLED: 1
+  NUXT_TELEMETRY_DISABLED: 1
+  NG_CLI_ANALYTICS: false
 
 # Actions are pinned to a commit: a tag such as v4 can be moved to other code.
 
@@ -67,7 +69,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           npm init -y > /dev/null
-          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react next vue
+          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react next vue nuxt @angular/core
           cat > try.mjs <<'JS'
           import assert from 'node:assert/strict'
           import { createClient } from 'torioki'
@@ -78,7 +80,9 @@ jobs:
           import { pageClient } from 'torioki/sveltekit'
           import { requestClient } from 'torioki/next'
           import { createTorioki } from 'torioki/vue'
-          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, createTorioki]) assert.equal(typeof one, 'function')
+          import nuxtModule from 'torioki/nuxt'
+          import { provideTorioki } from 'torioki/angular'
+          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, createTorioki, nuxtModule, provideTorioki]) assert.equal(typeof one, 'function')
           const api = createClient({ baseURL: 'https://test', fetch: async () => Response.json([1]) })
           assert.deepEqual(await api('/x'), [1])
           assert.equal(typeof query, 'function')

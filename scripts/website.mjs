@@ -220,8 +220,8 @@ ${highlight('npm install torioki\n', 'powershell')}
   <h2>Calls give data</h2>
   <p>JSON is parsed and a status outside 200 to 299 throws, so there is no <code>.json()</code> to call and no <code>ok</code> to check.</p>
 ${highlight(calls, 'ts')}
-  <h2>Reactive in Svelte, React and Vue</h2>
-  <p>A query follows the state that its URL is made of. Nothing is fetched until something reads it, and a write loads it again. In React it is <a href="docs/react/"><code>useQuery()</code></a>; in Vue <a href="docs/vue/"><code>query()</code></a>, which is experimental; in Svelte:</p>
+  <h2>Reactive in Svelte, React, Vue and Angular</h2>
+  <p>A query follows the state that its URL is made of. Nothing is fetched until something reads it, and a write loads it again. In React it is <a href="docs/react/"><code>useQuery()</code></a>; in Vue <a href="docs/vue/"><code>query()</code></a> and in Angular <a href="docs/angular/"><code>query()</code></a>, both experimental; in Svelte:</p>
 ${sample('svelte', 'todos.svelte.ts')}${sample('svelte', 'Todos.svelte')}
   <h2>What you get</h2>
   <ul class="features">

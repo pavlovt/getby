@@ -147,7 +147,7 @@ await api('/orders', { headers: { authorization: `Bearer ${userToken}` }, cache:
 
 Use the id of the user, not the token. Never set `cache: { shared: false }` on a client that lives longer than a request.
 
-A page is rendered by the client of the request, never by the client of a module: [`requestClient`](next.md) in Next.js, [`eventClient` and `pageClient`](sveltekit.md) in SvelteKit, [`<ToriokiProvider>`](react.md#on-a-server) in React, [`createTorioki`](vue.md#on-a-server) in Vue.
+A page is rendered by the client of the request, never by the client of a module: [`requestClient`](next.md) in Next.js, [`eventClient` and `pageClient`](sveltekit.md) in SvelteKit, [`<ToriokiProvider>`](react.md#on-a-server) in React, [`createTorioki`](vue.md#on-a-server) in Vue, which [`torioki/nuxt`](nuxt.md) does by itself, and [`provideTorioki`](angular.md#on-a-server) in Angular.
 
 ### A stream is read, and never kept
 

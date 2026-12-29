@@ -200,6 +200,17 @@ export function forRequest<C extends object>(api: C, first: ClientOptions): C {
   return make(first) as C
 }
 
+/** The `fetch` that a client was given, if any. */
+const given = new WeakMap<object, ClientOptions['fetch']>()
+
+/**
+ * The `fetch` of the options of `api`, or nothing when it has none. For the entries that give a
+ * request on a server a client of its own and put a `fetch` of theirs around the app's.
+ */
+export function fetchOf(api: object): ClientOptions['fetch'] {
+  return given.get(api)
+}
+
 /** The fetcher of each client, for what the layers above ask that is not a part of a client. */
 const fetchers = new WeakMap<object, Fetcher>()
 
@@ -440,5 +451,9 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   })
   if (fetcher.shared) sharing.add(members)
   fetchers.set(members, fetcher)
+  given.set(
+    members,
+    layers.reduce<ClientOptions['fetch']>((value, layer) => layer.fetch ?? value, undefined),
+  )
   return members as Client
 }

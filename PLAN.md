@@ -1547,8 +1547,8 @@ What that needs of torioki, read in the docs and the plan that day and not tried
 | React with Next.js: `useQuery`, the client of a request, the hand-over | steps 19 and 20 | there |
 | The typed call of Hino as the source of a query (`request()`, hinojs 0.62.0) | step 15 | there, and not yet tried in an app: the tracker is the first |
 | Vue: `query` and `action` | step 22 | there, since 0.19.0 |
-| Nuxt: the client of the request, the hand-over in the `payload` | step 23 | not built |
-| Angular: `query` and `action` on a `signal`, the client and the hand-over on a server | step 24 | not built |
+| Nuxt: the client of the request, the hand-over in the `payload` | step 23 | there, since 0.20.0 |
+| Angular: `query` and `action` on a `signal`, the client and the hand-over on a server | step 24 | there, since 0.20.0 |
 | The review of the server part of Nuxt and Angular | step 26 | not built |
 
 So steps 22, 23, 24 and 26 no longer wait for 1.0: the user asked for them now, so that the trackers can be
@@ -1609,4 +1609,42 @@ Built on 2026-12-29 by Sonnet, released as 0.19.0.
 - **The server part is tried only by `test/vue.test.ts`.** `examples/vue` is a Vite app with no server
   rendering, as the step says.
 - **`vue-tsc` does not run with TypeScript 7**, so `examples/vue` has TypeScript 6 of its own.
+
+### Found in step 23
+
+Built on 2026-12-29 by Sonnet, released as 0.20.0.
+
+- **The module takes the client from a file of the app** (`~/torioki`, its default export), and adds a
+  plugin that imports it. A module of `nuxt.config` cannot be given a client: its options are text.
+- **`event.fetch` of Nitro answers a path of the own origin in the same process**, with the visitor's
+  cookie set by torioki, as Nitro forwards the headers of the request. It takes the headers as a plain
+  object, not as `Headers`. Another origin gets the global `fetch` and no cookie.
+- **For an API that is not a server route**, the app's file exports `serverFetch`.
+- **It builds with plain `tsc`**, so it is no package of its own. The plugin is in `dist/nuxt-runtime.js`,
+  exported as `torioki/nuxt/runtime`, and `build.transpile` of the app takes the package in.
+- **`examples/nuxt` passed the ten cases of the browser test at the first run**, among them no request
+  while the page is taken over, and four visitors at once.
+- **Not tried:** `useAsyncData` around a call, client-side navigation from a page of another layout, a
+  deployment with a CDN, `ssr: false`, and an app that is not at the root of its origin (`app.baseURL`).
+
+### Found in step 24
+
+Built on 2026-12-29 by a Sonnet agent, released as 0.20.0 with step 23.
+
+- **The maker counts, not the readers.** A signal of Angular does not say who reads it, so a query is
+  followed from its first read until what made it is destroyed (`DestroyRef`). A module-level `computed`
+  therefore hides nothing. The price: a query in a root service lives as long as the app, and a read in an
+  event handler starts it too, unlike in Vue.
+- **A query needs an injection context or `injector`**, so a module cannot make one.
+- **On a server the load starts in an `effect`**, after the inputs are set, held back by `PendingTasks`; a
+  source that reads another query's answer is waited for too.
+- **`TransferState` keys are `torioki:n`**, in the order the clients are first given.
+- **The client's own `fetch` is kept** for other origins, here and in Nuxt (`fetchOf` of the core).
+- **The origin is `server.origin`, or that of `REQUEST`**, which comes from the `Host`: safe only where
+  Angular checks `allowedHosts`. The docs say so.
+- **The example renders with `renderApplication`**, as it has no `@angular/router`, without which
+  `AngularNodeAppEngine` matches only `/`.
+- **Core:** `CreateQuery` got a parameter for the options an entry adds (types only).
+- **Not tried:** `AngularNodeAppEngine` with the router, `ng serve`, prerendering, `zone.js` apps (a
+  `refetchInterval` may keep one from becoming stable).
 

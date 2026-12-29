@@ -1,5 +1,5 @@
 // The sizes of the entries, as the README lists them: each bundled with what it imports of torioki,
-// minified and gzipped. Svelte, React, Vue and Next.js are not counted, they are the app's.
+// minified and gzipped. The frameworks are not counted, they are the app's.
 //
 //   node scripts/size.mjs          writes the table into README.md
 //   node scripts/size.mjs --check  fails if a size in README.md is off by more than 5%
@@ -7,7 +7,18 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
 
-const entries = ['index', 'reactive', 'svelte', 'sveltekit', 'react', 'vue', 'next', 'openapi']
+const entries = [
+  'index',
+  'reactive',
+  'svelte',
+  'sveltekit',
+  'react',
+  'vue',
+  'angular',
+  'next',
+  'nuxt-runtime',
+  'openapi',
+]
 
 async function sizeOf(entry) {
   const result = await build({
@@ -16,14 +27,25 @@ async function sizeOf(entry) {
     minify: true,
     format: 'esm',
     platform: entry === 'openapi' ? 'node' : 'neutral',
-    external: ['svelte', 'svelte/*', 'vue', 'react', 'react-dom', 'next', 'next/*', 'node:*'],
+    external: [
+      'svelte',
+      'svelte/*',
+      'vue',
+      'react',
+      'react-dom',
+      'next',
+      'next/*',
+      'nuxt/*',
+      '@angular/*',
+      'node:*',
+    ],
     write: false,
     logLevel: 'silent',
   })
   return Math.round(gzipSync(result.outputFiles[0].contents, { level: 9 }).length / 100) / 10
 }
 
-const name = (entry) => (entry === 'index' ? 'torioki' : `torioki/${entry}`)
+const name = (entry) => (entry === 'index' ? 'torioki' : `torioki/${entry.replace('-runtime', '/runtime')}`)
 const sizes = await Promise.all(entries.map(async (entry) => [name(entry), await sizeOf(entry)]))
 
 const readme = readFileSync('README.md', 'utf8').replaceAll('\r\n', '\n')

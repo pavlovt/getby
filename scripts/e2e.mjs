@@ -19,7 +19,7 @@ function run(args, env = {}) {
     stdio: 'inherit',
     shell: true,
     // No build of an app reports to its maker.
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', ...env },
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1', NUXT_TELEMETRY_DISABLED: '1', NG_CLI_ANALYTICS: 'false', ...env },
   })
   if (result.status !== 0) process.exit(result.status ?? 1)
 }

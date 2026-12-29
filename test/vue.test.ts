@@ -300,9 +300,7 @@ describe('torioki/vue on a server', () => {
     let own: Client | undefined
     const app = createSSRApp({
       setup() {
-        // biome-ignore lint/correctness/useHookAtTopLevel: of Vue, not a hook of React
         got = useClient()
-        // biome-ignore lint/correctness/useHookAtTopLevel: of Vue, not a hook of React
         own = useClient(api)
         return () => h('p')
       },

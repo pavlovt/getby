@@ -7,7 +7,7 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 
 - **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
 - **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
-- **It is reactive.** `query()` for Svelte 5 and Vue (experimental) and `useQuery()` for React give `current`, `loading` and `error`.
+- **It is reactive.** `query()` for Svelte 5, Vue (experimental) and Angular (experimental), and `useQuery()` for React give `current`, `loading` and `error`.
 - **It runs anywhere `fetch` does**, and has no dependencies.
 
 ```powershell
@@ -192,7 +192,7 @@ the server ([React](https://pavlovt.github.io/projects/torioki/docs/react/)).
 
 ## Vue
 
-`torioki/vue` is experimental: it may change in a minor version.
+`torioki/vue` and `torioki/nuxt`, its module for Nuxt, are experimental: they may change in a minor version.
 
 ```ts
 import { ref } from 'vue'
@@ -207,7 +207,28 @@ const todos = query<Todo[]>(api, () => ({ url: '/todos', query: { status: status
 The source runs again when the refs it reads change. A query is read by components and effect scopes, and
 `action(api, write)` gives a form its `pending` and `error`. For a page that a server renders,
 `createTorioki({ client: api })` gives each app a client of its own
-([Vue](https://pavlovt.github.io/projects/torioki/docs/vue/)).
+([Vue](https://pavlovt.github.io/projects/torioki/docs/vue/)). In Nuxt, `modules: ['torioki/nuxt']` does that by
+itself and hands the answers to the browser ([Nuxt](https://pavlovt.github.io/projects/torioki/docs/nuxt/)).
+
+## Angular
+
+`torioki/angular` is experimental: it may change in a minor version.
+
+```ts
+import { signal } from '@angular/core'
+import { query } from 'torioki/angular'
+
+class ListPage {
+  readonly status = signal('all')
+  readonly todos = query<Todo[]>(api, () => ({ url: '/todos', query: { status: this.status() } }), {
+    keepPrevious: true,
+  })
+}
+```
+
+The source runs again when the signals it reads change, and the query lives as long as the component or
+service that made it. `provideTorioki({ client: api })` gives a server a client for each request and hands
+its answers to the browser ([Angular](https://pavlovt.github.io/projects/torioki/docs/angular/)).
 
 ## With Hino
 
@@ -278,13 +299,12 @@ export const todos = resource(
 )
 ```
 
-`query()` for rune files in React, Vue and Angular through re-runes is planned, and so is an entry for
-Angular by itself.
+`query()` for rune files in React, Vue and Angular through re-runes is planned.
 
 ## Size
 
 Each entry with all of torioki that it imports. An entry of a framework takes the client that you made, so
-it adds to `torioki`; `sveltekit` and `next` have it in them. Svelte, React, Vue and Next.js are not counted.
+it adds to `torioki`; `sveltekit` and `next` have it in them. The frameworks are not counted.
 There are no dependencies.
 
 <!-- sizes -->
@@ -296,7 +316,9 @@ There are no dependencies.
 | `torioki/sveltekit` | 12.6 kB |
 | `torioki/react` | 6.1 kB |
 | `torioki/vue` | 6 kB |
+| `torioki/angular` | 6.4 kB |
 | `torioki/next` | 12.7 kB |
+| `torioki/nuxt/runtime` | 6.2 kB |
 | `torioki/openapi` | 1.4 kB |
 <!-- /sizes -->
 
@@ -313,7 +335,7 @@ There are no dependencies.
   share one request, which belongs to the visitor who started it. Make the client in the request where
   that matters.
 - Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
-  infinite queries, devtools, an entry for Nuxt, events between tabs.
+  infinite queries, devtools, events between tabs.
 
 ## Security and versions
 

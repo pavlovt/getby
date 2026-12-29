@@ -1,0 +1,86 @@
+/**
+ * The plugin that the module of `torioki/nuxt` adds to the app. It gives the app its client, on the
+ * server one for each request, and carries the answers of that one to the browser in the payload.
+ *
+ * Experimental: not part of the promise of 1.0, so it may change in a minor version.
+ */
+import { defineNuxtPlugin, type Plugin, useRequestEvent, useRequestHeaders, useRequestURL } from 'nuxt/app'
+import { inBrowser } from './cache.js'
+import { type Client, type ClientOptions, fetchOf, type TypedClient } from './client.js'
+import type { Dehydrated } from './memory.js'
+import type { Fetch } from './network.js'
+import { createTorioki } from './vue.js'
+
+/** What the file of the app that the module names exports. Experimental. */
+export interface ToriokiApp {
+  /** The client of the app, such as `createClient({ baseURL: '/api' })`. */
+  default: Client | TypedClient<any>
+  /**
+   * On a server, how the calls to the site's own origin are made, such as `app.fetch` of an API in
+   * the same process. It is given the request with the visitor's cookie. Without it Nuxt's own
+   * `event.fetch` is used, which also calls a server route of the app in the same process.
+   */
+  serverFetch?: Fetch | undefined
+}
+
+/** What Nuxt puts on the event of a request: a `fetch` that answers in the same process. */
+interface LocalEvent {
+  fetch?: (path: string, init: RequestInit) => Promise<Response>
+}
+
+/**
+ * The options of the client of one request: its origin, and a `fetch` that sends the visitor's
+ * cookie to that origin and nowhere else. `appFetch` is the client's own, which other origins get.
+ */
+function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined): ClientOptions {
+  const other: Fetch = appFetch ?? ((request, init) => fetch(request, init))
+  const { origin } = useRequestURL()
+  const event = useRequestEvent() as LocalEvent | undefined
+  const { cookie } = useRequestHeaders(['cookie'])
+  return {
+    baseURL: origin,
+    fetch: async (request, init) => {
+      const url = new URL(request.url)
+      if (url.origin !== origin) return other(request, init)
+      let sent = request
+      // Never over a cookie that the call has set.
+      if (cookie && !request.headers.has('cookie')) {
+        sent = new Request(request)
+        sent.headers.set('cookie', cookie)
+      }
+      if (serverFetch) return serverFetch(sent, init)
+      if (!event?.fetch) return other(sent, init)
+      // A path is answered in the same process. The headers as an object: Nitro spreads them.
+      return event.fetch(url.pathname + url.search, {
+        method: sent.method,
+        headers: Object.fromEntries(sent.headers),
+        body: sent.body ? await sent.arrayBuffer() : null,
+        signal: init?.signal ?? sent.signal,
+      })
+    },
+  }
+}
+
+/** The plugin for `given`, the file of the app: the module writes the call. Experimental. */
+export function toriokiPlugin(given: ToriokiApp): Plugin {
+  return defineNuxtPlugin({
+    name: 'torioki',
+    setup(nuxtApp) {
+      const browser = inBrowser()
+      const torioki = createTorioki({
+        client: given.default as Client,
+        server: browser ? undefined : ofRequest(given.serverFetch, fetchOf(given.default)),
+      })
+      nuxtApp.vueApp.use(torioki)
+      const payload = nuxtApp.payload as { torioki?: Dehydrated }
+      if (browser) {
+        if (payload.torioki) torioki.client.hydrate(payload.torioki)
+        return
+      }
+      // After the render, when every query that was waited for has its answer.
+      nuxtApp.hook('app:rendered', () => {
+        payload.torioki = torioki.client.dehydrate()
+      })
+    },
+  })
+}

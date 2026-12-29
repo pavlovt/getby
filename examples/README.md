@@ -19,6 +19,8 @@ pnpm --filter example-api build
 | [`vanilla`](vanilla) | `torioki/reactive` with no framework: pages drawn by hand | `pnpm e2e vanilla` |
 | [`react`](react) | `torioki/react` in a Vite app, in `StrictMode`; the test runs against the dev server, where React runs each render and effect twice | `pnpm e2e react` |
 | [`vue`](vue) | `torioki/vue` in a Vite app, with components in `.vue` files | `pnpm e2e vue` |
+| [`nuxt`](nuxt) | Nuxt with server rendering: the `torioki/nuxt` module | `pnpm e2e nuxt` |
+| [`angular`](angular) | Angular with server rendering: `torioki/angular` | `pnpm e2e angular` |
 | [`next`](next) | Next.js with server rendering: Server Components fetch with `torioki/next`, Client Components read with `torioki/react` | `pnpm e2e next` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |
 
