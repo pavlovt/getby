@@ -59,11 +59,16 @@ describe('what a client knows', () => {
     expect(api.known(new Request('http://test/todos'))).toBeUndefined()
   })
 
-  it('does not hold an answer that is not cached, a failure, a stream or bytes', async () => {
+  it('does not hold an answer that is not cached, a stream or bytes, and of a failure only a status that stays', async () => {
     const fetch: Fetch = async (request) => {
       const { pathname } = new URL(request.url)
       if (pathname === '/private') return Response.json(1, { headers: { 'cache-control': 'no-store' } })
       if (pathname === '/missing') return Response.json({ no: true }, { status: 404 })
+      if (pathname === '/unsaid') {
+        return Response.json({ no: true }, { status: 404, headers: { 'cache-control': 'no-store' } })
+      }
+      if (pathname === '/broken') return Response.json({ no: true }, { status: 500 })
+      if (pathname === '/refused') return Response.json({ no: true }, { status: 401 })
       if (pathname === '/events')
         return new Response('data: 1\n\n', { headers: { 'content-type': 'text/event-stream' } })
       if (pathname === '/file') return new Response('abc', { headers: { 'content-type': 'image/png' } })
@@ -72,6 +77,19 @@ describe('what a client knows', () => {
     const api = forRequest(fetch)
     await api('/off', { cache: false })
     await api('/private')
+    // Under the rules of an answer: not of a call that is not cached or that says whose it is,
+    // and not where the server says that the answer is not to be kept.
+    await api('/missing', { cache: false }).catch(() => {})
+    await api('/missing', { headers: { authorization: 'Bearer t' } }).catch(() => {})
+    await api('/missing', { cache: { scope: 'ann' } }).catch(() => {})
+    await api(new Request('http://test/missing')).catch(() => {})
+    await api('/unsaid').catch(() => {})
+    await api('/broken').catch(() => {})
+    await api('/refused').catch(() => {})
+    // A later call that is not one to hand over takes back what an earlier one left.
+    await api('/missing', { ignoreResponseError: true })
+    await api('/missing', { cache: false }).catch(() => {})
+    expect(api.dehydrate().failures).toBeUndefined()
     await api('/missing', { ignoreResponseError: true })
     await api('/events')
     await api('/file')
@@ -81,7 +99,11 @@ describe('what a client knows', () => {
     expect(api.dehydrate()).toEqual({
       v: 1,
       answers: [{ name: expect.any(String), url: '/kept', data: { at: '/kept' }, at: expect.any(Number) }],
+      failures: [{ name: expect.any(String), url: '/missing', status: 404, at: expect.any(Number) }],
     })
+    expect(JSON.stringify(api.dehydrate())).not.toContain('no')
+    // A failure is nothing that `known()` gives.
+    expect(api.known('/missing')).toBeUndefined()
 
     api.cache.enabled = false
     await api('/later')

@@ -335,6 +335,7 @@ describe('torioki/vue on a server', () => {
       requests.push(request)
       const { pathname } = new URL(request.url)
       if (pathname === '/api/gone') return Response.json({ message: 'no' }, { status: 404 })
+      if (pathname === '/api/broken') return Response.json({ message: 'later' }, { status: 500 })
       if (pathname === '/api/secret') {
         return Response.json({ name: 'secret' }, { headers: { 'cache-control': 'no-store' } })
       }
@@ -352,6 +353,8 @@ describe('torioki/vue on a server', () => {
     { url: '/scoped', cache: { scope: 'ann' } },
     { url: '/keyed', cache: { key: () => 'k' } },
     { url: '/uncached', cache: false },
+    '/broken',
+    { url: '/gone', headers: { authorization: 'Bearer t' } },
   ]
   const textOf = (one: Query<Named>) =>
     one.loading ? 'loading' : one.error ? 'failed' : (one.current?.name ?? 'none')
@@ -362,7 +365,7 @@ describe('torioki/vue on a server', () => {
     },
   })
 
-  it('renders only what is handed over: no failure, and no answer that `dehydrate()` leaves out', async () => {
+  it('renders only what is handed over: a failure that stays as its status, and no answer that `dehydrate()` leaves out', async () => {
     const { api, requests } = varied()
     const app = createSSRApp(Varied(api))
     const torioki = createTorioki({ client: api, server: { baseURL: 'http://site.test' } })
@@ -370,9 +373,15 @@ describe('torioki/vue on a server', () => {
     const html = await renderToString(app)
     // Each was asked for, and only the one that the browser gets is in the HTML.
     expect(requests).toHaveLength(SOURCES.length)
-    expect(html).toBe('<p>kept loading loading loading loading loading loading</p>')
+    expect(html).toBe('<p>kept failed loading loading loading loading loading loading loading</p>')
     const answers = torioki.client.dehydrate()
     expect(answers.answers.map((one) => one.url)).toEqual(['/api/kept'])
+    // The status, and nothing of the answer: not its body, and not a `500` or a call that says whose it is.
+    expect(answers.failures).toEqual([
+      { name: expect.any(String), url: '/api/gone', status: 404, at: expect.any(Number) },
+    ])
+    // For the answer of the page: the failure that stays, before the one that may pass.
+    expect(torioki.status).toBe(404)
 
     // The browser shows the same at its first read, before it has asked for anything.
     browser()
@@ -392,11 +401,36 @@ describe('torioki/vue on a server', () => {
     scope.stop()
   })
 
+  it('has the status for the answer of a page: of a failure that stays, 503 for another, nothing for a 401', async () => {
+    const statusOf = async (answer: () => Response | Promise<Response>) => {
+      const api = createClient({ baseURL: '/api', fetch: async () => answer() })
+      const app = createSSRApp({
+        setup() {
+          const one = query<Named>(api, () => '/one')
+          return () => h('p', textOf(one))
+        },
+      })
+      const torioki = createTorioki({ client: api, server: { baseURL: 'http://site.test' } })
+      app.use(torioki)
+      await renderToString(app)
+      return torioki.status
+    }
+    expect(await statusOf(() => Response.json({ name: 'a' }))).toBeUndefined()
+    expect(await statusOf(() => new Response(null, { status: 410 }))).toBe(410)
+    expect(await statusOf(() => new Response(null, { status: 500 }))).toBe(503)
+    expect(await statusOf(() => new Response(null, { status: 429 }))).toBe(503)
+    expect(await statusOf(() => Promise.reject(new TypeError('offline')))).toBe(503)
+    expect(await statusOf(() => new Response(null, { status: 401 }))).toBeUndefined()
+    // In a browser there is no page to answer.
+    browser()
+    expect(createTorioki({ client: createClient() }).status).toBeUndefined()
+  })
+
   it('says `loading` on a server for a query that it does not wait for, as the browser does', async () => {
     const { api, requests } = varied()
     // No plugin: the client of the module serves every visitor.
     const html = await renderToString(createSSRApp(Varied(api)))
-    expect(html).toBe('<p>loading loading loading loading loading loading loading</p>')
+    expect(html).toBe('<p>loading loading loading loading loading loading loading loading loading</p>')
     expect(requests).toHaveLength(0)
     const off = createSSRApp({
       setup() {

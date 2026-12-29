@@ -169,3 +169,34 @@ test('the browser asks for nothing while it takes the page over', async ({ page 
   expect(asked).toEqual([])
   expect(errors).toEqual([])
 })
+
+test('a page of a todo that is not there answers 404, and the browser does not ask again', async ({
+  page,
+}) => {
+  test.skip(!app.status, "the status of the page is the app's to set")
+  await signIn(page)
+  const answer = await page.request.get('/todos/999')
+  expect(answer.status()).toBe(404)
+  expect(await answer.text()).toContain('Not found')
+  // A page that is there keeps its status.
+  expect((await page.request.get('/todos/2')).status()).toBe(200)
+
+  const errors: string[] = []
+  page.on('console', (message) => {
+    // The browser itself logs the status of the page.
+    if (message.type() === 'warning' || (message.type() === 'error' && !/404/.test(message.text()))) {
+      errors.push(message.text())
+    }
+  })
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const asked: string[] = []
+  page.on('request', (request) => {
+    if (/\/api\/todos\b/.test(request.url())) asked.push(request.url())
+  })
+  await page.goto('/todos/999')
+  await ready(page)
+  await expect(page.getByText('Not found')).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(asked).toEqual([])
+  expect(errors).toEqual([])
+})

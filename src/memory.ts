@@ -1,4 +1,5 @@
 import type { Entry } from './cache.js'
+import type { Change } from './events.js'
 import type { Fetcher, FetchInput, FetchOptions } from './fetch.js'
 import { identityOf } from './identity.js'
 
@@ -30,7 +31,27 @@ export interface Dehydrated {
   v: 1
   /** The answers: the call, its URL, the data and when the server stored it. */
   answers: { name: string; url: string; data: unknown; at?: number | undefined }[]
+  /**
+   * The calls that the server was refused, with the status and nothing else of the answer. Left
+   * out when there are none. A build from before 0.25 does not read it, and asks.
+   */
+  failures?: { name: string; url: string; status: number; at?: number | undefined }[]
 }
+
+/** What a client knows of a call that was refused. */
+export interface Refused {
+  /** The status of the answer. */
+  status: number
+  /** It came with `hydrate()` a moment ago: the server has just asked. */
+  fresh: boolean
+}
+
+/**
+ * The statuses of a failure that is handed over: those that say the same when the browser asks
+ * again. Not `401`, which the browser may answer by signing in again, and none that may pass:
+ * `408`, `429`, and `500` and above.
+ */
+export const REFUSALS: readonly number[] = [400, 403, 404, 405, 406, 410, 414, 422, 451]
 
 /** Where an answer is kept, and the entry it was parsed from. */
 export interface Origin {
@@ -41,6 +62,8 @@ export interface Origin {
 }
 
 interface Slot {
+  /** Of a call that was refused: the status, and no data. */
+  failed?: number
   data: unknown
   /** The URL as `address` gives it. */
   url: string
@@ -136,6 +159,24 @@ export interface Memory {
     origin: Origin,
     before: number,
   ): void
+  /**
+   * Remembers that a call was refused, in place of an older refusal. Only a status of `REFUSALS`
+   * of a call that has a `place`, so one that is cached, and nothing when something was written
+   * or dropped there since the call began.
+   */
+  fail(
+    url: FetchInput,
+    options: FetchOptions | undefined,
+    status: number,
+    place: Omit<Origin, 'entry'> | undefined,
+    before: number,
+  ): void
+  /**
+   * The failure that is known of a call. `page`: for a page that a server renders with this
+   * client, so one of its own calls that `dehydrate()` gives. Otherwise only one that `hydrate()`
+   * brought: what a browser was refused itself, it asks for again.
+   */
+  refused(url: FetchInput, options: FetchOptions | undefined, page: boolean): Refused | undefined
   forget(url: FetchInput, options?: FetchOptions): void
   dehydrate(): Dehydrated
   /** True when it took something. */
@@ -214,27 +255,68 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
     }
   }
 
+  /** What is remembered of a call, an answer or a failure, unless it is too old. */
+  function find(url: FetchInput, options: FetchOptions | undefined, failed: boolean) {
+    const cache = options?.cache
+    const mode = typeof cache === 'object' ? cache.mode : cache
+    // Such a call does not read the cache, and what is remembered is a copy of it.
+    if (mode === false || mode === 'no-store') return undefined
+    const name = nameOf(url, options)
+    if (name === undefined) return undefined
+    catchUp()
+    const slot = slots.get(name)
+    if (!slot || (slot.failed !== undefined) !== failed) return undefined
+    const now = Date.now()
+    if ((slot.end !== undefined && now >= slot.end) || now >= slot.since + fetcher.lifetime(options)) {
+      // The store has let it go, or would have for this call: what is remembered is a copy of it.
+      slots.delete(name)
+      return undefined
+    }
+    return { name, slot, fresh: slot.fresh !== undefined && now < slot.fresh }
+  }
+
   return {
     known(url, options, carried = false) {
-      const cache = options?.cache
-      const mode = typeof cache === 'object' ? cache.mode : cache
-      // Such a call does not read the cache, and what is remembered is a copy of it.
-      if (mode === false || mode === 'no-store') return undefined
+      const found = find(url, options, false)
+      if (!found || (carried && found.slot.own)) return undefined
+      put(found.name, found.slot)
+      const { data, key, tags, scope, at } = found.slot
+      return { data, key, tags, scope, hydrated: key === undefined, fresh: found.fresh, storedAt: at }
+    },
+
+    refused(url, options, page) {
+      const found = find(url, options, true)
+      if (!found) return undefined
+      const { slot } = found
+      if (page ? slot.own : slot.key !== undefined) return undefined
+      return { status: slot.failed!, fresh: found.fresh }
+    },
+
+    fail(url, options, status, place, before) {
       const name = nameOf(url, options)
-      if (name === undefined) return undefined
+      if (name === undefined) return
       catchUp()
-      const slot = slots.get(name)
-      if (!slot || (carried && slot.own)) return undefined
+      // Whatever it is now, it is not what it was refused with before.
+      if (slots.get(name)?.failed !== undefined) slots.delete(name)
+      if (!place || !REFUSALS.includes(status)) return
+      // Something was written or dropped there since the call began: the refusal may be older.
+      const { list } = fetcher.changes(before)
+      const since = (change: Change) =>
+        change.key === undefined ? touches(place.tags, change.tags) : change.key === place.key
+      if (!list || list.some(since)) return
       const now = Date.now()
-      if ((slot.end !== undefined && now >= slot.end) || now >= slot.since + fetcher.lifetime(options)) {
-        // The store has let it go, or would have for this call: what is remembered is a copy of it.
-        slots.delete(name)
-        return undefined
-      }
-      put(name, slot)
-      const { data, key, tags, scope, at } = slot
-      const fresh = slot.fresh !== undefined && now < slot.fresh
-      return { data, key, tags, scope, hydrated: key === undefined, fresh, storedAt: at }
+      put(name, {
+        failed: status,
+        data: undefined,
+        url: fetcher.address(url as string | URL, options).url,
+        key: place.key,
+        tags: place.tags,
+        scope: place.scope,
+        at: now,
+        since: now,
+        end: now + fetcher.lifetime(options),
+        own: options !== undefined && personal(options),
+      })
     },
 
     take(url, options, data, origin, before) {
@@ -275,12 +357,28 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       catchUp()
       // A name has the options of its call as they are written. Those that may be a credential
       // (a header, a scope, a key) must not reach the page: such an answer stays here.
-      const answers = [...slots].filter(([, slot]) => !slot.own)
-      return { v: 1, answers: answers.map(([name, { url, data, at }]) => ({ name, url, data, at })) }
+      const carried = [...slots].filter(([, slot]) => !slot.own)
+      const answers = carried.filter(([, slot]) => slot.failed === undefined)
+      // The status alone: the body and the headers of a refusal are not remembered at all.
+      const failures = carried.flatMap(([name, { url, failed, at }]) =>
+        failed === undefined ? [] : [{ name, url, status: failed, at }],
+      )
+      return {
+        v: 1,
+        answers: answers.map(([name, { url, data, at }]) => ({ name, url, data, at })),
+        ...(failures.length > 0 && { failures }),
+      }
     },
 
     hydrate(data) {
-      if (data?.v !== 1 || !Array.isArray(data.answers) || data.answers.length === 0) return false
+      if (data?.v !== 1 || !Array.isArray(data.answers)) return false
+      const failures = Array.isArray(data.failures) ? data.failures : []
+      const all: { name?: unknown; url?: unknown; data?: unknown; status?: unknown; at?: unknown }[] = [
+        ...data.answers,
+        // It comes from the page: only a status that a server hands over is taken.
+        ...failures.filter((one) => REFUSALS.includes(one?.status)),
+      ]
+      if (all.length === 0) return false
       // First what happened before: it says nothing of answers that come now.
       catchUp()
       const now = Date.now()
@@ -288,9 +386,9 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       const dated = (one: { at?: unknown }) =>
         typeof one?.at === 'number' && Number.isFinite(one.at) ? one.at : undefined
       // An answer from after now: the server's clock is ahead by that much, or more.
-      for (const one of data.answers) ahead = Math.max(ahead, (dated(one) ?? now) - now)
+      for (const one of all) ahead = Math.max(ahead, (dated(one) ?? now) - now)
       let took = false
-      for (const one of data.answers) {
+      for (const one of all) {
         // It comes from the page: what is not an answer is left out.
         if (typeof one?.name !== 'string' || typeof one.url !== 'string') continue
         const at = dated(one)
@@ -312,7 +410,9 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         const recent = here === undefined || now - here <= HYDRATED_RECENT
         const fresh = recent ? now + HYDRATED_FRESH : undefined
         // Its age counts from now: a page that was built ahead is shown, however old its answers are.
-        put(one.name, { data: one.data, url: one.url, tags: [], fresh, at: at ?? now, since: now })
+        const failed = typeof one.status === 'number' ? one.status : undefined
+        const kept = failed === undefined ? one.data : undefined
+        put(one.name, { failed, data: kept, url: one.url, tags: [], fresh, at: at ?? now, since: now })
         took = true
       }
       return took

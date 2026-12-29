@@ -8,6 +8,8 @@ export interface App {
   ssr?: boolean
   /** And the browser makes no request for it while it takes the page over. */
   hydrates?: boolean
+  /** The answer of a page has the status of a query that the server was refused. */
+  status?: boolean
   /** A test of its own, in place of `app.spec.ts` and `chat.spec.ts`. */
   spec?: string
 }
@@ -28,8 +30,9 @@ export const apps: Record<string, App> = {
     command: 'node .output/server/index.mjs',
     ssr: true,
     hydrates: true,
+    status: true,
   },
-  angular: { port: 4307, command: 'node dist/server/server.mjs', ssr: true, hydrates: true },
+  angular: { port: 4307, command: 'node dist/server/server.mjs', ssr: true, hydrates: true, status: true },
   sveltekit: {
     port: 4301,
     command: 'node build',

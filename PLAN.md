@@ -1581,9 +1581,31 @@ Done:
     client and not with `followChanges`.
   - Not done: `syncTabs` does not carry the ids, so another tab that hears both loads twice.
 
+- Proposal 3, the status of a failed call is handed over (0.25.0). The choices:
+  - Only the status, under `failures` of `dehydrate()`, which stays `v: 1`: an older build does not read the
+    field and asks. Not inside `answers`, where an older build would take it for an answer without data.
+  - Under the rules of an answer: a call that is cached (`unkept` of `cacheInfo` says where it would be kept),
+    no headers but `accept`, no `scope`, no `key`, and no `no-store` on the failure. The memory keeps the
+    status and nothing else, so no body or header can get out.
+  - A list of statuses that say the same when asked again: 400, 403, 404, 405, 406, 410, 414, 422, 451. A
+    list and not "4xx but some": an unknown status, such as 419 or 440 of some servers, often means a session
+    that ended. So a 401 still reaches `onUnauthorized` in the browser, and 408, 429 and 5xx are asked again.
+    `hydrate()` takes no other status from a page.
+  - The `error` of the query is made anew from the status: a `ToriokiError` with an empty `Response`, through
+    the `mapError` of the call. On a server that renders with the client that fetched (Vue, Nuxt, Angular) the
+    real error is replaced by it, so the HTML and the browser's first read are the same.
+  - The browser reads only a failure that `hydrate()` brought, and it is fresh for as long as an answer of
+    the server. What a browser was refused itself it asks for again, as before.
+  - A refusal with such a status takes the place of what the client remembered of the call.
+  - The status of the page is by another rule, since it goes to the visitor alone: a status of the list is
+    the page's, also of a call that is not handed over; a 401 leaves the page alone; any other failure,
+    also one with no answer, is 503 (the page is not whole, the browser asks again), and a status of the list
+    counts before it. `status: true` in Angular (through `RESPONSE_INIT`) and in the Nuxt module
+    (`setResponseStatus` at `app:rendered`), `torioki.status` in Vue. SvelteKit and Next.js got nothing: a
+    `load` and a Server Component make the call themselves and have `error()` and `notFound()`.
+
 Open, proposals of the audit that the user has not decided (its section 2 has each with its cost):
 
-3. The status of a failed call is handed over, so a page rendered on a server can say "not found".
 6. `followChanges` with one stream for several pages (`linger`, `dropAtEnd`).
 7. `api.send(call)` for a call as `request()` gives it.
 9. `query.stop()`, for a page that deletes what it shows.

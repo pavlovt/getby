@@ -102,7 +102,13 @@ export interface Row {
  */
 export function setup(options: ClientOptions = {}) {
   const requests: Request[] = []
-  const server = { fail: false, same: false, gate: undefined as Promise<void> | undefined }
+  const server = {
+    fail: false,
+    same: false,
+    gate: undefined as Promise<void> | undefined,
+    /** Every `GET` is refused with this status, and a body and a header that are the visitor's. */
+    refuse: undefined as number | undefined,
+  }
   let n = 0
   const fetch: Fetch = async (request) => {
     requests.push(request)
@@ -117,6 +123,12 @@ export function setup(options: ClientOptions = {}) {
     request.signal.throwIfAborted()
     if (fail) throw new TypeError('offline')
     if (request.method !== 'GET') return new Response(null, { status: 204 })
+    if (server.refuse !== undefined) {
+      return Response.json(
+        { secret: 'of-the-visitor' },
+        { status: server.refuse, headers: { 'x-whose': 'ada' } },
+      )
+    }
     const url = new URL(request.url)
     const at = url.pathname + url.search
     return Response.json(same ? { at, list: [1, { two: 2 }] } : { at, n: number })
@@ -448,6 +460,80 @@ export function contract(name: string, make: () => Entry): void {
       for (const view of [todos, user, twice]) view.unmount()
     })
 
+    it('shows what the server was refused at its first read, the status alone, and asks nothing', async () => {
+      const server = setup()
+      server.server.refuse = 404
+      await server.api('/todos/9').catch(() => {})
+      const carried = JSON.parse(JSON.stringify(server.api.dehydrate()))
+      expect(carried).toEqual({
+        v: 1,
+        answers: [],
+        failures: [{ name: expect.any(String), url: '/todos/9', status: 404, at: expect.any(Number) }],
+      })
+      // Nothing of the answer but its status: no body, no header.
+      expect(JSON.stringify(carried)).not.toMatch(/of-the-visitor|ada/)
+
+      const { api, gets } = setup()
+      api.hydrate(carried)
+      const view = make().mount<Row>(api, () => '/todos/9')
+      expect(view.seen[0]).toMatchObject({ current: undefined, loading: false })
+      expect(view.seen[0]!.error).toMatchObject({ kind: 'http', status: 404, data: undefined })
+      await tick()
+      await tick()
+      expect(gets()).toBe(0)
+      expect(view.seen.every((seen) => !seen.loading && (seen.error as ToriokiError).status === 404)).toBe(
+        true,
+      )
+
+      // After that the usual rules: a drop is heard, and it is asked for.
+      await api.invalidate('/todos')
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos/9', n: 1 }))
+      expect(view.last.error).toBeUndefined()
+      expect(gets()).toBe(1)
+      view.unmount()
+    })
+
+    it('is not handed a `401` or a failure that may pass, and asks for it', async () => {
+      for (const status of [401, 408, 429, 500, 503]) {
+        const server = setup()
+        server.server.refuse = status
+        await server.api('/todos/9').catch(() => {})
+        const carried = server.api.dehydrate()
+        expect(carried).toEqual({ v: 1, answers: [] })
+
+        const { api, gets } = setup()
+        // Nor does it take one from a page that says so.
+        api.hydrate({ ...carried, failures: [{ name: 'x', url: '/todos/9', status }] })
+        api.hydrate({ v: 1, answers: [], failures: [{ name: 5, url: '/todos/9', status: 404 }] } as never)
+        const view = make().mount<Row>(api, () => '/todos/9')
+        expect(view.seen[0]!.error).toBeUndefined()
+        expect((await idle(view)).current).toEqual({ at: '/todos/9', n: 1 })
+        expect(gets()).toBe(1)
+        view.unmount()
+      }
+    })
+
+    it('gives a failure of the server to `mapError`, as one of its own calls', async () => {
+      class Gone extends Error {
+        constructor(readonly status: number | undefined) {
+          super('gone')
+        }
+      }
+      const options = { mapError: (error: unknown) => new Gone((error as ToriokiError).status) }
+      const server = setup(options)
+      server.server.refuse = 410
+      await server.api('/todos/9').catch(() => {})
+
+      const { api, gets } = setup(options)
+      api.hydrate(server.api.dehydrate())
+      const view = make().mount<Row>(api, () => '/todos/9')
+      expect(view.seen[0]!.error).toBeInstanceOf(Gone)
+      expect(view.seen[0]!.error).toMatchObject({ status: 410 })
+      await tick()
+      expect(gets()).toBe(0)
+      view.unmount()
+    })
+
     it('shows an answer of the server that comes while it is read', async () => {
       const server = setup()
       const { api, gets } = setup()
@@ -634,6 +720,27 @@ export function contract(name: string, make: () => Entry): void {
       await idle(view)
       expect(view.last.current).toEqual({ at: '/todos', n: 1 })
       expect(view.query.stale).toBe(false)
+      view.unmount()
+    })
+
+    it('shows what the server was refused long ago, and asks for it again', async () => {
+      const server = setup()
+      server.server.refuse = 404
+      await server.api('/todos/9').catch(() => {})
+      const carried = JSON.parse(JSON.stringify(server.api.dehydrate()))
+      for (const failure of carried.failures) failure.at -= 3 * 24 * 3600 * 1000
+
+      const { api, gets } = setup()
+      api.hydrate(carried)
+      const view = make().mount<Row>(api, () => '/todos/9')
+      // What the HTML of the page has, at the first read.
+      expect(view.seen[0]!.error).toMatchObject({ status: 404 })
+      await vi.waitFor(() => expect(gets()).toBe(1))
+      expect(await idle(view)).toEqual({
+        current: { at: '/todos/9', n: 1 },
+        loading: false,
+        error: undefined,
+      })
       view.unmount()
     })
 

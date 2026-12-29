@@ -1,9 +1,9 @@
 import { failureOf, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
-import { cacheInfo, type Entry } from './cache.js'
+import { cacheInfo, type Entry, keepable } from './cache.js'
 import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
-import { createMemory, type Dehydrated, type Known, type Memory } from './memory.js'
+import { createMemory, type Dehydrated, type Known, type Memory, REFUSALS } from './memory.js'
 import { finished } from './network.js'
 import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } from './typed.js'
 
@@ -260,6 +260,65 @@ export function handedOver<T = unknown>(
   return memories.get(api)?.known(url, options, true) as Known<T> | undefined
 }
 
+/** For each client, the failure that it knows of a call, as a query shows it. */
+const refusals = new WeakMap<
+  object,
+  (url: FetchInput, options: ClientOptions | undefined, page: boolean) => Refusal | undefined
+>()
+
+/** A failure that a server handed over: the error of the query, and whether the server has just asked. */
+export interface Refusal {
+  error: unknown
+  fresh: boolean
+}
+
+/**
+ * The failure that `api` knows of a call: its status, as a `ToriokiError` that the `mapError` of
+ * the call has seen, with no body and no header of the answer. `page`: for a page that a server
+ * renders with this client, one of its own calls that `dehydrate()` gives; otherwise only what
+ * `hydrate()` brought. For the layers above.
+ */
+export function refusedBy(
+  api: object,
+  url: FetchInput,
+  options: ClientOptions | undefined,
+  page: boolean,
+): Refusal | undefined {
+  return refusals.get(api)?.(url, options, page)
+}
+
+/** The status that the server answered with, by the error that a call rejected with. */
+const statuses = new WeakMap<object, number>()
+
+/** For each client of a request, who sets the status of the page that a server renders. */
+const pages = new WeakMap<object, (status: number | undefined) => void>()
+
+/**
+ * For the entries that render a page on a server: runs `set` with the status that the page gets
+ * from the queries of `api` that were refused. A status that is handed over to the browser is the
+ * page's, and the first of them stays. `401` sets nothing: the browser may sign in again. Any
+ * other failure, also one without an answer, is `503`: the page is not whole, and the browser asks
+ * again.
+ */
+export function onRefused(api: object, set: (status: number) => void): void {
+  let chosen: number | undefined
+  pages.set(api, (status) => {
+    if (status === 401) return
+    const next = status !== undefined && REFUSALS.includes(status) ? status : 503
+    if (chosen !== undefined && (chosen !== 503 || next === 503)) return
+    chosen = next
+    set(next)
+  })
+}
+
+/** A query of a page that a server renders was refused with `error`: the entry of the page hears of it. */
+export function refusedWith(api: object, error: unknown): void {
+  const tell = pages.get(api)
+  if (!tell) return
+  const http = error instanceof ToriokiError && error.kind === 'http'
+  tell(http ? error.status : typeof error === 'object' && error ? statuses.get(error) : undefined)
+}
+
 /** The clients whose cache is shared between visitors: they remember nothing. */
 const sharing = new WeakSet<object>()
 
@@ -338,7 +397,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     const map = mapping(call)
     const response = await fetcher.fetch(url, { ...call, mapError: map })
     // Every response of the caching fetch has these.
-    const { cached, stale, url: asked, request, entry, place } = cacheInfo(response)!
+    const { cached, stale, url: asked, request, entry, place, unkept } = cacheInfo(response)!
     const parse = parsing(call)
     const answer = (data: T, ok: boolean): RawResponse<T> => ({
       data,
@@ -353,6 +412,14 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     })
     try {
       if (!response.ok) {
+        // Under the rules of an answer: a call that is cached, and a refusal that may be kept.
+        memory?.fail(
+          url,
+          call,
+          response.status,
+          keepable(response.headers, false) ? unkept : undefined,
+          before,
+        )
         let data: unknown
         try {
           data = await parsed(response, request, parse)
@@ -374,6 +441,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       if (request.signal.aborted) throw error
       // A bad status or a body that cannot be parsed: the failures that the layer below does not see.
       const mapped = map(error, request)
+      if (!response.ok && typeof mapped === 'object' && mapped) statuses.set(mapped, response.status)
       await fetcher.report(request, mapped, call)
       throw mapped
     }
@@ -480,7 +548,23 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       : made
   })
   if (fetcher.shared) sharing.add(members)
-  if (memory) memories.set(members, memory)
+  if (memory) {
+    memories.set(members, memory)
+    refusals.set(members, (url, options = {}, page) => {
+      const found = memory.refused(url, options, page)
+      if (!found) return undefined
+      try {
+        const { method, href } = fetcher.address(url as string | URL, options)
+        const request = new Request(href, { method })
+        const answer = new Response(null, { status: found.status })
+        const error = mapping(options)(new ToriokiError('http', request, { response: answer }), request)
+        return { error, fresh: found.fresh }
+      } catch {
+        // A `mapError` that throws: nothing is known.
+        return undefined
+      }
+    })
+  }
   fetchers.set(members, fetcher)
   given.set(
     members,

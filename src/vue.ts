@@ -27,6 +27,7 @@ import {
   type Client,
   type ClientOptions,
   forRequest,
+  onRefused,
   sharedBetweenVisitors,
   type TypedClient,
 } from './client.js'
@@ -214,6 +215,13 @@ export interface Torioki<C extends AnyClient = Client> {
    * After `renderToString`, `client.dehydrate()` is what the browser gives to `hydrate()`.
    */
   readonly client: C
+  /**
+   * On a server, after `renderToString`: the status for the answer of the page when a query that
+   * was waited for was refused, and nothing otherwise. A status that is handed to the browser,
+   * such as `404`, is given as it is. `401` gives nothing, as the browser may sign in again. Any
+   * other failure gives `503`: the page is not whole, and the browser asks again.
+   */
+  readonly status: number | undefined
 }
 
 /**
@@ -227,14 +235,21 @@ export function createTorioki<C extends AnyClient = Client>({
   onServer = !inBrowser(),
 }: ToriokiOptions<C>): Torioki<C> {
   let own = client
+  let status: number | undefined
   if (onServer) {
     const { baseURL, ...rest } = server ?? {}
     own = forRequest(client, { baseURL: baseURL ?? NOWHERE })
     if (Object.keys(rest).length > 0) own = (own as Client).create(rest) as C
     ours.add(own)
+    onRefused(own, (refused) => {
+      status = refused
+    })
   }
   return {
     client: own,
+    get status() {
+      return status
+    },
     install(app) {
       const above = app.runWithContext(() => inject(KEY, undefined))
       app.provide(KEY, { client: own, of: new Map(above?.of).set(client, own), server: onServer })

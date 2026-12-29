@@ -15,12 +15,18 @@ export interface ModuleOptions {
    * `~/torioki`.
    */
   client: string
+  /**
+   * The answer of a page that the server renders has the status of a query that was refused: a
+   * status that is handed to the browser, such as `404`, as it is, and `503` for any other failure
+   * but a `401`. `false`.
+   */
+  status: boolean
 }
 
 /** The module for `modules` of `nuxt.config`. Experimental. */
 const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   meta: { name: 'torioki', configKey: 'torioki', compatibility: { nuxt: '>=4.0.0' } },
-  defaults: { client: '~/torioki' },
+  defaults: { client: '~/torioki', status: false },
   async setup(options, nuxt) {
     // The package is built for the app's bundler: its imports of `nuxt/app` are of the app.
     nuxt.options.build.transpile.push('torioki')
@@ -30,7 +36,7 @@ const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       getContents: () =>
         `import * as given from ${JSON.stringify(client)}\n` +
         "import { toriokiPlugin } from 'torioki/nuxt/runtime'\n" +
-        'export default toriokiPlugin(given)\n',
+        `export default toriokiPlugin(given, ${JSON.stringify({ status: options.status })})\n`,
     })
     addImports(['query', 'action', 'stream', 'useClient'].map((name) => ({ name, from: 'torioki/vue' })))
   },

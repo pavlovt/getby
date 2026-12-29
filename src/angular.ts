@@ -19,6 +19,7 @@ import {
   PLATFORM_ID,
   provideEnvironmentInitializer,
   REQUEST,
+  RESPONSE_INIT,
   signal,
   TransferState,
   untracked,
@@ -29,6 +30,7 @@ import {
   type ClientOptions,
   fetchOf,
   forRequest,
+  onRefused,
   sharedBetweenVisitors,
   type TypedClient,
 } from './client.js'
@@ -110,6 +112,13 @@ export interface ToriokiOptions<C extends Client | TypedClient<any> = Client> {
    * config of the server, it replaces what was given before.
    */
   server?: ToriokiServerOptions | undefined
+  /**
+   * On a server, the answer of the page has the status of a query that was refused: a status that
+   * is handed to the browser, such as `404`, as it is, and `503` for any other failure but a
+   * `401`. It needs the `RESPONSE_INIT` of Angular's server, which `@angular/ssr`
+   * provides.
+   */
+  status?: boolean | undefined
 }
 
 /** What the providers give: the default client, and for each client that was given, its own. */
@@ -194,6 +203,7 @@ function provided(): Provided {
   const transfer = inject(TransferState)
   const server = onServerOf(inject(Injector))
   const request = server ? inject(REQUEST, { optional: true }) : null
+  const response = server ? inject(RESPONSE_INIT, { optional: true }) : null
   // By the client: given again, the later options count, and the client keeps its place.
   const given = new Map(inject(GIVEN, { self: true }).map((one) => [one.client as AnyClient, one]))
   const of = new Map(above?.of)
@@ -205,6 +215,12 @@ function provided(): Provided {
       const made = ofRequest(client, options.server, request)
       ours.add(made)
       own = made
+      // While the app renders: Angular makes the answer when the app is stable, before it writes the page.
+      if (options.status && response) {
+        onRefused(made, (status) => {
+          response.status = status
+        })
+      }
       // Asked for when the page is written out, when every query that was waited for has its answer.
       transfer.onSerialize(key, () => made.dehydrate())
     } else {

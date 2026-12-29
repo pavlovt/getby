@@ -2,11 +2,27 @@
 // has to be there before that of a browser.
 // First: the libraries of Angular are compiled when they are loaded.
 import '@angular/compiler'
-import { Component, createComponent, type EnvironmentProviders, Input, input, REQUEST } from '@angular/core'
+import {
+  Component,
+  createComponent,
+  type EnvironmentProviders,
+  Input,
+  input,
+  makeEnvironmentProviders,
+  REQUEST,
+  RESPONSE_INIT,
+} from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { provideServerRendering, renderApplication } from '@angular/platform-server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { injectClient, provideTorioki, type Query, query, type ToriokiServerOptions } from '../src/angular.js'
+import {
+  injectClient,
+  provideTorioki,
+  type Query,
+  type QuerySource,
+  query,
+  type ToriokiServerOptions,
+} from '../src/angular.js'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import { application, component, mount, page } from './support/angular.js'
@@ -271,6 +287,7 @@ describe('torioki/angular on a server', () => {
     const varied: Fetch = async (request) => {
       const { pathname } = new URL(request.url)
       if (pathname === '/api/gone') return Response.json({ message: 'no' }, { status: 404 })
+      if (pathname === '/api/broken') return Response.json({ message: 'later' }, { status: 500 })
       if (pathname === '/api/secret') {
         return Response.json({ name: 'secret' }, { headers: { 'cache-control': 'no-store' } })
       }
@@ -284,6 +301,8 @@ describe('torioki/angular on a server', () => {
       { url: '/scoped', cache: { scope: 'ann' } },
       { url: '/keyed', cache: { key: () => 'k' } },
       { url: '/uncached', cache: false },
+      '/broken',
+      { url: '/gone', headers: { authorization: 'Bearer t' } },
     ] as const
     const textOf = (one: Query<Named>) =>
       one.loading ? 'loading' : one.error ? 'failed' : (one.current?.name ?? 'none')
@@ -297,7 +316,7 @@ describe('torioki/angular on a server', () => {
         selector ? { selector } : {},
       )
 
-    it('is only what is handed over: no failure, and no answer that `dehydrate()` leaves out', async () => {
+    it('is only what is handed over: a failure that stays as its status, and no answer that `dehydrate()` leaves out', async () => {
       const { api } = shared()
       const asked: string[] = []
       const html = await render(Varied(api, 'x-root'), api, {
@@ -307,10 +326,14 @@ describe('torioki/angular on a server', () => {
         },
       })
       expect(asked).toHaveLength(SOURCES.length)
-      const shown = '<p>kept loading loading loading loading loading loading</p>'
+      const shown = '<p>kept failed loading loading loading loading loading loading loading</p>'
       expect(html).toContain(shown)
-      const answers = stateOf(html)['torioki:0'] as { answers: { url: string }[] }
+      const answers = stateOf(html)['torioki:0'] as { answers: { url: string }[]; failures: unknown[] }
       expect(answers.answers.map((one) => one.url)).toEqual(['/api/kept'])
+      // The status, and nothing of the answer: not its body, and not a `500` or a call that says whose it is.
+      expect(answers.failures).toEqual([
+        { name: expect.any(String), url: '/api/gone', status: 404, at: expect.any(Number) },
+      ])
 
       // The browser shows the same at its first read, before it has asked for anything.
       browser()
@@ -333,11 +356,51 @@ describe('torioki/angular on a server', () => {
       own.destroy()
     })
 
+    it('with `status`, gives the answer of the page the status of a query that was refused', async () => {
+      const Page = (api: Client, sources: readonly QuerySource[]) =>
+        component(
+          () => {
+            const all = sources.map((source) => query<Named>(api, () => source))
+            return { text: () => all.map(textOf).join(' ') }
+          },
+          '<p>{{ text() }}</p>',
+          { selector: 'x-root' },
+        )
+      const statusOf = async (
+        sources: readonly QuerySource[],
+        status: boolean | undefined,
+        fetch = varied,
+      ) => {
+        const { api } = shared()
+        const init: ResponseInit = {}
+        await render(Page(api, sources), undefined, {}, 'ann', [
+          provideTorioki({ client: api, server: { fetch }, status }),
+          makeEnvironmentProviders([{ provide: RESPONSE_INIT, useValue: init }]),
+        ])
+        return init.status
+      }
+      expect(await statusOf(['/kept'], true)).toBeUndefined()
+      expect(await statusOf(['/kept', '/gone'], true)).toBe(404)
+      // Not asked for: the answer of the page is left alone.
+      expect(await statusOf(['/kept', '/gone'], undefined)).toBeUndefined()
+      // Also of a call that is not handed over: the status of the page is the visitor's own.
+      expect(await statusOf([{ url: '/gone', headers: { authorization: 'Bearer t' } }], true)).toBe(404)
+      // A failure that may pass: the page is not whole. One that stays counts first.
+      expect(await statusOf(['/broken'], true)).toBe(503)
+      expect(await statusOf(['/broken', '/gone', '/broken'], true)).toBe(404)
+      const fails = async () => {
+        throw new TypeError('offline')
+      }
+      expect(await statusOf(['/kept'], true, fails)).toBe(503)
+      // The browser may sign in again, and show the page.
+      expect(await statusOf(['/kept'], true, async () => new Response(null, { status: 401 }))).toBeUndefined()
+    })
+
     it('says `loading` for a query that the server does not wait for, as the browser does', async () => {
       const { api, requests } = shared()
       // No providers: the client of the module serves every visitor.
       const html = await render(Varied(api, 'x-root'), undefined)
-      expect(html).toContain('<p>loading loading loading loading loading loading loading</p>')
+      expect(html).toContain('<p>loading loading loading loading loading loading loading loading loading</p>')
       expect(requests).toHaveLength(0)
     })
   })

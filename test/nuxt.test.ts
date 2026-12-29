@@ -11,6 +11,7 @@ const current = vi.hoisted(() => ({
   url: new URL('http://site.test/'),
   cookie: undefined as string | undefined,
   event: undefined as unknown,
+  status: undefined as number | undefined,
 }))
 
 /** What the module did, as the kit of Nuxt was told. */
@@ -24,6 +25,9 @@ vi.mock('nuxt/app', () => ({
   useRequestURL: () => current.url,
   useRequestHeaders: () => ({ cookie: current.cookie }),
   useRequestEvent: () => current.event,
+  setResponseStatus: (_event: unknown, code: number) => {
+    current.status = code
+  },
 }))
 
 vi.mock('nuxt/kit', () => ({
@@ -180,7 +184,7 @@ describe('torioki/nuxt on a server', () => {
     expect(api.known('/me')).toBeUndefined()
   })
 
-  it('renders a failure as the browser shows it at first: no answer, and nothing handed over', async () => {
+  it('renders a failure that is handed over, and hands over its status alone', async () => {
     const given = {
       default: createClient({ baseURL: '/api' }),
       serverFetch: (async () => Response.json({ message: 'no' }, { status: 404 })) as Fetch,
@@ -194,12 +198,19 @@ describe('torioki/nuxt on a server', () => {
       },
     })
     const hooks: Record<string, () => void> = {}
-    const payload: { torioki?: { answers: unknown[] } } = {}
-    const plugin = toriokiPlugin(given) as unknown as { setup(nuxtApp: unknown): void }
+    const payload: { torioki?: { answers: unknown[]; failures?: unknown[] } } = {}
+    current.event = {}
+    current.status = undefined
+    const plugin = toriokiPlugin(given, { status: true }) as unknown as { setup(nuxtApp: unknown): void }
     plugin.setup({ vueApp: app, payload, hook: (name: string, run: () => void) => (hooks[name] = run) })
-    expect(await renderToString(app)).toBe('<p>Loading</p>')
+    expect(await renderToString(app)).toBe('<p>Not found</p>')
     hooks['app:rendered']?.()
+    // With `status` of the module, the answer of the page has it.
+    expect(current.status).toBe(404)
     expect(payload.torioki?.answers).toEqual([])
+    expect(payload.torioki?.failures).toEqual([
+      { name: expect.any(String), url: '/api/me', status: 404, at: expect.any(Number) },
+    ])
   })
 })
 
@@ -235,12 +246,12 @@ describe('the module of torioki/nuxt', () => {
       default: { setup(options: unknown, nuxt: unknown): Promise<void> }
     }
     const nuxt = { options: { build: { transpile: [] as string[] } } }
-    await module.setup({ client: '~/torioki' }, nuxt)
+    await module.setup({ client: '~/torioki', status: false }, nuxt)
     expect(nuxt.options.build.transpile).toEqual(['torioki'])
     expect(kit.templates[0]!.getContents()).toBe(
       'import * as given from "/app/torioki"\n' +
         "import { toriokiPlugin } from 'torioki/nuxt/runtime'\n" +
-        'export default toriokiPlugin(given)\n',
+        'export default toriokiPlugin(given, {"status":false})\n',
     )
     expect(kit.imports).toEqual([
       { name: 'query', from: 'torioki/vue' },

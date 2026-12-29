@@ -41,6 +41,8 @@ format number, `v: 1`, and an entry with another number is not used: the call as
 new one. The data of `dehydrate()` has the same number, and `hydrate()` takes nothing of another. So a later
 format is safe to deploy while old entries or old pages are around.
 
+The data of `dehydrate()` may get a field without a new number too. `failures`, since 0.25.0, has the calls that the server was refused. A browser with an older torioki does not read it, and asks for those calls, as before. A newer one takes a page without it.
+
 A newer version may add a field to an entry without a new number. One such field is `byHand`, since 0.16.0:
 an answer written with `set` is marked, and no `onResponse` hook runs on it. An older torioki that reads the
 same store does not know the mark, and runs the hooks. While two versions share a store, give them a

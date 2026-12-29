@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { extname, join, resolve, sep } from 'node:path'
-import { REQUEST } from '@angular/core'
+import { REQUEST, RESPONSE_INIT } from '@angular/core'
 import { renderApplication } from '@angular/platform-server'
 import { createWebRequestFromNodeRequest, writeResponseToNodeResponse } from '@angular/ssr/node'
 import { backend } from './backend'
@@ -34,15 +34,20 @@ async function answer(incoming: IncomingMessage, outgoing: ServerResponse): Prom
     await writeResponseToNodeResponse(response, outgoing)
     return
   }
+  // `status` of `provideTorioki` writes here: a page of a todo that is not there answers with 404.
+  const init: ResponseInit = {}
   const html = await renderApplication(bootstrap, {
     document: await readFile(join(import.meta.dirname, 'index.server.html'), 'utf8'),
     url: request.url,
     // The host is the visitor's word: only these are rendered.
     allowedHosts: ['localhost'],
-    platformProviders: [{ provide: REQUEST, useValue: request }],
+    platformProviders: [
+      { provide: REQUEST, useValue: request },
+      { provide: RESPONSE_INIT, useValue: init },
+    ],
   })
   await writeResponseToNodeResponse(
-    new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    new Response(html, { ...init, headers: { 'content-type': 'text/html; charset=utf-8' } }),
     outgoing,
   )
 }

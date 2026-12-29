@@ -5,6 +5,8 @@ import {
   dropsBegun,
   handedOver,
   lifetimeOf,
+  refusedBy,
+  refusedWith,
   sharedBetweenVisitors,
   type TypedClient,
 } from './client.js'
@@ -362,6 +364,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let owner: Owner | undefined
     let loading = false
     let error: unknown
+    /** `error` is a failure that a server handed over, for this source. `fresh`: nothing is asked yet. */
+    let refused: { id: string; fresh: boolean } | undefined
 
     /** Grows with everything that makes a running load old. Only the newest one is taken. */
     let turn = 0
@@ -424,6 +428,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         remembered.clear()
         // An answer of the server may be one of those: it is checked as any other.
         if (owner) owner.fresh = false
+        if (refused) refused.fresh = false
       }
       seen = drops
     }
@@ -477,6 +482,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       data = value
       at = stored
       old = isOld
+      refused = undefined
       owner = { id: name, key: where.key, scope: where.scope, frame, adopt: false, fresh: false }
       remember(name, value, where, stored)
     }
@@ -562,6 +568,22 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     }
 
     /**
+     * Shows the failure that a server handed over for `name`: the status alone. On a server that
+     * renders with the client that fetched, the failure of its own call, as the browser will have
+     * it. False: none is known.
+     */
+    const refuse = (name: string): boolean => {
+      const where = page?.()
+      if (!call || where === 'nothing') return false
+      const { url, base } = baseOf(call)
+      const found = refusedBy(api, url, base, where !== undefined)
+      if (!found) return false
+      error = found.error
+      refused = { id: name, fresh: found.fresh }
+      return true
+    }
+
+    /**
      * Of a page that a server renders, after a load: the query shows what the browser is handed, and
      * no more. A failure, and an answer that `dehydrate()` leaves out, would be in the HTML alone.
      */
@@ -571,7 +593,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       data = undefined
       owner = undefined
       remembered.delete(name)
-      recall(name)
+      refused = undefined
+      if (!recall(name)) refuse(name)
     }
 
     /** A source without what it asks for, with the options of the cache of a hook behind it. */
@@ -579,7 +602,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       identityOf({ ...to, url: undefined, query: undefined, params: undefined, body: undefined }) + behind
 
     /** The first load of an answer that the server has just fetched asks for nothing. */
-    const settled = () => has && owner?.fresh === true && owner.id === id
+    const settled = () =>
+      (has && owner?.fresh === true && owner.id === id) || (refused?.fresh === true && refused.id === id)
 
     /**
      * Runs the source, so that who reads follows the state it reads. With another source: what is
@@ -622,7 +646,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       call = to
       if (name === id && why === broken) {
         // With nobody reading, as on a server, nothing loads: what the client has learned since is shown.
-        if (!active && !has && name !== undefined) recall(name)
+        if (!active && !has && name !== undefined && !recall(name) && error === undefined) refuse(name)
         return
       }
       if (!active) catchUp()
@@ -632,8 +656,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       next()
       place = undefined
       error = why ? new TypeError(why) : undefined
+      refused = undefined
       frame = to && frameOf(to, tail)
-      if (name !== undefined && recall(name)) {
+      const shows = name !== undefined && recall(name)
+      if (shows) {
         // Shown at once.
       } else if (name === undefined || !keepPrevious || owner?.frame !== frame || page?.()) {
         // A source that is off shows nothing, also with `keepPrevious`: it may be a user who left.
@@ -642,6 +668,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         data = undefined
         owner = undefined
       }
+      // What the server was refused, it shows too: the browser does not ask to hear the same.
+      if (name !== undefined && !shows && !why) refuse(name)
       due = name !== undefined
       loading = false
       if (active) schedule()
@@ -736,6 +764,12 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
               silent = true
               return
             }
+            if (refused?.fresh && refused.id === name) {
+              // The server was refused a moment ago: the failure stays, and nothing is asked.
+              refused.fresh = false
+              silent = true
+              return
+            }
             // A drop came in between: it is asked for as any other.
             loading = true
             update()
@@ -795,7 +829,12 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           show(name, value as T, where, stored, dated)
           error = undefined
         } catch (thrown) {
-          if (current()) error = thrown
+          if (current()) {
+            error = thrown
+            refused = undefined
+            // The entry of a page that a server renders may answer with the status.
+            if (page?.() === 'carried') refusedWith(api, thrown)
+          }
         } finally {
           if (current()) {
             busy = false
@@ -834,6 +873,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       if (event.type === 'invalidate') {
         seen = api.drops()
         if (owner) owner.fresh = false
+        if (refused) refused.fresh = false
         for (const [name, answer] of remembered) {
           if (touches(answer.tags, event.tags)) remembered.delete(name)
         }
@@ -1051,7 +1091,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         read()
         if (loading) return true
         // On a server that renders: what the browser says at its first read, where it has to ask.
-        if (page?.()) return id !== undefined && !(has && owner?.id === id)
+        if (page?.()) return id !== undefined && !(has && owner?.id === id) && refused?.id !== id
         return active && due && !settled()
       },
       get error() {

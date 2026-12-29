@@ -15,6 +15,8 @@ const config = mergeApplicationConfig(appConfig, {
     provideTorioki({
       client: api,
       server: { fetch: async (request) => (await backend).fetch(request) },
+      // The answer of a page has the status of a query that was refused.
+      status: true,
     }),
   ],
 })

@@ -4,7 +4,14 @@
  *
  * Experimental: not part of the promise of 1.0, so it may change in a minor version.
  */
-import { defineNuxtPlugin, type Plugin, useRequestEvent, useRequestHeaders, useRequestURL } from 'nuxt/app'
+import {
+  defineNuxtPlugin,
+  type Plugin,
+  setResponseStatus,
+  useRequestEvent,
+  useRequestHeaders,
+  useRequestURL,
+} from 'nuxt/app'
 import { inBrowser } from './cache.js'
 import { type Client, type ClientOptions, fetchOf, type TypedClient } from './client.js'
 import type { Dehydrated } from './memory.js'
@@ -68,8 +75,14 @@ function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined):
   }
 }
 
+/** What the module passes on of its options. Experimental. */
+export interface PluginOptions {
+  /** The answer of a page has the status of a query that was refused: see `status` of the module. */
+  status?: boolean | undefined
+}
+
 /** The plugin for `given`, the file of the app: the module writes the call. Experimental. */
-export function toriokiPlugin(given: ToriokiApp): Plugin {
+export function toriokiPlugin(given: ToriokiApp, options: PluginOptions = {}): Plugin {
   return defineNuxtPlugin({
     name: 'torioki',
     setup(nuxtApp) {
@@ -88,9 +101,11 @@ export function toriokiPlugin(given: ToriokiApp): Plugin {
         if (payload.torioki) torioki.client.hydrate(payload.torioki)
         return
       }
+      const event = options.status ? useRequestEvent() : undefined
       // After the render, when every query that was waited for has its answer.
       nuxtApp.hook('app:rendered', () => {
         payload.torioki = torioki.client.dehydrate()
+        if (event && torioki.status !== undefined) setResponseStatus(event, torioki.status)
       })
     },
   })

@@ -268,7 +268,7 @@ export interface Fetcher {
    * of the client's own origin is given as its path, so that it is the same text on a server and
    * in the browser. It throws where the call would, for a URL that cannot be resolved.
    */
-  address(input: string | URL, init?: FetchOptions): { method: string; url: string }
+  address(input: string | URL, init?: FetchOptions): { method: string; url: string; href: string }
   /**
    * For how long the answer of a call is kept, in milliseconds: the larger of its `staleTime` and
    * its `gcTime`. At once, as `address`: no hook runs.
@@ -1045,14 +1045,15 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     resolved: Resolved,
     report: Report,
   ): Promise<Result & { kept: boolean }> {
+    const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
     const live = (response: Response, kept: boolean) => ({
       response,
       cached: false,
       stale: false,
       storedAt: undefined,
       kept,
+      ...(kept && { located }),
     })
-    const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
     if (!located) return live(await network(request, resolved, body), false)
 
     const { key } = located
@@ -1294,6 +1295,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       // With the names the entry has: a drop of one of them makes the answer old.
       const { key, tags, scope } = joined(located, entry)
       info.place = { key, tags, scope }
+    } else if (located) {
+      const { key, tags, scope } = located
+      info.unkept = { key, tags, scope }
     }
     return heard(answered(result.response, info, resolved), request, resolved)
   }
@@ -1424,6 +1428,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       return {
         method: (options.method ?? 'GET').toUpperCase(),
         url: url.origin === home ? text.slice(url.origin.length) : text,
+        href: text,
       }
     },
 

@@ -81,6 +81,11 @@ export interface CacheInfo {
   entry?: Entry | undefined
   /** Where the entry is kept: its key, the tags a drop names, and its `scope`. With an `entry` of a call only. */
   place?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
+  /**
+   * Where the answer would be kept, when the call is one that is cached and this answer was not
+   * stored: a failure, or an answer that may not be kept.
+   */
+  unkept?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
 }
 
 /** What is dropped: a path and everything below it, a path with any query, or names. */
