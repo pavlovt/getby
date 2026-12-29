@@ -47,7 +47,11 @@ function makeClient(options: RequestClientOptions): Client {
     fetch: async (request, init) => {
       let sent = request
       // Only to the site itself, and never over a cookie that the call has set.
-      if (new URL(request.url).origin === own && !request.headers.has('cookie')) {
+      if (
+        new URL(request.url).origin === own &&
+        request.credentials !== 'omit' &&
+        !request.headers.has('cookie')
+      ) {
         const cookie = (await asked).get('cookie')
         if (cookie) {
           sent = new Request(request)

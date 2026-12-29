@@ -3,7 +3,8 @@ import api, { type Todo } from '../../torioki.ts'
 
 // Read once: the page of another `id` is another component.
 const id = String(useRoute().params.id)
-const todo = query<Todo>(api, () => `/api/todos/${id}`)
+// The address is the visitor's: `params` makes one part of the path of it, whatever it holds.
+const todo = query<Todo>(api, () => ({ url: '/api/todos/{id}', params: { id } }))
 
 // Shown at once, and put back if the server refuses. The write drops the path, so the server has the last word.
 const toggle = () => {
@@ -11,7 +12,7 @@ const toggle = () => {
   todo
     .change(
       (old) => old && { ...old, done: !old.done },
-      () => api.patch(`/api/todos/${id}`, { done }),
+      () => api.patch('/api/todos/{id}', { done }, { params: { id } }),
     )
     .catch(() => {})
 }

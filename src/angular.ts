@@ -146,8 +146,8 @@ function ofRequest(client: AnyClient, server: ToriokiServerOptions = {}, request
     fetch: (asked, init) => {
       if (new URL(asked.url).origin !== origin) return other(asked, init)
       let sent = asked
-      // Never over a cookie that the call has set.
-      if (cookie && !asked.headers.has('cookie')) {
+      // Never over a cookie that the call has set, and not for a call that wants no credentials.
+      if (cookie && asked.credentials !== 'omit' && !asked.headers.has('cookie')) {
         sent = new Request(asked)
         sent.headers.set('cookie', cookie)
       }

@@ -74,7 +74,7 @@ export function Users() {
 
 A query has `current`, `loading`, `error`, `stale` and `storedAt`.
 
-### The source is a function in Svelte and Vue, a value in React
+### The source is a function in Svelte, Vue and Angular, a value in React
 
 ```ts wrong
 import { query } from 'torioki/svelte'
@@ -169,6 +169,6 @@ Docs: node_modules/torioki/docs/ (start with for-agents.md). Types: node_modules
 - `await api('/x')` gives the data: no `.data`, no `.json()`. A bad status throws.
 - `api.post(url, body, options)`: the body is the second argument.
 - No query keys, no `queryFn`, no `invalidateQueries`: a write drops its path by itself.
-- A query has `current`, not `data`. The source is a function in Svelte and Vue, a value in React.
+- A query has `current`, not `data`. The source is a function in Svelte, Vue and Angular, a value in React.
 - On a server: a request with a credential needs `cache: { scope: userId }` to be kept, and a module's client never renders a page.
 ```

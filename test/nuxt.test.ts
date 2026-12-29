@@ -125,6 +125,33 @@ describe('torioki/nuxt on a server', () => {
     expect(outside.requests[0]!.headers.get('cookie')).toBeNull()
   })
 
+  it('adds no cookie to a call that wants no credentials', async () => {
+    const own = answering()
+    const api = createClient({ baseURL: '/api', credentials: 'omit' })
+    const { html } = await serve({ default: api, serverFetch: own.fetch }, 'ann')
+    expect(html).toBe('<p>nobody</p>')
+    expect(own.requests[0]!.headers.get('cookie')).toBeNull()
+
+    const asked: RequestInit[] = []
+    const event = {
+      fetch: async (_path: string, init: RequestInit) => {
+        asked.push(init)
+        return Response.json({ cookie: null, path: '/api/me' })
+      },
+    }
+    await serve({ default: createClient({ baseURL: '/api', credentials: 'omit' }) }, 'ann', event)
+    // Empty, so that `event.fetch` of Nitro does not add the visitor's own.
+    expect(asked[0]!.headers).toMatchObject({ cookie: '' })
+  })
+
+  it('does not go over the network to the host of the request without `event.fetch`', async () => {
+    const network = answering()
+    vi.stubGlobal('fetch', network.fetch)
+    const { html } = await serve({ default: createClient({ baseURL: '/api' }) }, 'ann')
+    expect(html).toBe('<p>nobody</p>')
+    expect(network.requests).toHaveLength(0)
+  })
+
   it('keeps a cookie that the call has set', async () => {
     const own = answering()
     const api = createClient({ baseURL: '/api', headers: { cookie: 'service' } })

@@ -25,6 +25,8 @@ api.hydrate(answers)
 
 In SvelteKit, [`torioki/sveltekit`](sveltekit.md) does the first two and keeps the client of the page. In React, [`<ToriokiProvider>` and `<Hydrate>`](react.md#on-a-server) do the last two, and in Next.js [`torioki/next`](next.md) has the client of a request for them. In Vue, [`createTorioki`](vue.md#on-a-server) gives each app a client of its own, and the queries of a `setup` are waited for; the answers are handed over by hand. In Nuxt, [`torioki/nuxt`](nuxt.md) does all of it, and in Angular [`provideTorioki`](angular.md#on-a-server).
 
+**A cookie that the API sets while a page is rendered does not reach the browser.** So do not renew a session there: renew it before the page is rendered, as in a middleware, or give the client of the request `onUnauthorized: false`. With refresh tokens that change at each use, the browser would keep a used one.
+
 ## What the client knows
 
 A client remembers the parsed answers of its calls, 500 at most. A query shows such an answer at its first read, with no `initial` in between, also when another query or a plain `api()` call fetched it. `dehydrate()` gives what is remembered as plain data, and `hydrate()` takes it.
@@ -41,7 +43,7 @@ A client remembers the parsed answers of its calls, 500 at most. A query shows s
 
 - **The name is the call as it is written:** the method, the URL with its query, and the body. So a token in a URL or in a body is in the page, as the answer itself is.
 - **No header, `scope` or `key` of a call is in it.** An answer of a call that has headers, a `cache.scope` or a `cache.key` of its own is left out: its name would hold them as they are, a token among them. The browser asks for such an answer itself.
-- **The options of the client are never in it.** So say whose the calls are where the client of the request is made, with its `headers`, and not in each call:
+- **The options of the client are never in it.** So say whose the calls are where the client of the request is made, with its `headers`, and not in each call. The headers of a client go with every call it makes, so give such a client the calls of one site only:
 
 ```ts
 import { createClient } from 'torioki'

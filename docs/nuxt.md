@@ -31,7 +31,7 @@ Another file is named with the option `torioki: { client: '~/api' }`.
 import api from '../torioki'
 
 const route = useRoute()
-const todo = query<Todo>(api, () => `/api/todos/${route.params.id}`)
+const todo = query<Todo>(api, () => ({ url: '/api/todos/{id}', params: { id: route.params.id } }))
 </script>
 
 <template>
@@ -39,6 +39,8 @@ const todo = query<Todo>(api, () => `/api/todos/${route.params.id}`)
   <p v-else>{{ todo.error ? 'Not found' : 'Loading' }}</p>
 </template>
 ```
+
+**A part of the address is the visitor's.** Put it in a path with [`params`](calls.md#path-parameters), or check it first: `..` in it would call another route, with their cookies.
 
 ## What happens on a server
 

@@ -48,6 +48,8 @@ The second argument is a function that gives what to fetch. It runs again when t
 
 It gives a URL, an object with `url` and the options of a call, or `null`, `undefined` or `false` for "do not fetch yet". It has to give the same value while the state is the same, as [for Svelte](svelte.md#the-source).
 
+A part of the address of a page is the visitor's. Put it in a path with [`params`](calls.md#path-parameters), or check it first: `..` in it would call another route, with their cookies.
+
 ## What a query has
 
 The same as in [Svelte](svelte.md#what-a-query-has): `current`, `loading`, `error`, `stale`, `storedAt`, `refetch()`, `invalidate()`, `set(value)`, `change(value, write)` and `load()`. The options are the same too: `initial`, `keepPrevious`, `refetchOnFocus`, `refetchInterval`, `select`, `max` and the [cache options](cache.md#the-options). There is one more, `injector`.

@@ -43,17 +43,24 @@ function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined):
       const url = new URL(request.url)
       if (url.origin !== origin) return other(request, init)
       let sent = request
-      // Never over a cookie that the call has set.
-      if (cookie && !request.headers.has('cookie')) {
+      // Never over a cookie that the call has set, and not for a call that wants no credentials.
+      const omit = request.credentials === 'omit'
+      if (cookie && !omit && !request.headers.has('cookie')) {
         sent = new Request(request)
         sent.headers.set('cookie', cookie)
       }
       if (serverFetch) return serverFetch(sent, init)
-      if (!event?.fetch) return other(sent, init)
+      // Not over the network: the origin is the request's `Host`, which is the visitor's word.
+      if (!event?.fetch) {
+        throw new TypeError(
+          'torioki: this request has no `event.fetch`. Export `serverFetch` from the file of the client.',
+        )
+      }
       // A path is answered in the same process. The headers as an object: Nitro spreads them.
       return event.fetch(url.pathname + url.search, {
         method: sent.method,
-        headers: Object.fromEntries(sent.headers),
+        // `event.fetch` adds the visitor's headers where there are none, so an empty one stands.
+        headers: { ...(omit && { cookie: '' }), ...Object.fromEntries(sent.headers) },
         body: sent.body ? await sent.arrayBuffer() : null,
         signal: init?.signal ?? sent.signal,
       })

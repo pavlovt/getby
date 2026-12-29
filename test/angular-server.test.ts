@@ -191,6 +191,13 @@ describe('torioki/angular on a server', () => {
     expect(outside.requests.map((request) => request.url)).toEqual(['https://other.test/me'])
   })
 
+  it('adds no cookie to a call that wants no credentials', async () => {
+    const { answer, requests } = shared()
+    const api = createClient({ baseURL: '/api', credentials: 'omit' })
+    expect(await render(root(api), api, { fetch: answer })).toContain('<p>nobody</p>')
+    expect(requests[0]!.headers.get('cookie')).toBeNull()
+  })
+
   it('calls the network with no `fetch` of its own, at the origin of the request', async () => {
     const { api } = shared()
     const asked: Request[] = []
