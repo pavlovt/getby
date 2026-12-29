@@ -1956,3 +1956,19 @@ Tried in Next.js 16.5.3, in Chromium and WebKit:
 - **`pending` and not the `change` event of `cookieStore`,** which WebKit did not have.
 - **Left out:** keeping what the page after a redirect has brought (it was fetched after the write). The
   drop would need the time of the server, as `hydrate` has it for each answer. It is one request more.
+
+### A call as another account
+
+Found in Hino's trackers with Nuxt and Angular at 0.24.1, and reproduced in `test/contract.ts`: a call with a
+`cookie` of its own had the key of the client's own call, so each got the answer of the other, from the store and
+from a request that ran. It was so in every client that is not shared, on a server and in a browser, and on a
+shared one with a fixed `scope`.
+
+- **Kept apart, not left out of the cache:** an app that gives the token with each call keeps its cache.
+- **What counts is what the call brings,** compared with the client's own headers and hooks before it. So a
+  client whose `headers` give a token that is renewed keeps its keys. The names are those of the safety rule.
+- **A hash, not the value:** a key may lie in Redis or in IndexedDB.
+- **The memory of a client goes by the text of a call,** which does not say what a hook or a function added.
+  Such an answer is not remembered. That was a second way for it to reach a page.
+- **Open: `create()`** with a credential shares the store with the first client, as its docs always said. A key for
+  each such client would change with every renewed token, or need a name that is the same in each process.

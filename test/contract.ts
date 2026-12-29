@@ -728,6 +728,54 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('shows no answer of a call that was sent as another account, kept, running or handed over', async () => {
+      // As the client of a request on a server: a call without a cookie gets the visitor's below the cache.
+      const asked: string[] = []
+      let hold: Promise<void> | undefined
+      const fetch: Fetch = async (request) => {
+        const who = request.headers.get('cookie') ?? 'ann'
+        asked.push(who)
+        await hold
+        return Response.json({ at: who, n: 0 })
+      }
+      const make1 = () =>
+        createClient({ baseURL: 'http://test', fetch, cache: { shared: false, staleTime: 60_000 } })
+      const other = { headers: { cookie: 'bob' } }
+
+      // Kept before the query asks.
+      const kept = make1()
+      expect(await kept('/me', other)).toMatchObject({ at: 'bob' })
+      expect(JSON.stringify(kept.dehydrate())).not.toContain('bob')
+      const first = make().mount<Row>(kept, () => '/me')
+      expect(first.last.current).toBeUndefined()
+      expect((await idle(first)).current?.at).toBe('ann')
+      // Stored, dropped and written while the query is read: nothing of it is shown.
+      expect(await kept('/me', { ...other, cache: 'reload' })).toMatchObject({ at: 'bob' })
+      await kept.set('/me', { at: 'bob by hand', n: 1 }, other)
+      await tick()
+      expect(first.last.current?.at).toBe('ann')
+      expect((await kept.peek<Row>('/me'))?.data.at).toBe('ann')
+      // The same account asks again: it has its own.
+      expect(await kept('/me', other)).toMatchObject({ at: 'bob by hand' })
+      first.unmount()
+
+      // Running while the query asks: each has a request of its own.
+      const running = make1()
+      let open = () => {}
+      hold = new Promise((resolve) => {
+        open = resolve
+      })
+      asked.length = 0
+      const theirs = running('/me', other)
+      const second = make().mount<Row>(running, () => '/me')
+      await vi.waitFor(() => expect(asked).toHaveLength(2))
+      open()
+      expect(await theirs).toMatchObject({ at: 'bob' })
+      expect((await idle(second)).current?.at).toBe('ann')
+      expect(second.seen.some((seen) => seen.current?.at === 'bob')).toBe(false)
+      second.unmount()
+    })
+
     it('goes back to what was saved when two changes that overlap both fail', async () => {
       const { api, server } = setup()
       const view = make().mount<Row>(api, () => '/todos')

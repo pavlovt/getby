@@ -80,13 +80,25 @@ export interface CacheInfo {
   /** What the answer was made from: the object that a `set` event for it carries. */
   entry?: Entry | undefined
   /** Where the entry is kept: its key, the tags a drop names, and its `scope`. With an `entry` of a call only. */
-  place?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
+  place?: CallPlace | undefined
   /**
    * Where the answer would be kept, when the call is one that is cached and this answer was not
    * stored, such as a failure. Not there when the server said that it is not to be kept
    * (`no-store`): that is decided from the server's answer, before any `onResponse` hook.
    */
-  unkept?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
+  unkept?: CallPlace | undefined
+}
+
+/** Where the answer of a call is kept, or would be. */
+export interface CallPlace {
+  /** Its key in the store. */
+  key: string
+  /** The names that a drop of it uses. */
+  tags: readonly string[]
+  /** Whose it is, when the call has a `scope`. */
+  scope?: string | undefined
+  /** The call was sent as another account than the client's: with a credential of its own, or without the client's. */
+  apart?: boolean
 }
 
 /** What is dropped: a path and everything below it, a path with any query, or names. */
@@ -428,15 +440,18 @@ export function keyOf(parts: {
   vary?: readonly string[] | undefined
   headers: Headers
   hash?: string | undefined
+  /** As whom the call was sent, where that is not as the client: a hash. */
+  account?: string | undefined
   /** What the caller's `key` function gave, in place of the URL, the headers and the body. */
   custom?: string | undefined
 }): string {
-  const { namespace, scope = '', method, url, vary = [], headers, hash = '', custom } = parts
+  const { namespace, scope = '', method, url, vary = [], headers, hash = '', account, custom } = parts
   if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, method, custom])}`
   const varied = [...new Set(vary.map((name) => name.toLowerCase()))]
     .sort()
     .map((name) => [name, headers.get(name)])
-  return `${namespace}:${JSON.stringify([scope, method, keyUrl(url), varied, hash])}`
+  const rest = account === undefined ? [] : [account]
+  return `${namespace}:${JSON.stringify([scope, method, keyUrl(url), varied, hash, ...rest])}`
 }
 
 // With the keys of model providers: Anthropic's `x-api-key`, Azure's `api-key`, Google's `x-goog-api-key`.
@@ -455,6 +470,13 @@ const CREDENTIALS = [
 /** Whether the request says who is asking: its answer may be for that one alone. */
 export function hasCredentials(headers: Headers): boolean {
   return CREDENTIALS.some((name) => headers.has(name))
+}
+
+/** The credentials of a request, as text. The names of `vary` are left out: they are in the key already. */
+export function credentialsOf(headers: Headers, vary: readonly string[] = []): string {
+  const varied = vary.map((name) => name.toLowerCase())
+  const names = CREDENTIALS.filter((name) => !varied.includes(name) && headers.has(name))
+  return names.length === 0 ? '' : JSON.stringify(names.map((name) => [name, headers.get(name)]))
 }
 
 const CONDITIONS = ['if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range']

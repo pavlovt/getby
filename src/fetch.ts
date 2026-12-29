@@ -3,6 +3,7 @@ import {
   type CacheInfo,
   type CacheOptions,
   type CacheSetting,
+  credentialsOf,
   dropTags,
   type Entry,
   entryHeaders,
@@ -219,6 +220,7 @@ export interface Written {
   key: string
   tags: readonly string[]
   scope?: string | undefined
+  apart: boolean
 }
 
 export interface Fetcher {
@@ -416,6 +418,10 @@ interface Resolved {
   options: FetchOptions
   headers: (HeadersSource | undefined)[]
   hooks: { onRequest: RequestHook[]; onResponse: ResponseHook[]; onError: ErrorHook[] }
+  /** What of it is the client's, and not the call's: how many `headers` and `onRequest` hooks, and the `credentials`. */
+  client: { headers: number; hooks: number; credentials: RequestCredentials | undefined }
+  /** The call says itself whose the answer is, with a `scope` of its own. */
+  scoped: boolean
   cache: { on: boolean; mode: RequestCache | undefined; options: CacheOptions; explicit: boolean }
 }
 
@@ -427,12 +433,21 @@ interface Body {
   replayable: boolean
 }
 
+/** A built request, and what is known of it. */
+interface Built {
+  request: Request
+  body: Body
+  /** The call was sent as another than the client is: with credentials of its own, or without the client's. */
+  apart: boolean
+}
+
 /** Gives an error to the `onError` hooks. */
 type Report = (error: unknown, ofStore?: boolean) => Promise<void>
 
 interface Located extends Place {
   ttl: number
   scope: string | undefined
+  apart: boolean
   /** The names of `tags`. */
   names: readonly string[]
 }
@@ -458,6 +473,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     options: options as FetchOptions,
     headers: [],
     hooks: { onRequest: [], onResponse: [], onError: [] },
+    client: { headers: 0, hooks: 0, credentials: undefined },
+    scoped: false,
     cache: { on: true, mode: undefined, options: {}, explicit: false },
   }
   let query: Query | undefined
@@ -473,7 +490,10 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     if (setting === undefined) return
     if (typeof setting === 'string') cache.mode = setting === 'default' ? undefined : setting
     // Also where the cache stays off: a call that asks for it says that it reads.
-    if (call) cache.explicit = setting === true || typeof setting === 'object'
+    if (call) {
+      cache.explicit = setting === true || typeof setting === 'object'
+      resolved.scoped = typeof setting === 'object' && setting.scope !== undefined
+    }
     // A client with `cache: false` stays off whatever a call says.
     if (call && !cache.on) return
     cache.on = setting !== false
@@ -491,6 +511,11 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     }
   }
   for (const layer of layers) add(layer, false)
+  resolved.client = {
+    headers: resolved.headers.length,
+    hooks: resolved.hooks.onRequest.length,
+    credentials: resolved.options.credentials,
+  }
   // The headers of a `Request` are over the client's and under those of `init`, as with `fetch`.
   if (from) resolved.headers.push(from.headers)
   if (init) add(init, true)
@@ -604,7 +629,7 @@ function extrasOf(options: FetchOptions): Record<string, unknown> | undefined {
 }
 
 /** Step 1 without the hooks: the `Request` of a call. */
-async function build(input: FetchInput, resolved: Resolved): Promise<{ request: Request; body: Body }> {
+async function build(input: FetchInput, resolved: Resolved): Promise<Built> {
   const { options } = resolved
   const at = placed(input, options.params)
   const from = at instanceof Request ? at : undefined
@@ -613,9 +638,15 @@ async function build(input: FetchInput, resolved: Resolved): Promise<{ request: 
   addQuery(url, options.query)
 
   const headers = new Headers()
-  for (const source of resolved.headers) {
+  /** The credentials of the client, before the call has added its own. */
+  let client = ''
+  for (const [index, source] of resolved.headers.entries()) {
+    if (index === resolved.client.headers) client = credentialsOf(headers)
     addHeaders(headers, typeof source === 'function' ? await source() : source)
   }
+  if (resolved.headers.length === resolved.client.headers) client = credentialsOf(headers)
+  const mode = options.credentials ?? from?.credentials ?? 'same-origin'
+  const apart = credentialsOf(headers) !== client || mode !== (resolved.client.credentials ?? 'same-origin')
 
   const init: Record<string, unknown> = {}
   for (const [name, value] of Object.entries(options)) if (!OWN.includes(name)) init[name] = value
@@ -647,8 +678,8 @@ async function build(input: FetchInput, resolved: Resolved): Promise<{ request: 
     body.replayable = false
   }
 
-  if (!from) return { request: new Request(url, init as RequestInit), body }
-  if (url.href === before) return { request: new Request(from, init as RequestInit), body }
+  if (!from) return { request: new Request(url, init as RequestInit), body, apart }
+  if (url.href === before) return { request: new Request(from, init as RequestInit), body, apart }
   // The query changed the URL, and a `Request` cannot be given another: its fields are copied.
   const copy: Record<string, unknown> = {
     signal: from.signal,
@@ -663,7 +694,7 @@ async function build(input: FetchInput, resolved: Resolved): Promise<{ request: 
     copy.body = from.body
     copy.duplex = 'half'
   }
-  return { request: new Request(url, { ...copy, ...init } as RequestInit), body }
+  return { request: new Request(url, { ...copy, ...init } as RequestInit), body, apart }
 }
 
 /**
@@ -776,7 +807,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     })
 
   /** Steps 3 and 4: the key of a request, or nothing when it is not one that is cached. */
-  async function locate(request: Request, body: Body, resolved: Resolved): Promise<Located | undefined> {
+  async function locate({ request, body, apart }: Built, resolved: Resolved): Promise<Located | undefined> {
     const { options: cache, explicit } = resolved.cache
     const method = request.method.toUpperCase()
     const read = isRead(method)
@@ -799,14 +830,32 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       hash = await hashBody(`${request.headers.get('content-type') ?? ''}\n${body.text}`)
       if (hash === undefined) return undefined
     }
+    // The answer to another account, or to nobody, is not the client's: it is kept under a key of its
+    // own, for the same credentials alone. A `scope` or a `key` that sees the request says whose it is.
+    let account: string | undefined
+    if (apart && !resolved.scoped && typeof cache.scope !== 'function' && !cache.key) {
+      account = await hashBody(`${request.credentials}\n${credentialsOf(request.headers, cache.vary)}`)
+      if (account === undefined) return undefined
+    }
     const url = new URL(request.url)
     const custom = cache.key ? String(await cache.key(request)) : undefined
     return {
-      key: keyOf({ namespace, scope, method, url, vary: cache.vary, headers: request.headers, hash, custom }),
+      key: keyOf({
+        namespace,
+        scope,
+        method,
+        url,
+        vary: cache.vary,
+        headers: request.headers,
+        hash,
+        account,
+        custom,
+      }),
       tags: tagsOf(namespace, url, cache.tags),
       url: request.url,
       ttl: ttlOf(cache.staleTime, cache.gcTime),
       scope,
+      apart,
       names: [...new Set(cache.tags)],
     }
   }
@@ -1075,13 +1124,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   }
 
   /** Steps 2 to 7. `kept` says whether the request was one that is cached. */
-  async function run(
-    request: Request,
-    body: Body,
-    resolved: Resolved,
-    report: Report,
-  ): Promise<Result & { kept: boolean }> {
-    const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
+  async function run(built: Built, resolved: Resolved, report: Report): Promise<Result & { kept: boolean }> {
+    const { request, body } = built
+    const located = stageOn(resolved) ? await locate(built, resolved) : undefined
     const live = (response: Response, kept: boolean) => ({
       response,
       cached: false,
@@ -1191,9 +1236,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   }
 
   /** Step 1: the `Request` of a call, with the `onRequest` hooks. */
-  async function prepare(input: FetchInput, resolved: Resolved) {
-    let { request, body } = await build(input, resolved)
-    for (const hook of resolved.hooks.onRequest) {
+  async function prepare(input: FetchInput, resolved: Resolved): Promise<Built> {
+    let { request, body, apart } = await build(input, resolved)
+    let client = ''
+    for (const [index, hook] of resolved.hooks.onRequest.entries()) {
+      if (index === resolved.client.hooks) client = credentialsOf(request.headers)
       const other = await hook({ request, options: resolved.options })
       if (other instanceof Request && other !== request) {
         request = other
@@ -1201,7 +1248,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         body = { text: undefined, replayable: body.replayable }
       }
     }
-    return { request, body }
+    // A hook of the call, such as one that adds a token to this call alone.
+    if (resolved.hooks.onRequest.length > resolved.client.hooks) {
+      apart ||= credentialsOf(request.headers) !== client
+    }
+    return { request, body, apart }
   }
 
   function renewalOf(hook: UnauthorizedHook): Renewal {
@@ -1250,7 +1301,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const renewal = signIn && renewalOf(signIn)
     // Read before the headers are made: a sign-in that ends from here on is newer than them.
     const seen = renewal?.count ?? 0
-    let { request, body } = await prepare(input, resolved)
+    let built = await prepare(input, resolved)
+    let { request, body } = built
     let write = named(request, resolved)
 
     const map = (error: unknown) => (options.mapError ? options.mapError(error, request) : error)
@@ -1267,7 +1319,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     // What an `onRequest` hook throws is given as it is, on the second send as on the first.
     let unmapped: { error: unknown } | undefined
     try {
-      let answer = await run(request, body, resolved, report)
+      let answer = await run(built, resolved, report)
       if (signIn && renewal && answer.response.status === 401 && body.replayable) {
         const refused = answer.response
         // The copy is made when the hook runs: a call that waits for the sign-in of another has none.
@@ -1290,12 +1342,13 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         }
         if (renewed) {
           letGo(refused)
-          ;({ request, body } = await prepare(input, resolved).catch((error: unknown) => {
+          built = await prepare(input, resolved).catch((error: unknown) => {
             unmapped = { error }
             throw error
-          }))
+          })
+          ;({ request, body } = built)
           write = named(request, resolved, write)
-          answer = await run(request, body, resolved, report)
+          answer = await run(built, resolved, report)
         }
       }
       result = answer
@@ -1333,14 +1386,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
     if (entry && located) {
       // With the names the entry has: a drop of one of them makes the answer old.
-      const { key, tags, scope } = joined(located, entry)
-      info.place = { key, tags, scope }
+      const { key, tags, scope, apart } = joined(located, entry)
+      info.place = { key, tags, scope, apart }
     } else if (
       located &&
       keepable(result.response.headers, family.shared || resolved.cache.options.shared === true)
     ) {
-      const { key, tags, scope } = located
-      info.unkept = { key, tags, scope }
+      const { key, tags, scope, apart } = located
+      info.unkept = { key, tags, scope, apart }
     }
     return heard(answered(result.response, info, resolved), request, resolved)
   }
@@ -1362,9 +1415,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   async function find(input: FetchInput, init?: FetchOptions) {
     const resolved = optionsOf(input, init)
     if (!stageOn(resolved)) return undefined
-    const { request, body } = await prepare(input, resolved)
-    const located = await locate(request, body, resolved)
-    return located && { located, request, resolved }
+    const built = await prepare(input, resolved)
+    const located = await locate(built, resolved)
+    return located && { located, request: built.request, resolved }
   }
 
   /** Writes an answer by hand. */
@@ -1372,7 +1425,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const found = await find(input, init)
     if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return undefined
     // The names of what is kept stay: a drop of one of them finds what is written here too.
-    const { key, tags, ttl, url, names, scope } = joined(found.located, await read(found.located.key))
+    const { key, tags, ttl, url, names, scope, apart } = joined(found.located, await read(found.located.key))
     const headers = new Headers(answer.headers)
     if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
     const entry: Entry = {
@@ -1389,7 +1442,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     detach((other) => other === key)
     await store.set(key, JSON.stringify(entry), ttl, tags)
     events.emit({ type: 'set', key, tags, url, entry })
-    return { entry, key, tags, scope }
+    return { entry, key, tags, scope, apart }
   }
 
   return {
@@ -1427,8 +1480,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     async where(input, init) {
       const resolved = optionsOf(input, init)
-      const { request, body } = await prepare(input, resolved)
-      const located = stageOn(resolved) ? await locate(request, body, resolved) : undefined
+      const built = await prepare(input, resolved)
+      const { request } = built
+      const located = stageOn(resolved) ? await locate(built, resolved) : undefined
       if (located) {
         const { url, tags, key, scope } = located
         return scope === undefined ? { url, tags, key } : { url, tags, key, scope }

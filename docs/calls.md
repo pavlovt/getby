@@ -34,6 +34,8 @@ await api('/reports', { timeout: 60_000 }) // this one may take a minute
 const admin = api.create({ headers: { 'x-role': 'admin' } })
 ```
 
+Not for another account: what one of them has asked for, the other is given. Make a client with `createClient` for that.
+
 Every option that is not torioki's own goes to `fetch`: `signal`, `credentials`, `mode`, `redirect` and the others.
 
 ## The URL

@@ -75,6 +75,20 @@ const api = createClient({ cache: { vary: ['accept-language'], tags: ['all'] } }
 await api('/news', { cache: { vary: ['accept'], tags: ['news'] } })
 ```
 
+## A call as somebody else
+
+A call that sends another credential than its client does (a `cookie`, an `authorization`, an API key in one of the usual headers), leaves out one of the client's, or has other `credentials`, such as `'omit'`, is a call of another account. Its answer is kept under a key of its own, for the same credentials: the client's own calls never get it, and no page that a server renders has it.
+
+```ts
+await api('/me') // as the client: on a server, the visitor
+await api('/me', { headers: { cookie: other } }) // another answer, kept apart
+```
+
+- The key has a hash of the credentials, not the credentials. Where the platform has no SHA-256, as on a page that is not served securely, such a call is not cached.
+- A `scope` of the call, a `scope` that is a function and a `key` say whose the answer is, so the key has no hash then.
+- A drop is by path, and finds the answers of all of them.
+- It is about a call. A client made with `create()` shares the answers of the first, whatever headers it has: for another account make another client, with `createClient`.
+
 ## Turning it off
 
 ```ts

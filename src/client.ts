@@ -425,6 +425,16 @@ function split(
   return [url, joined]
 }
 
+/**
+ * Whether a call that was sent as another account says so in its own text: as a plain header. What a
+ * hook or a function added is not in the name of the call, so the client remembers nothing of it: it
+ * would be shown for the same call of the client's own account.
+ */
+const saysWho = (place: { apart?: boolean } | undefined, call: ClientOptions = {}) =>
+  !place?.apart ||
+  (call.onRequest === undefined &&
+    (call.headers === undefined || Object.getPrototypeOf(call.headers) === Object.prototype))
+
 function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   // Each client has its own: one made with `create()` has other defaults, and may be another visitor's.
   // A client whose cache is shared has none: nothing says whose an answer is before its key is known.
@@ -492,7 +502,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         if (call.signal) refusedOf.set(call.signal, response.status)
         // Under the rules of an answer: `unkept` is there for a call that is cached, when the
         // server did not say that its answer is not to be kept.
-        memory?.fail(url, call, response.status, unkept, before)
+        if (saysWho(unkept, call)) memory?.fail(url, call, response.status, unkept, before)
         let data: unknown
         try {
           data = await parsed(response, request, parse)
@@ -506,7 +516,9 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       }
       const data = (await parsed(response, request, parse)) as T
       // Only an answer that is cached: nothing says whose another one is.
-      if (memory && entry && place && carried(data)) memory.take(url, call, data, { ...place, entry }, before)
+      if (memory && entry && place && carried(data)) {
+        if (saysWho(place, call)) memory.take(url, call, data, { ...place, entry }, before)
+      }
       // The server's answer is one that is not kept: what was remembered of this call is not shown again.
       else if (memory && !place && reads(call.cache)) memory.forget(url, call)
       return answer(data, true)
@@ -564,7 +576,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       const before = memory ? fetcher.changes().count : 0
       const written = await fetcher.put(url, answer, options)
       // The value itself, not a copy: it is what a query that wrote it shows.
-      if (written) memory?.take(url, options, value, written, before)
+      if (written && saysWho(written, options)) memory?.take(url, options, value, written, before)
       return written !== undefined
     },
 

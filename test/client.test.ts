@@ -1,5 +1,13 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { cacheInfo, createClient, type ReadyCall, type RequestHook, ToriokiError } from '../src/index.js'
+import {
+  type CacheOptions,
+  type ClientOptions,
+  cacheInfo,
+  createClient,
+  type ReadyCall,
+  type RequestHook,
+  ToriokiError,
+} from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
 const json = (value: unknown, init?: ResponseInit) => Response.json(value, init)
@@ -368,6 +376,102 @@ describe('a call that is ready to be sent', () => {
     expect((await api.peek(request))?.data).toEqual([{ id: 5 }])
     expect(api.known(request)).toBeUndefined()
     expect(requests).toHaveLength(0)
+  })
+})
+
+describe('a call that is sent as another account', () => {
+  const setup = (cache: CacheOptions = {}, headers = {}) => {
+    const asked: string[] = []
+    const api = createClient({
+      baseURL: 'http://test',
+      cache: { shared: false, staleTime: 60_000, ...cache },
+      headers,
+      fetch: async (request) => {
+        const who =
+          request.credentials === 'omit'
+            ? 'nobody'
+            : (request.headers.get('cookie') ?? request.headers.get('authorization') ?? 'ann')
+        asked.push(who)
+        return Response.json(who)
+      },
+    })
+    return { api, asked }
+  }
+  const asBob: [string, ClientOptions][] = [
+    ['a header', { headers: { cookie: 'bob' } }],
+    ['another header', { headers: { authorization: 'bob' } }],
+    ['a function', { headers: () => ({ cookie: 'bob' }) }],
+    ['pairs', { headers: [['Cookie', 'bob']] }],
+    ['a hook', { onRequest: ({ request }) => request.headers.set('cookie', 'bob') }],
+    [
+      'another request of a hook',
+      { onRequest: ({ request }) => new Request(request, { headers: { cookie: 'bob' } }) },
+    ],
+  ]
+
+  it.each(asBob)('is not the client\u2019s: %s', async (_, options) => {
+    const { api, asked } = setup()
+    const [bob, ann] = await Promise.all([api('/me', options), api('/me')])
+    expect([bob, ann]).toEqual(['bob', 'ann'])
+    expect(await api('/me')).toBe('ann')
+    expect(api.known('/me')?.data).toBe('ann')
+    // And the other order: what is kept of the client is not given to the other account.
+    expect(await api('/me', options)).toBe('bob')
+    expect([...asked].sort()).toEqual(['ann', 'bob'])
+    expect(JSON.stringify(api.dehydrate())).not.toContain('bob')
+    // A drop finds both.
+    await api.invalidate('/me')
+    expect(await api('/me', options)).toBe('bob')
+    expect(await api('/me')).toBe('ann')
+    expect(asked).toHaveLength(4)
+  })
+
+  it('is one without the credentials of the client, too', async () => {
+    const { api, asked } = setup({}, { authorization: 'service' })
+    expect(await api('/me')).toBe('service')
+    expect(await api('/me', { headers: { authorization: null } })).toBe('ann')
+    expect(await api('/me', { credentials: 'omit' })).toBe('nobody')
+    expect(await api('/me')).toBe('service')
+    // The same credential, said again, is the client's.
+    expect(await api('/me', { headers: { authorization: 'service' } })).toBe('service')
+    expect(asked).toHaveLength(3)
+  })
+
+  it('does not put a credential into a key, and leaves the keys of all other calls as they were', async () => {
+    const { api } = setup()
+    const plain = await api.keyOf('/me')
+    expect(plain!.key).toBe('torioki:["","GET","http://test/me",[],""]')
+    expect((await api.keyOf('/me', { headers: { 'x-page': '1' } }))!.key).toBe(plain!.key)
+    const own = await api.keyOf('/me', { headers: { cookie: 'of-bob' } })
+    expect(own!.key).not.toBe(plain!.key)
+    expect(own!.key).not.toContain('of-bob')
+  })
+
+  it('is what `vary`, a `scope` of the call and a `key` say it is', async () => {
+    const vary = setup({ vary: ['Cookie'] }).api
+    expect((await vary.keyOf('/me', { headers: { cookie: 'bob' } }))!.key).toContain('bob')
+    const scoped = setup().api
+    const as = (cookie: string) => ({ headers: { cookie }, cache: { scope: 'bob' } })
+    expect((await scoped.keyOf('/me', as('a')))!.key).toBe((await scoped.keyOf('/me', as('b')))!.key)
+    // A `scope` of the client is the client's account, and a call with another cookie is not of it.
+    const service = createClient({
+      baseURL: 'http://test',
+      cache: { scope: 'service', staleTime: 60_000 },
+      fetch: async (request) => Response.json(request.headers.get('cookie')),
+    })
+    expect(await service('/me', { headers: { cookie: 'bob' } })).toBe('bob')
+    expect(await service('/me')).toBeNull()
+  })
+
+  it('is a refusal of that account alone', async () => {
+    const api = createClient({
+      baseURL: 'http://test',
+      cache: { shared: false },
+      fetch: async (request) => new Response(null, { status: request.headers.has('cookie') ? 403 : 200 }),
+    })
+    const hook: ClientOptions = { onRequest: ({ request }) => request.headers.set('cookie', 'bob') }
+    await expect(api('/me', hook)).rejects.toMatchObject({ status: 403 })
+    expect(api.dehydrate().failures).toBeUndefined()
   })
 })
 
