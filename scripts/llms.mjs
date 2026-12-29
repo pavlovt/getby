@@ -20,7 +20,9 @@ export const TAGLINE =
 export const plain = (markdown) => markdown.replaceAll('`', '')
 // The changelog is beside docs/, and the pages are not: its links lose the folder.
 export const markdownOf = (name) =>
-  name === 'changelog' ? read('CHANGELOG.md').replace(/\]\(docs\/([\w-]+\.md)/g, ']($1') : read(`docs/${name}.md`)
+  name === 'changelog'
+    ? read('CHANGELOG.md').replace(/\]\(docs\/([\w-]+\.md)/g, ']($1')
+    : read(`docs/${name}.md`)
 
 /** The lists of docs/README.md: the order of everything that is made from the docs. */
 export function sections() {
