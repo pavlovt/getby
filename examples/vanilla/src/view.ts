@@ -2,7 +2,7 @@
  * All a framework has to give `torioki/reactive`: a way to hear that a value was read, and to say
  * that it changed. Here a `view` draws a part of the page, and draws it again after a change.
  */
-import { type CreateSubscriber, createQuery } from 'torioki/reactive'
+import { type CreateSubscriber, createQuery, createStream } from 'torioki/reactive'
 
 interface View {
   draw(): void
@@ -31,6 +31,7 @@ const createSubscriber: CreateSubscriber = (start) => {
 }
 
 export const query = createQuery(createSubscriber)
+export const stream = createStream(createSubscriber)
 
 /** Draws now and after every change of what it read, until `stop`. */
 export function view(render: () => void): { draw(): void; stop(): void } {

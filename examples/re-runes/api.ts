@@ -11,9 +11,28 @@ const todos: Todo[] = [
   { title: 'Read it from a component', done: false },
 ]
 
+/** How often a reader left an answer of the chat, for the test. */
+export const chat = { left: 0 }
+
+/** A model that counts and never ends, as server-sent events: only its reader ends it. */
+function counting(): Response {
+  let count = 0
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ text: `${++count} ` })}\n\n`))
+    },
+    cancel() {
+      chat.left++
+    },
+  })
+  return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+}
+
 export const api = createClient({
   baseURL: 'http://example.test',
   fetch: async (request) => {
+    if (new URL(request.url).pathname === '/chat') return counting()
     if (request.method === 'POST') {
       const { title } = (await request.json()) as { title: string }
       todos.push({ title, done: false })

@@ -1,4 +1,4 @@
-import { add, filter, todos } from './todos.rune.ts'
+import { add, answer, filter, todos } from './todos.rune.ts'
 
 export function Todos() {
   return (
@@ -9,6 +9,13 @@ export function Todos() {
       <button type="button" id="add" onClick={() => add.run('Ship it')}>
         Add
       </button>
+      <button type="button" id="ask" onClick={() => answer.run('Count')}>
+        Ask
+      </button>
+      <button type="button" id="stop" onClick={answer.stop}>
+        Stop
+      </button>
+      <output>{answer.current}</output>
       <ul>
         {todos.current?.map((todo) => (
           <li key={todo.title}>{todo.title}</li>

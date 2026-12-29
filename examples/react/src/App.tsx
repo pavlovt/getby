@@ -1,13 +1,14 @@
 import { useAction, useQuery } from 'torioki/react'
 import { api, type Visitor } from './api.ts'
-import { ListPage, TodoPage } from './pages.tsx'
+import { ChatPage, ListPage, TodoPage } from './pages.tsx'
 import { usePath } from './router.tsx'
 
 export function App() {
   // A `401` is a failure: nobody is signed in. The answer before stays beside it, so the error is asked first.
   const me = useQuery<Visitor>(api, '/api/me')
   const user = me.error ? undefined : me.current
-  const id = usePath().match(/^\/todos\/(\d+)$/)?.[1]
+  const path = usePath()
+  const id = path.match(/^\/todos\/(\d+)$/)?.[1]
 
   // A visitor who comes or goes sees nothing of the one before: everything is dropped, and `me` asks again.
   const signIn = useAction(api, async (name: string) => {
@@ -29,7 +30,7 @@ export function App() {
               Sign out
             </button>
           </header>
-          {id ? <TodoPage id={id} /> : <ListPage />}
+          {path === '/chat' ? <ChatPage /> : id ? <TodoPage id={id} /> : <ListPage />}
         </>
       ) : (
         <form

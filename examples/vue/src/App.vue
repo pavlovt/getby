@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { action, query } from 'torioki/vue'
 import { api, type Visitor } from './api.ts'
+import ChatPage from './ChatPage.vue'
 import ListPage from './ListPage.vue'
 import TodoPage from './TodoPage.vue'
 import { path } from './router.ts'
@@ -34,7 +35,8 @@ const submit = (event: Event) => {
         {{ ' ' }}
         <button type="button" :disabled="signOut.pending" @click="signOut.run()">Sign out</button>
       </header>
-      <TodoPage v-if="id" :id="id" />
+      <ChatPage v-if="path === '/chat'" />
+      <TodoPage v-else-if="id" :id="id" />
       <ListPage v-else />
     </template>
     <form v-else @submit.prevent="submit">

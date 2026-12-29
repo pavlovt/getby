@@ -64,7 +64,7 @@ for await (const { data } of readEvents(body)) {
 }
 ```
 
-- **Leaving the loop, or aborting the call's `signal`, closes the connection**, so the provider stops. On your own route, give the call to the model the signal of your request: whoever leaves ends both.
+- **Leaving the loop, or aborting the call's `signal`, closes the connection**, so the provider stops. On your own route, give the call to the model the signal of your request: whoever leaves ends both. [Nitro gives a request none](nuxt.md#a-route-that-calls-a-model).
 - **A busy model is known before the first word**: the call rejects with its `429`, so your route can still answer with a status.
 - **The time limit of a call ends with its headers.** A stream that goes quiet is ended by the caller's `signal`.
 - **A model client has `invalidates: false`**: every stream is a `POST` that is not kept, and would drop the kept answers of its path.

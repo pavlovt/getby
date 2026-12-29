@@ -1,7 +1,8 @@
-/** The two pages of a visitor who is signed in. Each gives back a function that ends it. */
+/** The pages of a visitor who is signed in. Each gives back a function that ends it. */
+import { readEvents } from 'torioki'
 import { followChanges } from 'torioki/browser'
 import { api, type Todo } from './api.ts'
-import { query, view } from './view.ts'
+import { query, stream, view } from './view.ts'
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -51,6 +52,55 @@ export function listPage(into: HTMLElement): () => void {
     unfollow()
     drawn.stop()
   }
+}
+
+export function chatPage(into: HTMLElement): () => void {
+  const back = element('a', 'Back')
+  back.href = '/'
+  const list = element('ul')
+  list.ariaLabel = 'Messages'
+  const output = element('output')
+  output.ariaLabel = 'Answer'
+  const failure = element('p')
+  failure.role = 'alert'
+  const message = element('input')
+  message.required = true
+  const stop = element('button', 'Stop')
+  stop.type = 'button'
+  const form = element(
+    'form',
+    element('label', 'Message ', message),
+    ' ',
+    element('button', 'Send'),
+    ' ',
+    stop,
+  )
+  into.append(back, list, output, failure, form)
+
+  const answer = stream(
+    api,
+    async (message: string, signal) =>
+      readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
+    { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+  )
+  const drawn = view(() => {
+    output.textContent = answer.current
+    failure.textContent = answer.error ? String(answer.error) : ''
+    failure.hidden = !answer.error
+    stop.disabled = !answer.pending
+  })
+
+  stop.onclick = () => answer.stop()
+  form.onsubmit = async (event) => {
+    event.preventDefault()
+    const question = message.value
+    // A new question ends the run before, which then gives what had come of it.
+    const text = await answer.run(question)
+    if (text) list.append(element('li', `${question}: ${text}`))
+  }
+
+  // The last reader of the answer goes with the view, and its request with it.
+  return () => drawn.stop()
 }
 
 export function todoPage(into: HTMLElement, id: string): () => void {

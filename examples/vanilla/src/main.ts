@@ -1,6 +1,6 @@
 /** `torioki/reactive` with no framework: the pages of the examples, drawn by hand. */
 import { api, visitor } from './api.ts'
-import { listPage, todoPage } from './pages.ts'
+import { chatPage, listPage, todoPage } from './pages.ts'
 
 const main = document.querySelector('main')!
 let leave = () => {}
@@ -33,7 +33,8 @@ async function show(): Promise<void> {
     header.append(name, ' ', out)
     main.append(header)
     const id = location.pathname.match(/^\/todos\/(\d+)$/)?.[1]
-    leave = id ? todoPage(main, id) : listPage(main)
+    if (location.pathname === '/chat') leave = chatPage(main)
+    else leave = id ? todoPage(main, id) : listPage(main)
   }
   main.dataset.ready = 'true'
 }

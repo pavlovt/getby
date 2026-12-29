@@ -8,7 +8,7 @@ export interface App {
   ssr?: boolean
   /** And the browser makes no request for it while it takes the page over. */
   hydrates?: boolean
-  /** A test of its own, in place of `app.spec.ts`. */
+  /** A test of its own, in place of `app.spec.ts` and `chat.spec.ts`. */
   spec?: string
 }
 

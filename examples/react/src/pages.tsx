@@ -1,8 +1,9 @@
-/** The two pages of a visitor who is signed in. */
+/** The pages of a visitor who is signed in. */
 
 import { useEffect, useState } from 'react'
+import { readEvents } from 'torioki'
 import { followChanges } from 'torioki/browser'
-import { useAction, useQuery } from 'torioki/react'
+import { useAction, useQuery, useStream } from 'torioki/react'
 import { api, type Todo } from './api.ts'
 import { Link } from './router.tsx'
 
@@ -51,6 +52,54 @@ export function ListPage() {
         </label>{' '}
         <button type="submit" disabled={add.pending}>
           Add
+        </button>
+      </form>
+    </>
+  )
+}
+
+export function ChatPage() {
+  const [message, setMessage] = useState('')
+  // The messages of the conversation are the app's own state.
+  const [turns, setTurns] = useState<{ question: string; answer: string }[]>([])
+  const answer = useStream(
+    api,
+    async (message: string, signal) =>
+      readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
+    { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+  )
+
+  // A new question ends the run before, which then gives what had come of it.
+  const send = async (question: string) => {
+    const text = await answer.run(question)
+    if (text) setTurns((before) => [...before, { question, answer: text }])
+  }
+
+  return (
+    <>
+      <Link href="/">Back</Link>
+      <ul aria-label="Messages">
+        {turns.map((turn, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the list only grows at its end.
+          <li key={index}>
+            {turn.question}: {turn.answer}
+          </li>
+        ))}
+      </ul>
+      <output aria-label="Answer">{answer.current}</output>
+      {answer.error !== undefined && <p role="alert">{String(answer.error)}</p>}
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void send(message)
+        }}
+      >
+        <label>
+          Message <input required value={message} onChange={(event) => setMessage(event.target.value)} />
+        </label>{' '}
+        <button type="submit">Send</button>{' '}
+        <button type="button" disabled={!answer.pending} onClick={answer.stop}>
+          Stop
         </button>
       </form>
     </>

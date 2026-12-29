@@ -1775,3 +1775,16 @@ Built on 2026-12-29 by Fable.
   each part.
 - **Not tried:** Nuxt's auto-import in an app, the re-runes entries on a server.
 
+### Found in step 33
+
+Built on 2026-12-29 by Sonnet.
+
+- **In Nuxt the server did not hear that a reader left:** h3 1 gives the `Request` no signal and goes on
+  reading the body. The example's API route makes a signal from the `close` of the response; the page of
+  Nuxt says so.
+- **What `run()` gives does not say how the run ended:** whole, stopped or replaced by a newer one. The
+  pages keep what came as the answer.
+- **There is no plain `svelte` app:** `torioki/svelte` is tried in the SvelteKit page.
+- **re-runes has a test case, not a page;** only React ends a module's stream with its last reader.
+- **Nuxt's auto-import of `stream` works** in an app.
+

@@ -1,13 +1,14 @@
 import { afterNextRender, Component, computed, inject, signal } from '@angular/core'
 import { action, query } from 'torioki/angular'
 import { api, type Visitor } from './api'
+import { ChatPage } from './chat-page'
 import { ListPage } from './list-page'
 import { Router } from './router'
 import { TodoPage } from './todo-page'
 
 @Component({
   selector: 'app-root',
-  imports: [ListPage, TodoPage],
+  imports: [ChatPage, ListPage, TodoPage],
   template: `
     <main [attr.data-ready]="ready()">
       @if (user(); as user) {
@@ -16,7 +17,9 @@ import { TodoPage } from './todo-page'
           {{ ' ' }}
           <button type="button" [disabled]="signOut.pending" (click)="signOut.run()">Sign out</button>
         </header>
-        @if (id(); as id) {
+        @if (router.path() === '/chat') {
+          <app-chat-page />
+        } @else if (id(); as id) {
           <app-todo-page [id]="id" />
         } @else {
           <app-list-page />
@@ -32,7 +35,7 @@ import { TodoPage } from './todo-page'
   `,
 })
 export class App {
-  private readonly router = inject(Router)
+  readonly router = inject(Router)
 
   // A `401` is a failure: nobody is signed in. The answer before stays beside it, so the error is asked first.
   readonly me = query<Visitor>(api, () => '/api/me')
