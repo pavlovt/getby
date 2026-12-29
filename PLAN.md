@@ -1730,3 +1730,18 @@ Built on 2026-12-29 by Sonnet, released as 0.22.0.
 - **Signing out is `api.invalidate()`**; a visitor who never signs out leaves the store full, which the
   docs say, with `scope` as the remedy.
 
+### Found in step 28
+
+Built on 2026-12-29 by Sonnet, released as 0.23.0.
+
+- **`readEvents` and `readLines` are in `torioki`**, as "What it needs from other steps" of the AI
+  section asked. `id` and `retry` of an event are the last ones the server sent.
+- **The helper is `followChanges` in `torioki/browser`**, not an `EventSource`: it goes through the client,
+  so its headers and hooks are sent, and it can read ids that come with no data, as Hino sends them.
+- **After every new connection all of `drops` is dropped.** A server may have lost the events that
+  `Last-Event-ID` asks for, and nothing says so.
+- **The limit of `maxBodySize`** (from the audit's plan) is in: a longer answer is handed on as it comes.
+- **Open:** a tab that follows and also has `syncTabs` drops twice for one change, once from its own feed
+  and once from the other tab's.
+- **Not tried:** a feed through a proxy that buffers, and Firefox.
+

@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core'
 import { action, query } from 'torioki/angular'
+import { followChanges } from 'torioki/browser'
 import { api, type Todo } from './api'
 import { Link } from './link'
 
@@ -46,11 +47,9 @@ export class ListPage {
 
   constructor() {
     const owner = inject(DestroyRef)
-    // Somebody added or changed a todo, in this tab or another. A server has no `EventSource` to open.
+    // Somebody added or changed a todo, in this tab or another.
     afterNextRender(() => {
-      const changes = new EventSource('/api/changes')
-      changes.onmessage = () => void api.invalidate('/api/todos')
-      owner.onDestroy(() => changes.close())
+      owner.onDestroy(followChanges(api, '/api/changes', { drops: '/api/todos' }))
     })
   }
 

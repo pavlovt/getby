@@ -69,6 +69,11 @@ interface Limit {
 }
 const limits = new WeakMap<Response, Limit>()
 
+/** The request and the answer of a stream that was fetched: its reader names them in a failure. */
+const sources = new WeakMap<ReadableStream, { request: Request; response: Response }>()
+
+export const sourceOf = (stream: ReadableStream) => sources.get(stream)
+
 /** The body was read to its end, so every copy of it has all of it: the time limit ends. */
 export function finished(response: Response): void {
   const limit = limits.get(response)
@@ -203,9 +208,11 @@ async function once(
   try {
     // Called on its own: the browser's `fetch` refuses to be called as a method of another object.
     const response = await (fetcher ? fetcher(request, init) : fetch(request, init))
+    const streams = STREAMS.test(response.headers.get('content-type') ?? '')
+    if (streams && response.body) sources.set(response.body, { request, response })
     if (timer !== undefined) {
       const bodiless = response.body === null || request.method === 'HEAD'
-      if (bodiless || STREAMS.test(response.headers.get('content-type') ?? '')) clearTimeout(timer)
+      if (bodiless || streams) clearTimeout(timer)
       else limits.set(response, { end: () => clearTimeout(timer), copies: 1 })
     }
     return response

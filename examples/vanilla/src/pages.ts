@@ -1,4 +1,5 @@
 /** The two pages of a visitor who is signed in. Each gives back a function that ends it. */
+import { followChanges } from 'torioki/browser'
 import { api, type Todo } from './api.ts'
 import { query, view } from './view.ts'
 
@@ -44,11 +45,10 @@ export function listPage(into: HTMLElement): () => void {
   }
 
   // Somebody added or changed a todo, in this tab or another.
-  const changes = new EventSource('/api/changes')
-  changes.onmessage = () => api.invalidate('/api/todos')
+  const unfollow = followChanges(api, '/api/changes', { drops: '/api/todos' })
 
   return () => {
-    changes.close()
+    unfollow()
     drawn.stop()
   }
 }

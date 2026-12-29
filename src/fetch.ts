@@ -593,6 +593,39 @@ async function build(input: FetchInput, resolved: Resolved): Promise<{ request: 
   return { request: new Request(url, { ...copy, ...init } as RequestInit), body }
 }
 
+/**
+ * The text of a body of at most `max` characters. A longer one is given back as an answer that is
+ * still to be read, with what was read of it first, so that it is not held in memory whole.
+ */
+async function textUpTo(response: Response, max: number): Promise<string | Response> {
+  const reader = response.body!.getReader()
+  const decoder = new TextDecoder()
+  const read: Uint8Array[] = []
+  let text = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) return text + decoder.decode()
+    read.push(value)
+    text += decoder.decode(value, { stream: true })
+    if (text.length > max) break
+  }
+  const rest = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const first = read.shift()
+      if (first) return controller.enqueue(first)
+      const { done, value } = await reader.read()
+      if (done) controller.close()
+      else controller.enqueue(value)
+    },
+    cancel: (reason) => reader.cancel(reason),
+  })
+  const { status, statusText, headers } = response
+  const whole = new Response(rest, { status, statusText, headers })
+  // The time limit goes on until the rest is read.
+  passOn(response, whole)
+  return whole
+}
+
 /** What one who waited gets of a `401`: a copy of the spare, and the last of them the spare itself. */
 function spareOf(flight: Flight, outcome: Outcome): Response | undefined {
   if (outcome.type !== 'live' || !outcome.spare) return undefined
@@ -848,11 +881,21 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         }
         let text = ''
         if (method !== 'HEAD' && response.body !== null) {
+          let read: string | Response
           try {
-            text = await response.text()
-          } finally {
+            read = await textUpTo(response, family.maxBodySize)
+          } catch (error) {
             finished(response)
+            throw error
           }
+          // Longer than what is kept, which no header said: handed on as it comes, and not kept.
+          if (typeof read !== 'string') {
+            await end()
+            await forget()
+            return { type: 'live', response: read }
+          }
+          finished(response)
+          text = read
         }
         const entry: Entry = {
           v: 1,
@@ -864,7 +907,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           storedAt: Date.now(),
           ...named,
         }
-        const keep = fill !== undefined && text.length <= family.maxBodySize
+        const keep = fill !== undefined
         await end(keep ? JSON.stringify(entry) : undefined)
         if (!keep) await forget()
         if (keep && !flight.old) events.emit({ type: 'set', key, tags, url: request.url, entry })

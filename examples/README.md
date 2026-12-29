@@ -22,6 +22,7 @@ pnpm --filter example-api build
 | [`vue`](vue) | `torioki/vue` in a Vite app, with components in `.vue` files | `pnpm e2e vue` |
 | [`nuxt`](nuxt) | Nuxt with server rendering: the `torioki/nuxt` module | `pnpm e2e nuxt` |
 | [`angular`](angular) | Angular with server rendering: `torioki/angular` | `pnpm e2e angular` |
+| [`live`](live) | An event stream read as it comes, and a list that follows changes made elsewhere | `pnpm e2e live` |
 | [`offline`](offline) | The browser store, and events between tabs: `torioki/browser` | `pnpm e2e offline` |
 | [`next`](next) | Next.js with server rendering: Server Components fetch with `torioki/next`, Client Components read with `torioki/react` | `pnpm e2e next` |
 | [`sveltekit`](sveltekit) | SvelteKit with server rendering | `pnpm e2e sveltekit` |

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { followChanges } from 'torioki/browser'
   import { untrack } from 'svelte'
   import { query } from 'torioki/svelte'
   import { useClient } from 'torioki/sveltekit'
@@ -21,11 +22,7 @@
   })
 
   // Somebody added or changed a todo, in this tab or another.
-  $effect(() => {
-    const changes = new EventSource('/api/changes')
-    changes.onmessage = () => api.invalidate('/api/todos')
-    return () => changes.close()
-  })
+  $effect(() => followChanges(api, '/api/changes', { drops: '/api/todos' }))
 
   async function add(event: SubmitEvent) {
     event.preventDefault()

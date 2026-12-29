@@ -303,6 +303,12 @@ export const todos = resource(
 for rune files, experimental: a source reads `$state`, and a component renders again with it
 ([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
 
+## Streams
+
+`readEvents()` and `readLines()` read an answer that comes in parts, and `followChanges()` of
+`torioki/browser` drops what a feed of the server says has changed
+([Streams](https://pavlovt.github.io/projects/torioki/docs/streams/)).
+
 ## In the browser
 
 `indexedDBStore()` of `torioki/browser` keeps answers across a reload, and `syncTabs(api)` brings the drops of
@@ -318,18 +324,18 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `torioki` | 12.7 kB |
+| `torioki` | 13.4 kB |
 | `torioki/reactive` | 5.7 kB |
-| `torioki/browser` | 1.4 kB |
+| `torioki/browser` | 2.6 kB |
 | `torioki/svelte` | 5.4 kB |
 | `torioki/re-runes/react` | 5.5 kB |
 | `torioki/re-runes/vue` | 5.4 kB |
 | `torioki/re-runes/angular` | 5.4 kB |
-| `torioki/sveltekit` | 13 kB |
+| `torioki/sveltekit` | 13.2 kB |
 | `torioki/react` | 6.4 kB |
 | `torioki/vue` | 6.5 kB |
 | `torioki/angular` | 6.8 kB |
-| `torioki/next` | 13.1 kB |
+| `torioki/next` | 13.4 kB |
 | `torioki/nuxt/runtime` | 1.1 kB |
 | `torioki/openapi` | 1.4 kB |
 <!-- /sizes -->

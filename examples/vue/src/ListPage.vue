@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { followChanges } from 'torioki/browser'
 import { computed, onUnmounted, ref } from 'vue'
 import { action, query } from 'torioki/vue'
 import { api, type Todo } from './api.ts'
@@ -20,9 +21,7 @@ const add = action(api, async (text: string) => {
 })
 
 // Somebody added or changed a todo, in this tab or another.
-const changes = new EventSource('/api/changes')
-changes.onmessage = () => void api.invalidate('/api/todos')
-onUnmounted(() => changes.close())
+onUnmounted(followChanges(api, '/api/changes', { drops: '/api/todos' }))
 </script>
 
 <template>

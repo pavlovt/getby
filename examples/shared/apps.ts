@@ -17,6 +17,7 @@ export const apps: Record<string, App> = {
   // The dev server: only there does `StrictMode` run each render and effect twice.
   react: { port: 4303, command: 'pnpm exec vite --port 4303 --strictPort' },
   vue: { port: 4305, command: 'pnpm exec vite preview --port 4305 --strictPort' },
+  live: { port: 4309, command: 'pnpm exec vite preview --port 4309 --strictPort', spec: 'live.spec.ts' },
   offline: {
     port: 4308,
     command: 'pnpm exec vite preview --port 4308 --strictPort',

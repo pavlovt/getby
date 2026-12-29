@@ -1,9 +1,11 @@
 /**
- * For the browser: a store that survives a reload, and the drops of one tab brought to the others.
+ * For the browser: a store that survives a reload, the drops of one tab brought to the others, and
+ * what a feed of the server says has changed.
  */
-import { MAX_TTL } from './cache.js'
-import { type Client, dropTagged, type TypedClient } from './client.js'
+import { type Invalidation, inBrowser, MAX_TTL } from './cache.js'
+import { type Client, type ClientOptions, dropTagged, type TypedClient } from './client.js'
 import type { Store, StoreFill } from './store.js'
+import { eventsOf, type Said, type ServerEvent } from './stream.js'
 
 /** The options of `indexedDBStore({ name: 'shop' })`. */
 export interface IndexedDBStoreOptions {
@@ -215,6 +217,101 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
     },
   }
 }
+
+/** The options of `followChanges`. */
+export interface FollowOptions {
+  /** All that the feed speaks of: dropped when events may have been missed, so after a new connection. */
+  drops: Invalidation | readonly Invalidation[]
+  /**
+   * What one event says has changed, or nothing: `({ data }) => `/projects/${JSON.parse(data).id}``.
+   * Without it, every event drops all of `drops`.
+   */
+  change?: (event: ServerEvent) => Invalidation | readonly Invalidation[] | false | undefined
+  /** The options of the request of the feed: headers, a query. */
+  request?: ClientOptions
+}
+
+/** A connection that lasted this long was a good one: the next wait begins small again. */
+const GOOD = 10_000
+
+/**
+ * Follows the event stream at `url`, and drops what its events say has changed, so that the queries
+ * of those paths load again. When the stream ends or is lost it is opened again, with
+ * `Last-Event-ID`, after a wait that grows up to 30 seconds, and all of `drops` is dropped, as a
+ * change may have been missed. An answer of `204` ends it. Gives the function that stops it. Where
+ * there is no page, as on a server, it does nothing.
+ */
+export function followChanges(
+  api: Client | TypedClient<any>,
+  url: string | URL,
+  { drops, change, request = {} }: FollowOptions,
+): () => void {
+  if (!inBrowser()) return () => {}
+  const client = api as Client
+  const stopped = new AbortController()
+  const drop = (target: Invalidation | readonly Invalidation[]) => {
+    client.invalidate(target).catch((error) => console.error(error))
+  }
+  const heard = (event: ServerEvent) => {
+    if (!change) return drop(drops)
+    let target: ReturnType<typeof change>
+    try {
+      target = change(event)
+    } catch (error) {
+      console.error(error)
+      return drop(drops)
+    }
+    // Not `invalidate(undefined)`, which drops everything.
+    if (target) drop(target)
+  }
+
+  const follow = async () => {
+    const said: Said = {}
+    let failures = 0
+    for (let first = true; !stopped.signal.aborted; first = false) {
+      let opened: number | undefined
+      try {
+        const headers = new Headers(request.headers as HeadersInit | undefined)
+        headers.set('accept', 'text/event-stream')
+        if (said.id) headers.set('last-event-id', said.id)
+        const body = await client<ReadableStream<Uint8Array> | undefined>(url, {
+          ...request,
+          headers,
+          cache: false,
+          retry: 0,
+          responseType: 'stream',
+          signal: stopped.signal,
+        })
+        // `204`: the server says there is nothing to follow.
+        if (!body) return
+        opened = Date.now()
+        if (!first) drop(drops)
+        for await (const event of eventsOf(body, said)) heard(event)
+      } catch (error) {
+        // Once for a row of failures.
+        if (!stopped.signal.aborted && failures === 0) console.error(error)
+      }
+      if (opened !== undefined && Date.now() - opened >= GOOD) failures = 0
+      const grown = Math.min(1000 * 2 ** failures++, 30_000) * (0.5 + Math.random() / 2)
+      await wait(Math.max(said.retry ?? 0, grown), stopped.signal)
+    }
+  }
+  void follow()
+  return () => stopped.abort()
+}
+
+/** Waits, or ends at once when `signal` aborts. */
+const wait = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((done) => {
+    if (signal.aborted) return done()
+    const end = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', end)
+      done()
+    }
+    const timer = setTimeout(end, ms)
+    signal.addEventListener('abort', end)
+  })
 
 /** The options of `syncTabs(api, { channel: 'shop' })`. */
 export interface SyncTabsOptions {

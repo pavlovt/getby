@@ -3,6 +3,7 @@
 import Link from 'next/link'
 /** The two pages of a visitor who is signed in. */
 import { useEffect, useState } from 'react'
+import { followChanges } from 'torioki/browser'
 import { useAction, useQuery } from 'torioki/react'
 import { api, type Todo } from '../lib/api.ts'
 
@@ -19,11 +20,7 @@ export function ListPage() {
   })
 
   // Somebody added or changed a todo, in this tab or another.
-  useEffect(() => {
-    const changes = new EventSource('/api/changes')
-    changes.onmessage = () => void api.invalidate('/api/todos')
-    return () => changes.close()
-  }, [])
+  useEffect(() => followChanges(api, '/api/changes', { drops: '/api/todos' }), [])
 
   const list = todos.current ?? []
   return (

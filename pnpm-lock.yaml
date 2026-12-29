@@ -226,6 +226,22 @@ importers:
         specifier: workspace:*
         version: link:../..
 
+  examples/live:
+    dependencies:
+      example-api:
+        specifier: workspace:*
+        version: link:../api
+      torioki:
+        specifier: workspace:*
+        version: link:../..
+    devDependencies:
+      typescript:
+        specifier: ^7.1.2
+        version: 7.1.2
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)
+
   examples/next:
     dependencies:
       example-api:
