@@ -224,8 +224,8 @@ export const useQuery = ((api: AnyClient, source: QuerySource, options: QueryOpt
   )
   useEffect(() => made.go(source, options))
   return useMemo(() => {
-    const { refetch, invalidate, set, change, load } = made.query
-    return { ...shown, refetch, invalidate, set, change, load }
+    const { refetch, invalidate, set, change, load, stop } = made.query
+    return { ...shown, refetch, invalidate, set, change, load, stop }
   }, [shown, made])
   // The types are checked where it is called, as those of `query` are.
 }) as UseQuery

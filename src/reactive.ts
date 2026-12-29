@@ -128,6 +128,12 @@ export interface Query<T = unknown, C = T | undefined> {
    * `current` and `error` stay as they were.
    */
   load(): Promise<C>
+  /**
+   * From now on the query hears no drop, asks for nothing and keeps what it shows, also when its
+   * source changes: for a page that is about to delete what it shows. A request that runs is ended.
+   * `refetch()` or `load()` starts it again, such as when the delete failed.
+   */
+  stop(): void
 }
 
 /**
@@ -402,6 +408,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let since = 0
 
     let active = false
+    /** Of `stop()`: nothing is asked, and what is shown stays, until it is asked for by hand. */
+    let quit = false
     let due = false
     let queued = false
     let update: () => void = () => {}
@@ -512,7 +520,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     const arm = (from = Date.now()) => {
       clearTimeout(timer)
       timer = undefined
-      const ms = active && id !== undefined ? interval() : 0
+      const ms = active && !quit && id !== undefined ? interval() : 0
       if (!ms) return
       waiting = ms
       since = from
@@ -620,6 +628,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
      * framework refuses a change of its state while a value is being worked out.
      */
     const sync = () => {
+      if (quit) return
       let to = callOf(from())
       const objects = numbered()
       let name = to && identityOf(to) + tail
@@ -693,7 +702,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       clearTimeout(pause)
       pause = setTimeout(() => {
         pause = undefined
-        if (!active || !stopped) return
+        if (!active || !stopped || quit) return
         const now = callOf(from())
         const objects = numbered()
         const name = now && identityOf(now) + tail
@@ -710,7 +719,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       queued = true
       queueMicrotask(() => {
         queued = false
-        if (active && due) void load(false)
+        if (active && due && !quit) void load(false)
       })
     }
 
@@ -903,6 +912,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           place !== undefined &&
           touches(place.tags, event.except) &&
           (busy || error === undefined)
+        // It is asked for when the query is started again: the store has it no longer.
+        if (quit) return
         if (asked && busy) skipped = true
         if (id !== undefined && place && !asked && touches(place.tags, event.tags)) {
           old = true
@@ -916,7 +927,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       for (const [name, answer] of remembered) {
         if (answer.key === event.key && name !== id) remembered.delete(name)
       }
-      if (id === undefined || !place || place.key !== event.key) return
+      if (quit || id === undefined || !place || place.key !== event.key) return
       if (busy) {
         latest = event.entry
         return
@@ -947,7 +958,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     /** The server's answer for the source that is shown: the load takes it, and asks for nothing. */
     const hydrated = () => {
       const take = () => {
-        if (!active) return
+        if (!active || quit) return
         const news = id === undefined ? undefined : known()
         if (news?.fresh && !(has && owner?.id === id && news.data === data)) void load(false)
       }
@@ -964,7 +975,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       forgetUncached()
       forgetOld()
       // The next reader checks again.
-      if (id !== undefined) due = true
+      if (id !== undefined && !quit) due = true
       schedule()
       const off = api.subscribe(hear)
       const offHydrate = api.onHydrate(hydrated)
@@ -972,7 +983,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const stop =
         hook || refetchOnFocus || refetchInterval !== undefined
           ? watchReturn(() => {
-              if (!active || id === undefined || changing > 0) return
+              if (!active || quit || id === undefined || changing > 0) return
               // What an interval would have asked while the page was away is asked now.
               if (interval()) void load(true)
               else if (refetchOnFocus) void load(false)
@@ -1115,7 +1126,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         read()
         if (loading) return true
         // On a server that renders: what the browser says at its first read, where it has to ask.
-        if (page?.()) return id !== undefined && !(has && owner?.id === id) && refused?.id !== id
+        if (page?.()) return !quit && id !== undefined && !(has && owner?.id === id) && refused?.id !== id
         return active && due && !settled()
       },
       get error() {
@@ -1132,6 +1143,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       },
 
       async refetch() {
+        quit = false
         sync()
         if (nobody()) {
           if (call) await alone(call, true)
@@ -1198,6 +1210,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       },
 
       async load() {
+        quit = false
         sync()
         if (nobody()) {
           const found = call && (await alone(call, false))
@@ -1207,6 +1220,18 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         // A load that runs for this source is the one to wait for.
         if (id !== undefined) await (busy ? running : load(false))
         return shown()
+      },
+
+      stop() {
+        sync()
+        quit = true
+        due = false
+        next()
+        clearTimeout(pause)
+        pause = undefined
+        // Who waited for the first answer sees that none comes.
+        loading = false
+        update()
       },
     }
 
@@ -1270,9 +1295,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const { to, name } = named(of, opts)
       // A query that stopped shows that for every source: one that never stays is another at each render.
       const off = name !== undefined && (stopped || (verdict && shapeOf(name) === lastShape))
-      if (name === id || off) {
+      if (name === id || off || quit) {
         // With nobody following, what the client has learned since is shown: it is no other answer.
-        if (!active && !has && id !== undefined) recall(id)
+        if (!active && !quit && !has && id !== undefined) recall(id)
         return snap(
           has ? pick(opts, data as T) : opts.initial,
           loading || (following && due && !settled()),
@@ -1324,7 +1349,13 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       sync()
       // The options may ask for another interval than the one that is waited for, or for none.
       // Counted from when the wait began, or renders that come often would put it off for ever.
-      if (active && !busy && id !== undefined && interval(false) !== (timer === undefined ? 0 : waiting))
+      if (
+        active &&
+        !quit &&
+        !busy &&
+        id !== undefined &&
+        interval(false) !== (timer === undefined ? 0 : waiting)
+      )
         arm(timer === undefined ? Date.now() : since)
       // What the render has shown is what it would show: going over says nothing new, unless it failed.
       if (snapshot(to, opts, true) !== before) update()
@@ -1371,7 +1402,7 @@ export interface HookQuery<T = unknown, C = T | undefined> {
   /** Goes over to the source and the options of a render that has stayed: in an effect. */
   go(source: QuerySource, options?: QueryOptions<T> | SelectOptions<T, C>): void
   /** The functions of a query, for the source it has gone over to. */
-  readonly query: Pick<Query<T, C>, 'refetch' | 'invalidate' | 'set' | 'change' | 'load'>
+  readonly query: Pick<Query<T, C>, 'refetch' | 'invalidate' | 'set' | 'change' | 'load' | 'stop'>
 }
 
 const NONE = {}

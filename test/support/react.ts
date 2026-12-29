@@ -110,6 +110,7 @@ export function react(Around?: ComponentType<{ children?: ReactNode }>): Entry {
           invalidate: () => query.invalidate(),
           set: (value) => latest().set(value as never),
           load: () => query.load(),
+          stop: () => query.stop(),
           change: (value, write) => latest().change(value as never, write),
           get stale() {
             return latest().stale

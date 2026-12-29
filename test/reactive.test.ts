@@ -126,6 +126,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('a page that deletes what it shows', () => {
+  it('cannot do it with a source that turns to nothing: `keepPrevious` shows nothing then', async () => {
+    const api = createClient({
+      baseURL: 'http://test',
+      fetch: async () => Response.json('the task'),
+      cache: { shared: false },
+    })
+    let on = true
+    const task = createQuery(() => () => {})(api, () => on && '/tasks/7', { keepPrevious: true })
+    expect(await task.load()).toBe('the task')
+    on = false
+    expect(task.current).toBeUndefined()
+  })
+})
+
 describe('lazy', () => {
   it('fetches nothing until it is read where reads are followed', async () => {
     const { api, query, watch, gets } = setup()

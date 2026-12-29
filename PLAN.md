@@ -1930,3 +1930,12 @@ brackets are the audit's.
   any gap, which is one load more at a sign-in; without it an app that uses `invalidate()` to refresh would
   miss what changed in between.
 - **`linger` is 0 by default**, so a stop still closes at once.
+
+### A query that is stopped (9)
+
+- **A source that turns to `null` does not do it**, also with `keepPrevious`: a source that is off shows nothing,
+  because it may be a visitor who left ("The reactive layer"). So `stop()` was built.
+- **It is started again by `refetch()` or `load()`, and not by another source.** On the way to the next page
+  the source changes before the component goes, in Vue to an `id` that is not there, and a query that went over
+  to it would ask for `/tasks/undefined`. A delete that failed needs a way back anyway.
+- **It still follows which answers were dropped,** so that nothing old is shown when it starts again.

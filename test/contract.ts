@@ -82,7 +82,7 @@ export interface Seen<T> {
 
 export interface Mounted<T> {
   /** The functions of the query. */
-  query: Pick<Query<T>, 'refetch' | 'invalidate' | 'set' | 'load' | 'change' | 'stale' | 'storedAt'>
+  query: Pick<Query<T>, 'refetch' | 'invalidate' | 'set' | 'load' | 'change' | 'stop' | 'stale' | 'storedAt'>
   /** What each read saw, the first one first. */
   seen: Seen<T>[]
   /** What the last read saw, after the framework has done what was waiting. */
@@ -659,6 +659,72 @@ export function contract(name: string, make: () => Entry): void {
       await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 2 }))
       const shown = view.seen.slice(seen).map((read) => read.current?.n)
       expect(shown.indexOf(200)).toBeLessThan(shown.indexOf(100))
+      view.unmount()
+    })
+
+    it('hears and asks nothing after `stop()`, and keeps what it shows until it is asked by hand', async () => {
+      const { api, requests, gets } = setup()
+      const entry = make()
+      const id = entry.state<number | undefined>(7)
+      const source = () => (id.get() === undefined ? null : `/todos/${id.get()}`)
+      const view = entry.mount<Row>(api, source, { staleTime: 60_000, refetchInterval: 20 })
+      const list = entry.mount<Row>(api, () => '/todos', { staleTime: 60_000 })
+      await idle(view)
+      await idle(list)
+      const shown = view.last.current
+      const before = gets()
+
+      // As a page does that deletes what it shows, and then leads to another one.
+      view.query.stop()
+      await api.delete('/todos/7')
+      await vi.waitFor(() => expect(gets()).toBe(before + 1))
+      expect((await idle(list)).current?.at).toBe('/todos')
+      await api.set('/todos/7', { at: 'by hand', n: 0 })
+      await api.invalidate()
+      id.set(undefined)
+      id.set(8)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(view.last).toEqual({ current: shown, loading: false, error: undefined })
+      expect(view.query.stale).toBe(false)
+      expect(requests.filter((one) => /todos\/\d/.test(one.url) && one.method === 'GET')).toHaveLength(1)
+
+      // By hand it goes over to the source of now, and hears again.
+      await view.query.load()
+      expect((await idle(view)).current?.at).toBe('/todos/8')
+      const asked = gets()
+      await api.invalidate('/todos/8')
+      await vi.waitFor(() => expect(gets()).toBeGreaterThan(asked))
+      view.unmount()
+      list.unmount()
+    })
+
+    it('`stop()` ends the request that runs, and what comes for it is not shown', async () => {
+      const { api, requests, gets, hold } = setup()
+      const view = make().mount<Row>(api, () => '/todos/7')
+      await idle(view)
+      const open = hold()
+      void view.query.refetch()
+      await vi.waitFor(() => expect(gets()).toBe(2))
+      view.query.stop()
+      expect(requests[1]!.signal.aborted).toBe(true)
+      expect(view.last).toEqual({ current: { at: '/todos/7', n: 1 }, loading: false, error: undefined })
+      open()
+      await tick()
+      await tick()
+      expect(view.last.current).toEqual({ at: '/todos/7', n: 1 })
+      // The delete was refused: the page goes on.
+      await view.query.refetch()
+      expect((await idle(view)).current).toEqual({ at: '/todos/7', n: 3 })
+      view.unmount()
+    })
+
+    it('`stop()` before the first answer: nothing is asked, and `loading` ends', async () => {
+      const { api, gets } = setup()
+      const view = make().mount<Row>(api, () => '/todos/7')
+      view.query.stop()
+      await tick()
+      expect(view.last).toEqual({ current: undefined, loading: false, error: undefined })
+      expect(gets()).toBe(0)
       view.unmount()
     })
 
