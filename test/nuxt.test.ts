@@ -3,7 +3,7 @@ import { createSSRApp, effectScope, h, watchEffect } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import { type ToriokiApp, toriokiPlugin } from '../src/nuxt-runtime.js'
+import { type PluginOptions, type ToriokiApp, toriokiPlugin } from '../src/nuxt-runtime.js'
 import { query } from '../src/vue.js'
 
 /** The request that the composables of Nuxt read, while the plugin is set up. */
@@ -60,14 +60,21 @@ const page = (api: Client, url = '/me') => ({
 })
 
 /** Renders a page as the server of Nuxt does: the plugin, the render, and the hook after it. */
-async function serve(given: ToriokiApp, cookie: string, event?: unknown, url?: string, ssrContext?: object) {
+async function serve(
+  given: ToriokiApp,
+  cookie: string,
+  event?: unknown,
+  url?: string,
+  ssrContext?: object,
+  options?: PluginOptions,
+) {
   current.url = new URL('http://site.test/')
   current.cookie = cookie
   current.event = event
   const app = createSSRApp(page(given.default as Client, url))
   const hooks: Record<string, () => void> = {}
   const payload: { torioki?: unknown } = {}
-  const plugin = toriokiPlugin(given) as unknown as { setup(nuxtApp: unknown): void }
+  const plugin = toriokiPlugin(given, options) as unknown as { setup(nuxtApp: unknown): void }
   plugin.setup({
     vueApp: app,
     payload,
@@ -109,6 +116,83 @@ describe('torioki/nuxt on a server', () => {
     )
     expect(html).toBe('<p>ann</p>')
     expect(own.requests[0]!.url).toBe('http://site.test/api/me')
+  })
+
+  describe('a session that is renewed while the page is rendered', () => {
+    /** The event of a request, with an API in the process that renews every session, and a cookie of its own on the page. */
+    const visit = (options: { redirected?: string } = {}) => {
+      const headers = new Map<string, string | string[] | number>([['set-cookie', 'theme=dark']])
+      const res = {
+        headersSent: false,
+        getHeader: (name: string) => headers.get(name),
+        setHeader: (name: string, value: string | string[]) => void headers.set(name, value),
+      }
+      const renew = async (cookie: string | null) => {
+        await new Promise((resolve) => setTimeout(resolve, cookie === 'ann' ? 5 : 0))
+        const answer = Response.json({ cookie, path: '/api/me' })
+        answer.headers.append('set-cookie', `s=${cookie}2; Path=/; Expires=Wed, 30 Dec 2026 10:00:00 GMT`)
+        answer.headers.append('set-cookie', `seen=${cookie}`)
+        if (options.redirected) {
+          Object.defineProperties(answer, { redirected: { value: true }, url: { value: options.redirected } })
+        }
+        return answer
+      }
+      const event = {
+        node: { res },
+        fetch: (_: string, init: RequestInit) => renew(new Headers(init.headers).get('cookie')),
+      }
+      const serverFetch: Fetch = (request) => renew(request.headers.get('cookie'))
+      return { event, headers, res, serverFetch }
+    }
+    const of = (name: string) => [
+      'theme=dark',
+      `s=${name}2; Path=/; Expires=Wed, 30 Dec 2026 10:00:00 GMT`,
+      `seen=${name}`,
+    ]
+
+    it('reaches the visitor with the page, and nobody else, and no cache keeps the page', async () => {
+      const given = { default: createClient({ baseURL: '/api' }) }
+      const ann = visit()
+      const bob = visit()
+      await Promise.all([serve(given, 'ann', ann.event), serve(given, 'bob', bob.event)])
+      expect(ann.headers.get('set-cookie')).toEqual(of('ann'))
+      expect(bob.headers.get('set-cookie')).toEqual(of('bob'))
+      expect(ann.headers.get('cache-control')).toBe('private, no-store')
+
+      const other = visit()
+      await serve({ ...given, serverFetch: other.serverFetch }, 'ann', other.event)
+      expect(other.headers.get('set-cookie')).toEqual(of('ann'))
+    })
+
+    it('is left where the call was not the visitor\u2019s own, the page is sent, or it is turned off', async () => {
+      const plain = createClient({ baseURL: '/api' })
+      const cases: [
+        ToriokiApp['default'],
+        string,
+        PluginOptions?,
+        ((one: ReturnType<typeof visit>) => void)?,
+      ][] = [
+        [createClient({ baseURL: '/api', headers: { cookie: 'service' } }), 'ann'],
+        [createClient({ baseURL: '/api', credentials: 'omit' }), 'ann'],
+        [plain, ''],
+        [plain, 'ann', { cookies: false }],
+        [plain, 'ann', {}, (one) => Object.assign(one.res, { headersSent: true })],
+      ]
+      for (const [client, cookie, options, change] of cases) {
+        const one = visit()
+        change?.(one)
+        await serve({ default: client }, cookie, one.event, undefined, undefined, options)
+        expect(one.headers.get('set-cookie')).toBe('theme=dark')
+        expect(one.headers.has('cache-control')).toBe(false)
+      }
+      const led = visit({ redirected: 'https://elsewhere.test/x' })
+      await serve({ default: plain, serverFetch: led.serverFetch }, 'ann', led.event)
+      expect(led.headers.get('set-cookie')).toBe('theme=dark')
+      const outside = visit()
+      const away = createClient({ baseURL: 'https://api.example.com', fetch: outside.serverFetch })
+      await serve({ default: away }, 'ann', outside.event)
+      expect(outside.headers.get('set-cookie')).toBe('theme=dark')
+    })
   })
 
   it('sends the cookie to no other origin', async () => {

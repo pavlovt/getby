@@ -21,12 +21,18 @@ export interface ModuleOptions {
    * but a `401`. `false`.
    */
   status: boolean
+  /**
+   * A cookie that the API sets for the visitor while a page is rendered, such as of a session that
+   * it renews, is on the answer of the page, which is then `private, no-store`. Only of a call to the
+   * site's own origin with the visitor's own cookie. `true`.
+   */
+  cookies: boolean
 }
 
 /** The module for `modules` of `nuxt.config`. Experimental. */
 const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   meta: { name: 'torioki', configKey: 'torioki', compatibility: { nuxt: '>=4.0.0' } },
-  defaults: { client: '~/torioki', status: false },
+  defaults: { client: '~/torioki', status: false, cookies: true },
   async setup(options, nuxt) {
     // The package is built for the app's bundler: its imports of `nuxt/app` are of the app.
     nuxt.options.build.transpile.push('torioki')
@@ -36,7 +42,7 @@ const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
       getContents: () =>
         `import * as given from ${JSON.stringify(client)}\n` +
         "import { toriokiPlugin } from 'torioki/nuxt/runtime'\n" +
-        `export default toriokiPlugin(given, ${JSON.stringify({ status: options.status })})\n`,
+        `export default toriokiPlugin(given, ${JSON.stringify({ status: options.status, cookies: options.cookies })})\n`,
     })
     addImports(['query', 'action', 'stream', 'useClient'].map((name) => ({ name, from: 'torioki/vue' })))
   },

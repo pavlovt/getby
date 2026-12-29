@@ -1972,3 +1972,15 @@ shared one with a fixed `scope`.
   Such an answer is not remembered. That was a second way for it to reach a page.
 - **Open: `create()`** with a credential shares the store with the first client, as its docs always said. A key for
   each such client would change with every renewed token, or need a name that is the same in each process.
+
+### A session that is renewed while a page is rendered
+
+- **On by default.** Left out, the visitor is signed out days later and nothing says why; both trackers met it
+  and wrote the same lines. What speaks against it, a cookie in a page that a cache keeps, is met by what it
+  asks for: only a page that was rendered with the visitor's cookie has one, and that page is `private, no-store`.
+- **Only where the cookie that was sent is the visitor's,** compared as text. A call with none is not theirs, and
+  neither is one that led to another origin.
+- **Next.js has no way:** `cookies()` is read-only in a Server Component. SvelteKit's `event.fetch` does it itself.
+- **Left out:** sending the new cookie with the next calls of the same render. A browser does so, but which
+  cookie a `Set-Cookie` replaces needs its `Path` and `Domain`. An API that refuses the old session at once is
+  the only one that would need it.

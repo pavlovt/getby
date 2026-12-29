@@ -80,6 +80,8 @@ await api('/news', { cache: { vary: ['accept'], tags: ['news'] } })
 A call that sends another credential than its client does (a `cookie`, an `authorization`, an API key in one of the usual headers), leaves out one of the client's, or has other `credentials`, such as `'omit'`, is a call of another account. Its answer is kept under a key of its own, for the same credentials: the client's own calls never get it, and no page that a server renders has it.
 
 ```ts
+declare const other: string
+
 await api('/me') // as the client: on a server, the visitor
 await api('/me', { headers: { cookie: other } }) // another answer, kept apart
 ```

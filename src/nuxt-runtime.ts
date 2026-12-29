@@ -16,6 +16,7 @@ import { inBrowser } from './cache.js'
 import { type Client, type ClientOptions, fetchOf, type TypedClient } from './client.js'
 import type { Dehydrated } from './memory.js'
 import type { Fetch } from './network.js'
+import { PRIVATE, renewedBy } from './renewed.js'
 import { createTorioki } from './vue.js'
 
 /** What the file of the app that the module names exports. Experimental. */
@@ -33,13 +34,34 @@ export interface ToriokiApp {
 /** What Nuxt puts on the event of a request: a `fetch` that answers in the same process. */
 interface LocalEvent {
   fetch?: (path: string, init: RequestInit) => Promise<Response>
+  /** The answer to the visitor. */
+  node?: {
+    res?: {
+      headersSent: boolean
+      getHeader(name: string): number | string | string[] | undefined
+      setHeader(name: string, value: string | string[]): unknown
+    }
+  }
+}
+
+/** Puts cookies on the answer of the page, unless it is on its way already. */
+function pass(event: LocalEvent | undefined, cookies: readonly string[]): void {
+  const res = event?.node?.res
+  if (!res || res.headersSent || cookies.length === 0) return
+  const before = [res.getHeader('set-cookie') ?? []].flat().map(String)
+  res.setHeader('set-cookie', [...before, ...cookies])
+  res.setHeader('cache-control', PRIVATE)
 }
 
 /**
  * The options of the client of one request: its origin, and a `fetch` that sends the visitor's
  * cookie to that origin and nowhere else. `appFetch` is the client's own, which other origins get.
  */
-function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined): ClientOptions {
+function ofRequest(
+  serverFetch: Fetch | undefined,
+  appFetch: Fetch | undefined,
+  cookies: boolean,
+): ClientOptions {
   const other: Fetch = appFetch ?? ((request, init) => fetch(request, init))
   const { origin } = useRequestURL()
   const event = useRequestEvent() as LocalEvent | undefined
@@ -56,7 +78,12 @@ function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined):
         sent = new Request(request)
         sent.headers.set('cookie', cookie)
       }
-      if (serverFetch) return serverFetch(sent, init)
+      /** The API may renew the session of the visitor with any answer, and the page is the way to them. */
+      const passed = (answer: Response) => {
+        if (cookies) pass(event, renewedBy(answer, sent, cookie))
+        return answer
+      }
+      if (serverFetch) return passed(await serverFetch(sent, init))
       // Not over the network: the origin is the request's `Host`, which is the visitor's word.
       if (!event?.fetch) {
         throw new TypeError(
@@ -64,13 +91,14 @@ function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined):
         )
       }
       // A path is answered in the same process. The headers as an object: Nitro spreads them.
-      return event.fetch(url.pathname + url.search, {
+      const answer = await event.fetch(url.pathname + url.search, {
         method: sent.method,
         // `event.fetch` adds the visitor's headers where there are none, so an empty one stands.
         headers: { ...(omit && { cookie: '' }), ...Object.fromEntries(sent.headers) },
         body: sent.body ? await sent.arrayBuffer() : null,
         signal: init?.signal ?? sent.signal,
       })
+      return passed(answer)
     },
   }
 }
@@ -79,6 +107,8 @@ function ofRequest(serverFetch: Fetch | undefined, appFetch: Fetch | undefined):
 export interface PluginOptions {
   /** The answer of a page has the status of a query that was refused: see `status` of the module. */
   status?: boolean | undefined
+  /** The answer of a page has the cookies that the API sets for the visitor: see `cookies` of the module. */
+  cookies?: boolean | undefined
 }
 
 /** The plugin for `given`, the file of the app: the module writes the call. Experimental. */
@@ -92,7 +122,9 @@ export function toriokiPlugin(given: ToriokiApp, options: PluginOptions = {}): P
       const browser = !onServer
       const torioki = createTorioki({
         client: given.default as Client,
-        server: browser ? undefined : ofRequest(given.serverFetch, fetchOf(given.default)),
+        server: browser
+          ? undefined
+          : ofRequest(given.serverFetch, fetchOf(given.default), options.cookies !== false),
         onServer,
       })
       nuxtApp.vueApp.use(torioki)

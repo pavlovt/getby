@@ -11,6 +11,7 @@ What an audit of the apps that use torioki asked for, and a leak between two acc
 - `linger` of `followChanges` keeps the stream for a while after it is stopped, for the next page, and `dropAtEnd` drops what it speaks of when nobody follows it any more, so that those answers can have a long `staleTime`.
 - `query.stop()`, in every entry: the query hears no drop, asks for nothing and keeps what it shows, for a page that deletes what it shows. `refetch()` or `load()` starts it again.
 - `actionDrops: true` of `requestClient` in `torioki/next`, with `useActionDrops(api, pending)` and `takeActionDrops(api)` of the new entry `torioki/next/client`: what the writes of a server action dropped on the server is dropped in the browser too, also after a `redirect()`.
+- **Changed:** in Nuxt and Angular, a cookie that the API sets while a page is rendered, such as of a session that it renews, is on the answer of the page, which is then `private, no-store`. Only of a call to the site's own origin with the visitor's own cookie. `cookies: false` of the module and of `provideTorioki` turns it off.
 - **Changed:** a stream of `followChanges` is opened again after `api.invalidate()` of everything, as at signing in or out: it was opened as the visitor before. And a call that comes while the stream is lost opens it at once.
 
 ## 0.25.0 (2026-12-29)

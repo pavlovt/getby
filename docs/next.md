@@ -19,6 +19,8 @@ export const serverApi = requestClient({ origin: process.env.ORIGIN ?? 'http://l
 - **What it keeps is this request's alone.** It needs no `scope`, and a `store` in its options is left out.
 - It takes the other options of `createClient`, such as `headers`. With `openapi-typescript`, `requestClient<paths>(options)` is typed by the paths.
 
+- **A cookie that the API sets does not reach the visitor.** An API that renews a session does so with any answer, and a Server Component can set no cookie: Next.js has no way for it, so torioki cannot pass it on as it does in Nuxt and Angular. Renew the session in `proxy.ts`, which runs before the page and may set cookies, or let the browser make the call that renews it.
+
 A redirect of the site to another origin is followed without the cookies: Node's `fetch` takes them off.
 
 ## The provider

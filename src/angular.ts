@@ -49,6 +49,7 @@ import {
   type QuerySource,
   type Stream,
 } from './reactive.js'
+import { PRIVATE, renewedBy } from './renewed.js'
 
 export type {
   Action,
@@ -121,6 +122,22 @@ export interface ToriokiOptions<C extends Client | TypedClient<any> = Client> {
    * provides.
    */
   status?: boolean | undefined
+  /**
+   * On a server, a cookie that the API sets for the visitor while the page is rendered, such as of
+   * a session that it renews, is on the answer of the page, which is then `private, no-store`. Only
+   * of a call to the site's own origin with the visitor's own cookie. `true` by default. It needs
+   * `RESPONSE_INIT`, as `status` does.
+   */
+  cookies?: boolean | undefined
+}
+
+/** Puts cookies on the answer of the page. Angular makes it when the app is stable. */
+function pass(response: ResponseInit, cookies: readonly string[]): void {
+  if (cookies.length === 0) return
+  const headers = new Headers(response.headers)
+  for (const cookie of cookies) headers.append('set-cookie', cookie)
+  headers.set('cache-control', PRIVATE)
+  response.headers = headers
 }
 
 /** For each answer of the server, what chooses its status: one, also where the app has several clients. */
@@ -178,7 +195,12 @@ function originOf(address: string | URL): string {
 }
 
 /** A client of one request: the app's options, its origin, and a `fetch` that sends the visitor's cookie there. */
-function ofRequest(client: AnyClient, server: ToriokiServerOptions = {}, request: Request | null): AnyClient {
+function ofRequest(
+  client: AnyClient,
+  server: ToriokiServerOptions = {},
+  request: Request | null,
+  response: ResponseInit | null,
+): AnyClient {
   const { origin: named, baseURL, fetch: given, ...rest } = server
   const origin = originOf(named ?? request?.url ?? NOWHERE)
   const cookie = request?.headers.get('cookie')
@@ -188,7 +210,7 @@ function ofRequest(client: AnyClient, server: ToriokiServerOptions = {}, request
   return own.create({
     ...rest,
     ...(baseURL !== undefined && { baseURL: new URL(baseURL, origin) }),
-    fetch: (asked, init) => {
+    fetch: async (asked, init) => {
       if (new URL(asked.url).origin !== origin) return other(asked, init)
       let sent = asked
       // Never over a cookie that the call has set, and not for a call that wants no credentials.
@@ -196,7 +218,9 @@ function ofRequest(client: AnyClient, server: ToriokiServerOptions = {}, request
         sent = new Request(asked)
         sent.headers.set('cookie', cookie)
       }
-      return (given ?? other)(sent, init)
+      const answer = await (given ?? other)(sent, init)
+      if (response) pass(response, renewedBy(answer, sent, cookie))
+      return answer
     },
   })
 }
@@ -217,7 +241,7 @@ function provided(): Provided {
     const key = makeStateKey<Dehydrated>(`torioki:${count.next++}`)
     let own = client
     if (server) {
-      const made = ofRequest(client, options.server, request)
+      const made = ofRequest(client, options.server, request, options.cookies === false ? null : response)
       ours.add(made)
       own = made
       // While the app renders: Angular makes the answer when the app is stable, before it writes the page.

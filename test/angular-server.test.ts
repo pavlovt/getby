@@ -23,7 +23,7 @@ import {
   query,
   type ToriokiServerOptions,
 } from '../src/angular.js'
-import { type Client, createClient } from '../src/index.js'
+import { type Client, type ClientOptions, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import { application, component, mount, page } from './support/angular.js'
 
@@ -93,6 +93,37 @@ describe('torioki/angular on a server', () => {
       },
     )
   }
+
+  it('puts a session that is renewed on the answer of the page, for that visitor alone', async () => {
+    const renew: Fetch = async (request) => {
+      const cookie = request.headers.get('cookie')
+      await new Promise((resolve) => setTimeout(resolve, cookie === 'ann' ? 5 : 0))
+      const answer = Response.json({ cookie, path: '/api/me' })
+      answer.headers.append('set-cookie', `s=${cookie}2`)
+      answer.headers.append('set-cookie', `seen=${cookie}`)
+      return answer
+    }
+    // As the headers of a route: one object that the answers of all visitors could share.
+    const route = new Headers({ 'cache-control': 'public, max-age=60', 'set-cookie': 'theme=dark' })
+    const headersOf = async (cookie: string, options: ClientOptions = {}, cookies?: boolean) => {
+      const api = createClient({ baseURL: '/api', ...options })
+      const init: ResponseInit = { headers: route }
+      await render(root(api), undefined, {}, cookie, [
+        provideTorioki({ client: api, server: { fetch: renew }, cookies }),
+        makeEnvironmentProviders([{ provide: RESPONSE_INIT, useValue: init }]),
+      ])
+      const headers = new Headers(init.headers)
+      return [headers.get('cache-control'), ...headers.getSetCookie()]
+    }
+    const [ann, bob] = await Promise.all([headersOf('ann'), headersOf('bob')])
+    expect(ann).toEqual(['private, no-store', 'theme=dark', 's=ann2', 'seen=ann'])
+    expect(bob).toEqual(['private, no-store', 'theme=dark', 's=bob2', 'seen=bob'])
+    const left = ['public, max-age=60', 'theme=dark']
+    expect(await headersOf('ann', { headers: { cookie: 'service' } })).toEqual(left)
+    expect(await headersOf('ann', { credentials: 'omit' })).toEqual(left)
+    expect(await headersOf('ann', {}, false)).toEqual(left)
+    expect(route.getSetCookie()).toEqual(['theme=dark'])
+  })
 
   const stateOf = (html: string) =>
     JSON.parse(/<script id="ng-state" type="application\/json">(.*?)<\/script>/s.exec(html)![1]!) as Record<
