@@ -275,7 +275,7 @@ export function followChanges(
         const headers = new Headers(request.headers as HeadersInit | undefined)
         headers.set('accept', 'text/event-stream')
         if (said.id) headers.set('last-event-id', said.id)
-        const body = await client<ReadableStream<Uint8Array> | undefined>(url, {
+        const answer = await client.raw<ReadableStream<Uint8Array> | undefined>(url, {
           ...request,
           headers,
           // Not only torioki's cache: Firefox holds a second request for a URL back while the first
@@ -286,7 +286,14 @@ export function followChanges(
           signal: stopped.signal,
         })
         // `204`: the server says there is nothing to follow.
-        if (!body) return
+        if (answer.status === 204) return
+        const body = answer.data
+        const type = answer.headers.get('content-type') ?? ''
+        // Such as the page of an app at a wrong path: not a feed, and nothing is dropped for it.
+        if (!body || !/^\s*text\/event-stream\b/i.test(type)) {
+          body?.cancel().catch(() => {})
+          throw new TypeError(`torioki: ${url} is not an event stream: \`${type}\``)
+        }
         opened = Date.now()
         if (!first) drop(drops)
         for await (const event of eventsOf(body, said)) heard(event)
@@ -298,7 +305,8 @@ export function followChanges(
       }
       if (opened !== undefined && Date.now() - opened >= GOOD) failures = 0
       const grown = Math.min(1000 * 2 ** failures++, 30_000) * (0.5 + Math.random() / 2)
-      await wait(Math.max(said.retry ?? 0, grown), stopped.signal)
+      // A timer cannot wait for longer than `MAX_TTL`: a larger number would fire it at once.
+      await wait(Math.min(Math.max(said.retry ?? 0, grown), MAX_TTL), stopped.signal)
     }
   }
   void follow()

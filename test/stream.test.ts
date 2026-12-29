@@ -145,6 +145,7 @@ describe('followChanges', () => {
   const asked: Headers[] = []
   const modes: RequestCache[] = []
   let status = 200
+  let type = 'text/event-stream'
 
   const api = createClient({
     baseURL: 'https://example.test',
@@ -156,7 +157,7 @@ describe('followChanges', () => {
       const feed = body()
       feeds.push(feed)
       request.signal.addEventListener('abort', () => feed.fail(request.signal.reason))
-      return sse(feed.stream)
+      return new Response(feed.stream, { headers: { 'content-type': type } })
     },
   })
   const dropped = vi.spyOn(api, 'invalidate')
@@ -172,6 +173,7 @@ describe('followChanges', () => {
     feeds.length = 0
     asked.length = 0
     status = 200
+    type = 'text/event-stream'
     dropped.mockClear()
   })
   afterEach(() => {
@@ -234,6 +236,31 @@ describe('followChanges', () => {
     expect(feeds).toHaveLength(1)
     expect(dropped.mock.calls).toEqual([['/todos']])
     expect(console.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes only an event stream, and drops nothing for another answer', async () => {
+    type = 'text/html'
+    stop = followChanges(api, '/changes', { drops: '/todos' })
+    await later()
+    await later(1000)
+    expect(feeds).toHaveLength(2)
+    expect(feeds[0]!.state.cancelled).toBe(true)
+    expect(dropped).not.toHaveBeenCalled()
+    expect(console.error).toHaveBeenCalledTimes(1)
+    type = 'text/event-stream; charset=utf-8'
+    await later(2000)
+    feeds[2]!.send('data: 1\n\n')
+    await later()
+    expect(dropped.mock.calls).toEqual([['/todos'], ['/todos']])
+  })
+
+  it('does not ask at once when the server asks for a wait that no timer holds', async () => {
+    stop = followChanges(api, '/changes', { drops: '/todos' })
+    await later()
+    feeds[0]!.send('retry: 3000000000\n\n')
+    feeds[0]!.end()
+    await later(60_000)
+    expect(feeds).toHaveLength(1)
   })
 
   it('says nothing of a connection that is lost', async () => {
