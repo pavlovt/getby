@@ -81,7 +81,14 @@ export function chatPage(into: HTMLElement): () => void {
     api,
     async (message: string, signal) =>
       readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
-    { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+    {
+      initial: '',
+      reduce: (text, event) => {
+        // A failure in the middle comes as an event named `error`: thrown here, it ends the run as failed.
+        if (event.event === 'error') throw new Error(JSON.parse(event.data).title)
+        return text + JSON.parse(event.data).text
+      },
+    },
   )
   const drawn = view(() => {
     output.textContent = answer.current
@@ -94,9 +101,9 @@ export function chatPage(into: HTMLElement): () => void {
   form.onsubmit = async (event) => {
     event.preventDefault()
     const question = message.value
-    // A new question ends the run before, which then gives what had come of it.
-    const text = await answer.run(question)
-    if (text) list.append(element('li', `${question}: ${text}`))
+    // Only a whole answer is a turn: a run that was stopped, replaced or cut says so, with what had come.
+    const result = await answer.run(question)
+    if (result.end === 'done') list.append(element('li', `${question}: ${result.value}`))
   }
 
   // The last reader of the answer goes with the view, and its request with it.

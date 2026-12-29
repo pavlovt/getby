@@ -23,7 +23,7 @@ const createSubscriber: CreateSubscriber = (start) => {
 }
 ```
 
-The one above follows nothing, which is what a framework does on a server: a query made with it never starts a request by itself, and `load()` still works. While nothing follows it, a query of a client that is shared between visitors, as every client is outside a browser without `cache: { shared: false }`, [keeps nothing](server-rendering.md#one-visitors-data): `load()` gives the answer, and `current` and `error` stay as they were. An action keeps no `error` then, and a stream keeps nothing: `run()` gives the value to its caller.
+The one above follows nothing, which is what a framework does on a server: a query made with it never starts a request by itself, and `load()` still works. While nothing follows it, a query of a client that is shared between visitors, as every client is outside a browser without `cache: { shared: false }`, [keeps nothing](server-rendering.md#one-visitors-data): `load()` gives the answer, and `current` and `error` stay as they were. An action keeps no `error` then, and a stream keeps nothing: `run()` gives the value, and a failure, to its caller.
 
 A query keeps what it knows in plain variables. It never calls `update()` while a value is being read, because a framework refuses a change of state there.
 
@@ -49,7 +49,7 @@ await made.query.refetch()
 stop()
 ```
 
-`snapshot(source, options, false)` is what a server shows, where nothing will be loaded. `createHookAction(api, write)` gives `subscribe`, `snapshot()` and `run`, and `createHookStream(api, open, options)` gives those with `stop` and `reset`: its request is aborted when the last listener goes. [`torioki/react`](react.md) is made of the three.
+`snapshot(source, options, false)` is what a server shows, where nothing will be loaded. `createHookAction(api, write)` gives `subscribe`, `snapshot()` and `run`, and `createHookStream(api, open, options)` gives those with `stop` and `reset`: its request is aborted when the last listener goes. A stream made by `createStream` ends with its last reader only: an entry that knows when a component goes calls `stop()` then, as those of Svelte, Vue and Angular do. [`torioki/react`](react.md) is made of the three.
 
 ## The cases
 

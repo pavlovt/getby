@@ -3,7 +3,8 @@
  * `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
 import { createSubscriber } from '@re-runes/vue/reactivity'
-import { createAction, createQuery, createStream } from '../reactive.js'
+import { getCurrentScope, onScopeDispose } from 'vue'
+import { type CreateStream, createAction, createQuery, createStream, type Stream } from '../reactive.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -26,6 +27,7 @@ export type {
   SelectOptions,
   Stream,
   StreamOptions,
+  StreamResult,
   TypedSource,
 } from '../reactive.js'
 
@@ -46,4 +48,9 @@ export const action = createAction(createSubscriber)
  * `readEvents` does, and `reduce` says what `current` is made of them. The request ends
  * when what made it goes; one that is made at module level runs until it ends or is stopped.
  */
-export const stream = createStream(createSubscriber)
+export const stream = ((...given: unknown[]) => {
+  const made = (createStream(createSubscriber) as (...from: unknown[]) => Stream)(...given)
+  // Also when nothing of it is read, as in a component that only awaits `run()`.
+  if (getCurrentScope()) onScopeDispose(made.stop)
+  return made
+}) as CreateStream

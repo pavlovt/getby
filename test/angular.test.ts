@@ -323,7 +323,7 @@ describe('stream in Angular', () => {
     await tick()
     await tick()
     injector.destroy()
-    expect(await run).toBe('some')
+    expect(await run).toEqual({ end: 'stopped', value: 'some' })
     expect(sent.closed).toBe(true)
   })
 })

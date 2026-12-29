@@ -86,7 +86,14 @@ const answer = stream(
   api,
   async (message: string, signal) =>
     readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
-  { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+  {
+    initial: '',
+    reduce: (text, event) => {
+      // A failure in the middle comes as an event named `error`: the status was sent before it.
+      if (event.event === 'error') throw new Error(JSON.parse(event.data).title)
+      return text + JSON.parse(event.data).text
+    },
+  },
 )
 ```
 
@@ -102,7 +109,10 @@ const answer = stream(
 </template>
 ```
 
-`answer.current` is what has come so far, `answer.pending` is true until the stream ends, and a failure is in `answer.error`, with what had come still in `current`. `run(input)` gives the whole value and never rejects, `stop()` ends the request, and `reset()` also makes `current` `initial` again. A new `run` ends the one before, and none of its parts is shown.
+`answer.current` is what has come so far, `answer.pending` is true until the stream ends, and a failure is in `answer.error`, with what had come still in `current`. `run(input)` never rejects. It gives `{ end, value }`: `end` is `'done'` for a whole answer, `'stopped'` when the run was left before its end, and `'failed'`, with `error`, when it broke. `stop()` ends the request, and `reset()` also makes `current` `initial` again. A new `run` ends the one before, and none of its parts is shown.
+
+- **The messages of a conversation are your own state**, and only a whole answer is one of them: `const result = await answer.run(message)`, then `if (result.end === 'done')` add `result.value` to the list. A run that was stopped, replaced by a newer one or cut gives what had come, and says so.
+- **A route says a failure in the middle with an event**, because its status went out with the headers: Hino's `@Sse()` sends one named `error`, with the problem as JSON, and ends the stream as any other. So `reduce` throws for it, as above: the run has failed, `error` has what was thrown, and `current` keeps what came. Without that the event is taken for a part.
 
 Make it in `setup`, as a query: its request is aborted when the component goes, also when nothing has read it. One that a module makes is aborted when the last component that reads it goes. Give the signal to the call: aborting it is what closes the connection. [Calling a model](ai.md#a-stream-in-a-component) says what it does in each case.
 

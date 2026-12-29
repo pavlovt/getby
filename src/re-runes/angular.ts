@@ -2,8 +2,9 @@
  * torioki for the rune files of Angular, through `@re-runes/angular`: `query`, `action` and `stream`, made
  * with its `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
+import { DestroyRef, inject } from '@angular/core'
 import { createSubscriber } from '@re-runes/angular/reactivity'
-import { createAction, createQuery, createStream } from '../reactive.js'
+import { type CreateStream, createAction, createQuery, createStream, type Stream } from '../reactive.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -26,6 +27,7 @@ export type {
   SelectOptions,
   Stream,
   StreamOptions,
+  StreamResult,
   TypedSource,
 } from '../reactive.js'
 
@@ -46,4 +48,13 @@ export const action = createAction(createSubscriber)
  * `readEvents` does, and `reduce` says what `current` is made of them. The request ends
  * when what made it goes; one that is made at module level runs until it ends or is stopped.
  */
-export const stream = createStream(createSubscriber)
+export const stream = ((...given: unknown[]) => {
+  const made = (createStream(createSubscriber) as (...from: unknown[]) => Stream)(...given)
+  try {
+    // Also when nothing of it is read, as in a component that only awaits `run()`.
+    inject(DestroyRef).onDestroy(made.stop)
+  } catch {
+    // Not made in an injection context, as in a rune file: it runs until it ends or is stopped.
+  }
+  return made
+}) as CreateStream

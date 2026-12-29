@@ -1,6 +1,6 @@
 import '../page.js'
 import { describe, expect, it, vi } from 'vitest'
-import { h, watchEffect } from 'vue'
+import { effectScope, h, watchEffect } from 'vue'
 import type { Client } from '../../../src/index.js'
 import { action, query, stream } from '../../../src/re-runes/vue.js'
 import type {
@@ -11,7 +11,15 @@ import type {
   Stream,
   StreamOptions,
 } from '../../../src/reactive.js'
-import { type AnyStream, contract, type Options, type Seen, type SeenStream, setup } from '../../contract.js'
+import {
+  type AnyStream,
+  chat,
+  contract,
+  type Options,
+  type Seen,
+  type SeenStream,
+  setup,
+} from '../../contract.js'
 import { component, mount } from '../../support/vue.js'
 import { chosen, makeShared, shared, state } from './state.rune.js'
 
@@ -88,5 +96,18 @@ describe('torioki/re-runes/vue', () => {
     app.unmount()
     await api.invalidate({ exact: 'http://test/users/2' })
     await vi.waitFor(() => expect(requests).toHaveLength(3))
+  })
+})
+
+describe('stream of torioki/re-runes/vue', () => {
+  it('ends its request with the scope that made it, also when nothing read it', async () => {
+    const { api, open, text, call } = chat()
+    const scope = effectScope()
+    const answer = scope.run(() => stream(api, open, text))!
+    const run = answer.run('unread')
+    const sent = await call('unread')
+    scope.stop()
+    expect((await run).end).toBe('stopped')
+    expect(sent.closed).toBe(true)
   })
 })

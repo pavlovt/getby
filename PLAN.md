@@ -1774,6 +1774,17 @@ Built on 2026-12-29 by Fable.
 - **Open:** a late answer of an `open` that ignores the signal is not closed; the default list is copied at
   each part.
 - **Not tried:** Nuxt's auto-import in an app, the re-runes entries on a server.
+- **`run()` says how it ended** (after the review of step 35): `done`, `stopped` or `failed` with the
+  error. A page adds a turn only for `done`. `error` on the object is for showing; the result decides.
+- **A failure after the headers is an event, and `reduce` must read it.** Hino's `@Sse()` sends
+  `event: error` with problem JSON and ends normally. torioki does not read it by itself: a provider's
+  sign differs. The samples and pages throw for it.
+- **The race with the signal is per part**: one promise for the whole run held memory for each part.
+- **A reader left before its first part cancels the body**: a generator that has not started runs no
+  `finally`.
+- **Svelte's `stream` uses `onDestroy` in a `try`**, as nothing says without throwing whether a component is
+  being made. A stream of a module, and of re-runes/react, ends only with its last reader.
+- **Open:** on a server, `stop()` cannot end a detached run.
 
 ### Found in step 33
 
@@ -1787,4 +1798,16 @@ Built on 2026-12-29 by Sonnet.
 - **There is no plain `svelte` app:** `torioki/svelte` is tried in the SvelteKit page.
 - **re-runes has a test case, not a page;** only React ends a module's stream with its last reader.
 - **Nuxt's auto-import of `stream` works** in an app.
+
+### Found in step 35
+
+Done on 2026-12-29: a review by Opus, and five programs written by a Sonnet agent from the packed docs.
+
+- **The review** found no way for one user's answer to reach another. It found seven problems, all fixed
+  (those of `stream` by Fable, above), and the contract of `run()`, changed before the release.
+- **The programs:** all five type-checked at the first try; four passed their hidden tests. The tools of an
+  agent did not keep a `private` answer: `docs/ai.md` said to give the client a `scope`, and it needs
+  `cache: { shared: false }`. With that they pass.
+- **Also fixed from the writer's report:** the SDK sample retried on neither side and kept every call of
+  the SDK; the tool sample gave "Error 200" for a body that could not be read.
 

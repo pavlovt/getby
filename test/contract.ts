@@ -693,7 +693,7 @@ export function contract(name: string, make: () => Entry): void {
       expect(view.seen.slice(from)).toHaveLength(1)
 
       answer.end()
-      expect(await run).toBe('one two three four')
+      expect(await run).toEqual({ end: 'done', value: 'one two three four' })
       expect(view.seen.at(-1)).toEqual({ current: 'one two three four', pending: false, error: undefined })
       expect(answer.closed).toBe(false)
       view.unmount()
@@ -707,7 +707,7 @@ export function contract(name: string, make: () => Entry): void {
       const answer = await call('list')
       answer.send('a', 'b')
       answer.end()
-      expect((await run).map((event) => event.data)).toEqual(['{"text":"a"}', '{"text":"b"}'])
+      expect((await run).value.map((event) => event.data)).toEqual(['{"text":"a"}', '{"text":"b"}'])
       expect(view.seen.at(-1)!.current).toHaveLength(2)
       view.stream.reset()
       expect(view.seen.at(-1)!.current).toEqual([])
@@ -725,7 +725,7 @@ export function contract(name: string, make: () => Entry): void {
       const second = view.stream.run('second')
       expect(view.seen.at(-1)).toEqual({ current: '', pending: true, error: undefined })
       // The first one resolves with what it had, and its request is over.
-      expect(await first).toBe('old ')
+      expect(await first).toEqual({ end: 'stopped', value: 'old ' })
       expect(old.closed).toBe(true)
       const from = view.seen.length
       const next = await call('second')
@@ -733,7 +733,7 @@ export function contract(name: string, make: () => Entry): void {
       next.send('new')
       await sees(view, { current: 'new' })
       next.end()
-      expect(await second).toBe('new')
+      expect(await second).toEqual({ end: 'done', value: 'new' })
       expect(
         view.seen.slice(from).some((read) => read.current.includes('old') || read.current.includes('late')),
       ).toBe(false)
@@ -750,7 +750,7 @@ export function contract(name: string, make: () => Entry): void {
       await sees(view, { current: 'so far' })
       view.stream.stop()
       expect(view.seen.at(-1)).toEqual({ current: 'so far', pending: false, error: undefined })
-      expect(await run).toBe('so far')
+      expect(await run).toEqual({ end: 'stopped', value: 'so far' })
       expect(answer.closed).toBe(true)
       // A part that has come but was not shown yet is in what stays.
       const again = view.stream.run('more')
@@ -760,7 +760,7 @@ export function contract(name: string, make: () => Entry): void {
       more.send('c')
       await tick()
       view.stream.stop()
-      expect(await again).toBe(view.seen.at(-1)!.current)
+      expect(await again).toEqual({ end: 'stopped', value: view.seen.at(-1)!.current })
       // A stop with nothing running changes nothing.
       const from = view.seen.length
       view.stream.stop()
@@ -777,7 +777,7 @@ export function contract(name: string, make: () => Entry): void {
       await sees(view, { current: 'so far' })
       view.stream.reset()
       expect(view.seen.at(-1)).toEqual({ current: '', pending: false, error: undefined })
-      expect(await run).toBe('so far')
+      expect(await run).toEqual({ end: 'stopped', value: 'so far' })
       expect(answer.closed).toBe(true)
       view.unmount()
     })
@@ -790,16 +790,19 @@ export function contract(name: string, make: () => Entry): void {
       answer.send('half an ')
       await sees(view, { current: 'half an ' })
       answer.cut()
-      expect(await run).toBe('half an ')
+      const cut = await run
+      expect(cut).toMatchObject({ end: 'failed', value: 'half an ' })
       const failed = view.seen.at(-1)!
       expect(failed).toMatchObject({ current: 'half an ', pending: false })
       expect(failed.error).toBeInstanceOf(Error)
+      // The failure is that run's own, also for who reads no `error`.
+      expect(cut).toHaveProperty('error', failed.error)
       await tick()
       expect(calls).toHaveLength(1)
 
       // A failure before the first part: the status of the route. The next run starts clean.
       server.refuse = true
-      expect(await view.stream.run('busy')).toBe('')
+      expect(await view.stream.run('busy')).toMatchObject({ end: 'failed', value: '' })
       const refused = view.seen.at(-1)!
       expect(refused).toMatchObject({ current: '', pending: false })
       expect((refused.error as ToriokiError).status).toBe(429)
@@ -809,7 +812,7 @@ export function contract(name: string, make: () => Entry): void {
       const next = await call('again')
       next.send('whole')
       next.end()
-      expect(await third).toBe('whole')
+      expect(await third).toEqual({ end: 'done', value: 'whole' })
       expect(view.seen.at(-1)).toEqual({ current: 'whole', pending: false, error: undefined })
       // `reset` takes a failure away too.
       server.refuse = true
@@ -827,7 +830,7 @@ export function contract(name: string, make: () => Entry): void {
       answer.send('some')
       await sees(view, { current: 'some' })
       view.unmount()
-      expect(await run).toBe('some')
+      expect(await run).toEqual({ end: 'stopped', value: 'some' })
       expect(answer.closed).toBe(true)
     })
 

@@ -11,15 +11,22 @@
     api,
     async (message: string, signal) =>
       readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
-    { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+    {
+      initial: '',
+      reduce: (text, event) => {
+        // A failure in the middle comes as an event named `error`: thrown here, it ends the run as failed.
+        if (event.event === 'error') throw new Error(JSON.parse(event.data).title)
+        return text + JSON.parse(event.data).text
+      },
+    },
   )
 
-  // A new question ends the run before, which then gives what had come of it.
+  // Only a whole answer is a turn: a run that was stopped, replaced or cut says so, with what had come.
   async function send(event: SubmitEvent) {
     event.preventDefault()
     const question = message
-    const text = await answer.run(question)
-    if (text) turns.push({ question, answer: text })
+    const result = await answer.run(question)
+    if (result.end === 'done') turns.push({ question, answer: result.value })
   }
 </script>
 

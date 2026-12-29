@@ -1468,26 +1468,55 @@ export interface StreamOptions<Part = unknown, Value = Part[]> {
  * An answer that comes in parts, such as the text of a model. It is an action whose answer grows:
  * `run`, `pending` and `error` mean the same. Nothing of it is kept anywhere but in this object.
  * With nobody reading it and a client that is shared between visitors, as on a server, it keeps
- * nothing at all: `run()` gives the value to the one who called it.
+ * nothing at all: `run()` gives the value, and a failure, to the one who called it.
  */
 export interface Stream<Input = void, Value = unknown> {
   /** What has come so far. It changes at most once for the parts that one read of the network brought. */
   readonly current: Value
   /** From `run()` until the stream ends, fails or is stopped. */
   readonly pending: boolean
-  /** What the last run threw. `current` keeps what had come. A stop is no failure. */
+  /**
+   * What the run that was started last threw. `current` keeps what had come. A stop is no failure.
+   * For the failure of one run, read what its `run()` gave.
+   */
   readonly error: unknown
   /**
-   * Opens a stream and takes its parts: `await answer.run(question)`. It ends the run before, and
-   * `current` starts at `initial` again. It gives the whole value, or what had come when the run
-   * failed or was stopped, and never rejects.
+   * Opens a stream and takes its parts: `const { end, value } = await answer.run(question)`. It
+   * ends the run before, and `current` starts at `initial` again. It never rejects: `end` says
+   * whether `value` is the whole answer (`'done'`) or what had come when the run was stopped or failed.
    */
-  run(input: Input): Promise<Value>
+  run(input: Input): Promise<StreamResult<Value>>
   /** Ends the request, by the signal that `open` got. `current` stays. */
   stop(): void
   /** Stops, and `current` is `initial` again, with no `error`. */
   reset(): void
 }
+
+/**
+ * How a run of a stream ended, and what it had then: `if (result.end === 'done') keep(result.value)`.
+ * Only `'done'` is a whole answer.
+ */
+export type StreamResult<Value = unknown> =
+  | {
+      /** The stream came to its end: `value` is the whole answer. */
+      end: 'done'
+      /** The whole answer. */
+      value: Value
+    }
+  | {
+      /** The run was left before its end: by `stop()`, `reset()`, a newer run, or its last reader going. */
+      end: 'stopped'
+      /** What had come by then. */
+      value: Value
+    }
+  | {
+      /** The stream failed, at its start or in the middle. Nothing is tried again. */
+      end: 'failed'
+      /** What had come by then: `initial` when it failed at its start. */
+      value: Value
+      /** What was thrown: by the call, by the stream, or by `reduce`. */
+      error: unknown
+    }
 
 /** What opens a stream: it gets the input of `run` and the signal that ends the request. */
 export type OpenStream<Input, Part> = (
@@ -1519,8 +1548,39 @@ export interface CreateStream<More = unknown> {
   ): Stream<Input, Part[]>
 }
 
-/** Why a run was left: `stop()`, `reset()`, a newer run, or the last reader went. */
+/** Why a run was left: `stop()`, `reset()`, a newer run, or the last reader went. Never given to a signal. */
 const LEFT = Symbol('left')
+
+/**
+ * What `step` gives, or a rejection with `LEFT` once the signal is aborted. It listens for one step
+ * only: a promise that lived as long as the run would hold something for every part.
+ */
+function unlessLeft<T>(signal: AbortSignal, step: T | PromiseLike<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const left = () => reject(LEFT)
+    if (signal.aborted) left()
+    else signal.addEventListener('abort', left, { once: true })
+    Promise.resolve(step).then(
+      (value) => {
+        signal.removeEventListener('abort', left)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', left)
+        reject(error)
+      },
+    )
+  })
+}
+
+/** Leaves a loop over parts before its end, which closes the connection. Whatever `return()` does is borne. */
+function close(parts: AsyncIterator<unknown> | undefined): void {
+  try {
+    void Promise.resolve(parts?.return?.()).catch(() => {})
+  } catch {
+    // An iterator that cannot be left.
+  }
+}
 
 /**
  * Makes `stream` for a framework, as `createQuery` makes `query`. It ends its request when the
@@ -1552,7 +1612,8 @@ export function createStream(createSubscriber: CreateSubscriber): CreateStream {
       clearTimeout(timer)
       timer = undefined
       shown = run.value
-      if (!ended) run.controller.abort(LEFT)
+      // With no reason, as a query does: what `open` and the client's hooks get is an `AbortError`.
+      if (!ended) run.controller.abort()
       return true
     }
 
@@ -1596,19 +1657,17 @@ export function createStream(createSubscriber: CreateSubscriber): CreateStream {
           error = undefined
           update()
         }
-        const left = new Promise<never>((_, reject) => {
-          signal.addEventListener('abort', () => reject(LEFT), { once: true })
-        })
-        // A run that ends by itself never hears of it.
-        left.catch(() => {})
         let parts: AsyncIterator<Part> | undefined
-        let failure: unknown = LEFT
+        let opening: ReturnType<OpenStream<Input, Part>> | undefined
+        let result: StreamResult<Value> | undefined
         try {
-          const opened = await Promise.race([open(input, signal), left])
+          opening = open(input, signal)
+          // By a race, so that a stop ends the run also when `open` does nothing with the signal.
+          const opened = await unlessLeft(signal, opening)
+          opening = undefined
           parts = opened[Symbol.asyncIterator]()
           for (;;) {
-            // By a race, so that a stop ends the run also when `open` does nothing with the signal.
-            const next = await Promise.race([parts.next(), left])
+            const next = await unlessLeft(signal, parts.next())
             if (next.done) {
               parts = undefined
               break
@@ -1616,18 +1675,28 @@ export function createStream(createSubscriber: CreateSubscriber): CreateStream {
             mine.value = add(mine.value, next.value)
             if (running === mine) later()
           }
+          result = { end: 'done', value: mine.value }
         } catch (thrown) {
           // An abort that the signal asked for is no failure, whatever `open` throws for it.
-          if (!signal.aborted) failure = thrown
+          result = signal.aborted
+            ? { end: 'stopped', value: mine.value }
+            : { end: 'failed', value: mine.value, error: thrown }
         }
         // Left before its end: this closes the connection, as leaving a loop does.
-        if (parts) void Promise.resolve(parts.return?.()).catch(() => {})
+        close(parts)
+        // Left before `open` answered: an answer that still comes, as when the signal was not given
+        // to the call, is closed unread.
+        if (opening) {
+          Promise.resolve(opening)
+            .then((late) => close(late[Symbol.asyncIterator]()))
+            .catch(() => {})
+        }
         if (running === mine) {
-          if (failure !== LEFT) error = failure
+          if (result.end === 'failed') error = result.error
           leave(true)
           update()
         }
-        return mine.value
+        return result
       },
       stop() {
         if (leave()) update()
@@ -1670,8 +1739,8 @@ export interface HookStream<Input = void, Value = unknown> {
   subscribe(listener: () => void): () => void
   /** The same object while it says the same. */
   snapshot(): StreamSnapshot<Value>
-  /** Opens a stream and takes its parts. It never rejects: a failure is in `error`. */
-  run(input: Input): Promise<Value>
+  /** Opens a stream and takes its parts. It never rejects: what it gives says how the run ended. */
+  run(input: Input): Promise<StreamResult<Value>>
   /** Ends the request. `current` stays. */
   stop(): void
   /** Stops, and `current` is `initial` again. */

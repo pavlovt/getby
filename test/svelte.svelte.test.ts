@@ -4,7 +4,7 @@ import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import type { OpenStream, QueryOptions, QuerySource, StreamOptions } from '../src/reactive.js'
 import { action, type Query, query, stream } from '../src/svelte.js'
-import { type AnyStream, contract, type Options, type Seen, type SeenStream } from './contract.js'
+import { type AnyStream, chat, contract, type Options, type Seen, type SeenStream } from './contract.js'
 
 interface Row {
   at: string
@@ -329,3 +329,19 @@ contract('torioki/svelte', () => ({
     }
   },
 }))
+
+describe('stream in Svelte', () => {
+  it('is made outside a component too, and ends with its last reader', async () => {
+    const { api, open, text, call } = chat()
+    const answer = stream(api, open, text)
+    const leave = $effect.root(() => {
+      $effect(() => void answer.pending)
+    })
+    flushSync()
+    const run = answer.run('of a module')
+    const sent = await call('of a module')
+    leave()
+    expect((await run).end).toBe('stopped')
+    expect(sent.closed).toBe(true)
+  })
+})

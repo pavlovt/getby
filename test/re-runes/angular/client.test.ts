@@ -1,6 +1,6 @@
 import '../page.js'
 import '@angular/compiler'
-import { effect } from '@angular/core'
+import { createEnvironmentInjector, effect, runInInjectionContext } from '@angular/core'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
 import { action, query, stream } from '../../../src/re-runes/angular.js'
@@ -14,6 +14,7 @@ import type {
 } from '../../../src/reactive.js'
 import {
   type AnyStream,
+  chat,
   contract,
   type Options,
   type Row,
@@ -125,5 +126,28 @@ describe('torioki/re-runes/angular', () => {
     view.destroy()
     await api.invalidate({ exact: 'http://test/users/2' })
     await vi.waitFor(() => expect(requests).toHaveLength(3))
+  })
+})
+
+describe('stream of torioki/re-runes/angular', () => {
+  it('ends its request with what made it, also when nothing read it', async () => {
+    const { api, open, text, call } = chat()
+    const injector = createEnvironmentInjector([], app.injector)
+    const answer = runInInjectionContext(injector, () => stream(api, open, text))
+    const run = answer.run('unread')
+    const sent = await call('unread')
+    injector.destroy()
+    expect((await run).end).toBe('stopped')
+    expect(sent.closed).toBe(true)
+  })
+
+  it('is made in a rune file too, with no injection context', async () => {
+    const { api, open, text, call } = chat()
+    const answer = stream(api, open, text)
+    const run = answer.run('of a module')
+    const sent = await call('of a module')
+    sent.send('whole')
+    sent.end()
+    expect(await run).toEqual({ end: 'done', value: 'whole' })
   })
 })

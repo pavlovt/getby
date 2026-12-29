@@ -2,8 +2,12 @@
  * `stream` apart from a framework: what `open` may do wrong, the types, and a stream that a module
  * makes on a server, where two visitors must not meet. The cases of every entry are in `contract.ts`.
  */
+
+import { flushSync } from 'svelte'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { effectScope } from 'vue'
+// @ts-expect-error: what a compiled component calls around its script. There is no page to mount one on.
+import { effect_root, pop, push } from '../node_modules/svelte/src/internal/client/index.js'
 import { createClient, readEvents, type ServerEvent } from '../src/index.js'
 import { type CreateSubscriber, createHookStream, createStream, type Stream } from '../src/reactive.js'
 import { stream as svelteStream } from '../src/svelte.js'
@@ -51,23 +55,25 @@ describe('stream, whatever `open` does', () => {
     await give('a')
     await vi.waitFor(() => expect(answer.current).toEqual(['a']), { interval: 1 })
     answer.stop()
-    expect(await run).toEqual(['a'])
+    expect(await run).toEqual({ end: 'stopped', value: ['a'] })
     expect(state.returned).toBe(true)
     expect(answer).toMatchObject({ pending: false, error: undefined })
   })
 
   it('stops while `open` has not answered, and takes nothing of what comes later', async () => {
     let answerNow = (_: AsyncIterable<string>) => {}
-    const { parts, give } = source<string>()
+    const { parts, give, state } = source<string>()
     const answer = stream(own(), () => new Promise<AsyncIterable<string>>((resolve) => (answerNow = resolve)))
     const run = answer.run()
     expect(answer.pending).toBe(true)
     answer.stop()
-    expect(await run).toEqual([])
+    expect(await run).toEqual({ end: 'stopped', value: [] })
     answerNow(parts)
     void give('late').catch(() => {})
     await tick()
     expect(answer).toMatchObject({ current: [], pending: false, error: undefined })
+    // The answer that came after the stop is closed unread.
+    expect(state.returned).toBe(true)
   })
 
   it('gives the signal that `stop` aborts, and aborts nothing at the end of a stream', async () => {
@@ -85,6 +91,8 @@ describe('stream, whatever `open` does', () => {
     answer.stop()
     await second
     expect(signals[1]!.aborted).toBe(true)
+    // With no reason of its own: what a `catch` in `open` and a hook of the client get is an `AbortError`.
+    expect((signals[1]!.reason as Error).name).toBe('AbortError')
   })
 
   it('has what `open` throws in `error`, also when it throws at once', async () => {
@@ -92,7 +100,7 @@ describe('stream, whatever `open` does', () => {
     const answer = stream(own(), (): AsyncIterable<string> => {
       throw no
     })
-    expect(await answer.run()).toEqual([])
+    expect(await answer.run()).toEqual({ end: 'failed', value: [], error: no })
     expect(answer).toMatchObject({ current: [], pending: false, error: no })
   })
 
@@ -108,7 +116,7 @@ describe('stream, whatever `open` does', () => {
     const run = answer.run()
     await give(2)
     await give(-1)
-    expect(await run).toBe(2)
+    expect(await run).toMatchObject({ end: 'failed', value: 2 })
     expect(answer.current).toBe(2)
     expect(answer.error).toBeInstanceOf(RangeError)
     expect(state.returned).toBe(true)
@@ -124,11 +132,11 @@ describe('stream, whatever `open` does', () => {
     const first = answer.run()
     const next = answer.run()
     fail(new Error('of the first'))
-    await first
+    expect(await first).toEqual({ end: 'stopped', value: [] })
     expect(answer).toMatchObject({ pending: true, error: undefined })
     await second.give('b')
     await second.end()
-    expect(await next).toEqual(['b'])
+    expect(await next).toEqual({ end: 'done', value: ['b'] })
     expect(answer.error).toBeUndefined()
   })
 
@@ -140,11 +148,11 @@ describe('stream, whatever `open` does', () => {
     const first = answer.run()
     await one.give('a')
     await one.end()
-    const kept = await first
+    const kept = (await first).value
     const second = answer.run()
     await two.give('b')
     await two.end()
-    expect(await second).toEqual(['b'])
+    expect(await second).toEqual({ end: 'done', value: ['b'] })
     expect(kept).toEqual(['a'])
   })
 })
@@ -190,11 +198,11 @@ describe.each([
     await tick()
     expect(answer.current).toBe('')
     await end()
-    expect(await run).toBe('for ann')
+    expect(await run).toEqual({ end: 'done', value: 'for ann' })
     expect(answer).toMatchObject({ current: '', pending: false, error: undefined })
   })
 
-  it('keeps no failure, and gives what had come', async () => {
+  it('keeps no failure, and gives it with what had come to the one who called', async () => {
     const answer = make(
       shared(),
       async function* (_: string) {
@@ -203,7 +211,7 @@ describe.each([
       },
       { initial: '', reduce: (so, part: string) => so + part },
     )
-    expect(await answer.run('of ann')).toBe('half')
+    expect(await answer.run('of ann')).toEqual({ end: 'failed', value: 'half', error: new Error('cut') })
     expect(answer).toMatchObject({ current: '', pending: false, error: undefined })
   })
 
@@ -223,8 +231,8 @@ describe.each([
     await bob.give('b')
     await ann.end()
     await bob.end()
-    expect(await first).toEqual(['a'])
-    expect(await second).toEqual(['b'])
+    expect(await first).toEqual({ end: 'done', value: ['a'] })
+    expect(await second).toEqual({ end: 'done', value: ['b'] })
     expect(signals.map((signal) => signal.aborted)).toEqual([false, false])
   })
 
@@ -248,7 +256,7 @@ describe('a stream of a hook that a module makes on a server', () => {
       yield 'for ann'
       throw new Error('cut')
     })
-    expect(await answer.run('of ann')).toEqual(['for ann'])
+    expect(await answer.run('of ann')).toEqual({ end: 'failed', value: ['for ann'], error: new Error('cut') })
     expect(answer.snapshot()).toEqual({ current: [], pending: false, error: undefined })
     expect(answer.snapshot()).toBe(answer.snapshot())
   })
@@ -270,7 +278,7 @@ describe('a stream of Vue that nothing has read', () => {
     await tick()
     await tick()
     scope.stop()
-    expect(await run).toBe('some')
+    expect(await run).toEqual({ end: 'stopped', value: 'some' })
     expect(sent.closed).toBe(true)
   })
 })
@@ -298,13 +306,92 @@ describe('a stream whose reader has gone', () => {
     const first = answer.run()
     expect(updates).toBe(1)
     stop()
-    expect(await first).toEqual([])
+    expect(await first).toEqual({ end: 'stopped', value: [] })
     // Nobody is told any more, and the run is as any other.
     const second = answer.run()
     expect(answer.pending).toBe(true)
     answer.stop()
-    expect(await second).toEqual([])
+    expect(await second).toEqual({ end: 'stopped', value: [] })
     await tick()
     expect(updates).toBe(1)
+  })
+})
+
+describe('a stream at its edges', () => {
+  it('closes the body of a call that answers after the stop, when `open` did nothing with the signal', async () => {
+    let cancelled = false
+    let answerNow = (_: Response) => {}
+    const api = createClient({
+      baseURL: 'http://test',
+      cache: { shared: false },
+      fetch: () => new Promise<Response>((resolve) => (answerNow = resolve)),
+    })
+    const answer = stream(api, async (question: string) => readEvents(await api.post('/chat', { question })))
+    const run = answer.run('late')
+    await tick()
+    answer.stop()
+    expect(await run).toEqual({ end: 'stopped', value: [] })
+    const body = new ReadableStream<Uint8Array>({
+      cancel: () => {
+        cancelled = true
+      },
+    })
+    answerNow(new Response(body, { headers: { 'content-type': 'text/event-stream' } }))
+    await vi.waitFor(() => expect(cancelled).toBe(true), { interval: 1 })
+  })
+
+  it('says how a run ended when its loop throws as it is left', async () => {
+    const parts: AsyncIterable<string> = {
+      [Symbol.asyncIterator]: () => ({
+        next: () => new Promise(() => {}),
+        return: () => {
+          throw new Error('cannot be left')
+        },
+      }),
+    }
+    const answer = stream(own(), () => parts)
+    const run = answer.run()
+    await tick()
+    answer.stop()
+    expect(await run).toEqual({ end: 'stopped', value: [] })
+  })
+
+  it('listens to its signal for one part at a time, however many come', async () => {
+    const add = vi.spyOn(AbortSignal.prototype, 'addEventListener')
+    const remove = vi.spyOn(AbortSignal.prototype, 'removeEventListener')
+    const answer = stream(
+      own(),
+      async function* () {
+        for (let n = 0; n < 500; n++) yield n
+      },
+      { initial: 0, reduce: (sum, n: number) => sum + n },
+    )
+    expect(await answer.run()).toEqual({ end: 'done', value: 124_750 })
+    expect(add.mock.calls.length).toBeGreaterThan(500)
+    expect(remove.mock.calls.length).toBe(add.mock.calls.length)
+    add.mockRestore()
+    remove.mockRestore()
+  })
+})
+
+describe('a stream of Svelte that nothing has read', () => {
+  it('ends its request with the component that made it', async () => {
+    const { api, open, text, call } = chat()
+    let answer!: ReturnType<typeof svelteStream<string, { data: string }, string>>
+    const destroy: () => void = effect_root(() => {
+      push({}, true)
+      answer = svelteStream(api, open, text)
+      pop()
+    })
+    flushSync()
+    const run = answer.run('unread')
+    const sent = await call('unread')
+    sent.send('some')
+    // Not by a read: the part has come when the timers have run twice.
+    await tick()
+    await tick()
+    destroy()
+    expect(await run).toEqual({ end: 'stopped', value: 'some' })
+    expect(sent.closed).toBe(true)
   })
 })

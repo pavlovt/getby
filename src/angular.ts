@@ -57,6 +57,7 @@ export type {
   SelectOptions,
   Stream,
   StreamOptions,
+  StreamResult,
   TypedSource,
 } from './reactive.js'
 

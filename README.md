@@ -305,7 +305,8 @@ for rune files, experimental: a source reads `$state`, and a component renders a
 
 ## Streams
 
-`readEvents()` and `readLines()` read an answer that comes in parts, and `followChanges()` of
+`readEvents()` and `readLines()` read an answer that comes in parts, `stream()` (`useStream()` in React) shows
+it as it comes, as for the answer of a language model, and `followChanges()` of
 `torioki/browser` drops what a feed of the server says has changed
 ([Streams](https://pavlovt.github.io/projects/torioki/docs/streams/)).
 
@@ -324,17 +325,17 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `torioki` | 13.4 kB |
-| `torioki/reactive` | 5.7 kB |
-| `torioki/browser` | 2.6 kB |
-| `torioki/svelte` | 5.4 kB |
-| `torioki/re-runes/react` | 5.5 kB |
-| `torioki/re-runes/vue` | 5.4 kB |
-| `torioki/re-runes/angular` | 5.4 kB |
+| `torioki` | 13.5 kB |
+| `torioki/reactive` | 6.3 kB |
+| `torioki/browser` | 2.7 kB |
+| `torioki/svelte` | 6 kB |
+| `torioki/re-runes/react` | 6.1 kB |
+| `torioki/re-runes/vue` | 6.1 kB |
+| `torioki/re-runes/angular` | 6.1 kB |
 | `torioki/sveltekit` | 13.2 kB |
-| `torioki/react` | 6.4 kB |
-| `torioki/vue` | 6.5 kB |
-| `torioki/angular` | 6.8 kB |
+| `torioki/react` | 7.1 kB |
+| `torioki/vue` | 7.1 kB |
+| `torioki/angular` | 7.4 kB |
 | `torioki/next` | 13.4 kB |
 | `torioki/nuxt/runtime` | 1.1 kB |
 | `torioki/openapi` | 1.4 kB |

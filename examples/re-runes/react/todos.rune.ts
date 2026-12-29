@@ -18,5 +18,12 @@ export const answer = stream(
   api,
   async (message: string, signal) =>
     readEvents(await api.post<ReadableStream<Uint8Array>>('/chat', { message }, { signal })),
-  { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+  {
+    initial: '',
+    reduce: (text, event) => {
+      // A failure in the middle comes as an event named `error`: thrown here, it ends the run as failed.
+      if (event.event === 'error') throw new Error(JSON.parse(event.data).title)
+      return text + JSON.parse(event.data).text
+    },
+  },
 )

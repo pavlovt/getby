@@ -81,8 +81,9 @@ test('Stop ends the answer, and the model sees it', async ({ page }) => {
   await expect.poll(() => calls(page, message)).toEqual({ asked: 1, left: true })
   expect(kept).not.toContain('w199')
   await expect(answer(page)).toHaveText(kept)
-  // A stop is no failure.
+  // A stop is no failure, and half an answer is no turn of the conversation.
   await expect(failure(page)).toBeHidden()
+  await expect(messages(page)).toHaveCount(0)
 })
 
 test('a second question ends the first', async ({ page }) => {
@@ -97,9 +98,8 @@ test('a second question ends the first', async ({ page }) => {
   await expect.poll(() => calls(page, first)).toEqual({ asked: 1, left: true })
   // Nothing of the first comes after.
   await expect(answer(page)).toHaveText(`You said: ${second}`)
-  // The list has what had come of the first, and then the second.
-  await expect(messages(page)).toHaveCount(2)
-  await expect(messages(page).nth(1)).toHaveText(`${second}: You said: ${second}`)
+  // The list has whole answers only: the first one was ended.
+  await expect(messages(page)).toHaveText([`${second}: You said: ${second}`])
 })
 
 test('a busy model is an error, and the next try works', async ({ page }) => {
@@ -115,6 +115,25 @@ test('a busy model is an error, and the next try works', async ({ page }) => {
   await expect(answer(page)).toHaveText(`You said: ${word}`)
   await expect(failure(page)).toBeHidden()
   expect((await calls(page, message)).asked).toBe(2)
+})
+
+test('a model that is cut in the middle is an error, and what came is no whole answer', async ({ page }) => {
+  await open(page)
+  const word = newName()
+  // The headers have gone out with a 200, so the route can only say it in the stream.
+  await ask(page, `${word} one two three four [cut]`)
+  await expect(failure(page)).toBeVisible()
+  await expect(stop(page)).toBeDisabled()
+  const kept = (await answer(page).textContent())!
+  expect(kept).toContain('You said:')
+  expect(kept).not.toContain('undefined')
+  expect(kept).not.toContain('four')
+  await expect(messages(page)).toHaveCount(0)
+
+  await ask(page, word)
+  await expect(answer(page)).toHaveText(`You said: ${word}`)
+  await expect(failure(page)).toBeHidden()
+  await expect(messages(page)).toHaveText([`${word}: You said: ${word}`])
 })
 
 test('leaving the page ends the request', async ({ page }) => {

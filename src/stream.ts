@@ -30,6 +30,8 @@ async function* linesOf(from: Source): AsyncGenerator<string> {
   const reader = stream.getReader()
   const decoder = new TextDecoder()
   let rest = ''
+  /** The part before ended with `\r`, which ended a line: a `\n` that comes first now is its other half. */
+  let halved = false
   try {
     for (;;) {
       let part: ReadableStreamReadResult<Uint8Array>
@@ -39,11 +41,15 @@ async function* linesOf(from: Source): AsyncGenerator<string> {
         const source = sourceOf(stream)
         throw source ? failureOf(error, source.request, source.response) : error
       }
-      rest += part.done ? decoder.decode() : decoder.decode(part.value, { stream: true })
-      // A `\r` at the end of a part may be the first half of `\r\n`.
-      const held = !part.done && rest.endsWith('\r') ? '\r' : ''
-      const lines = (held ? rest.slice(0, -1) : rest).split(/\r\n|\r|\n/)
-      rest = lines.pop()! + held
+      let text = part.done ? decoder.decode() : decoder.decode(part.value, { stream: true })
+      if (text) {
+        if (halved && text[0] === '\n') text = text.slice(1)
+        // Its line is given now, and not held until more bytes come: they may never.
+        halved = text.endsWith('\r')
+      }
+      rest += text
+      const lines = rest.split(/\r\n|\r|\n/)
+      rest = lines.pop()!
       yield* lines
       if (part.done) break
     }
@@ -52,6 +58,30 @@ async function* linesOf(from: Source): AsyncGenerator<string> {
     // Nothing to do at the end of the body. Before it, this is what closes the connection.
     reader.cancel().catch(() => {})
   }
+}
+
+/**
+ * A reader that closes the connection also when it is left before its first part: a generator that
+ * has not started runs nothing when it is returned, so its `finally` would never cancel the body.
+ */
+function closing<T, G extends AsyncGenerator<T>>(from: Source, parts: G): G {
+  let started = false
+  const next = parts.next.bind(parts)
+  const back = parts.return.bind(parts)
+  parts.next = (...given) => {
+    started = true
+    return next(...given)
+  }
+  parts.return = (value) => {
+    if (!started) {
+      started = true
+      const stream = from instanceof Response ? from.body : from
+      // A body that somebody else reads is theirs to close.
+      if (stream && !stream.locked) stream.cancel().catch(() => {})
+    }
+    return back(value)
+  }
+  return parts
 }
 
 /** The events of a stream, and in `said` its ids and waits, also those that came with no data. */
@@ -87,11 +117,11 @@ export async function* eventsOf(from: Source, said: Said): AsyncGenerator<Server
  * The events of an event stream (`text/event-stream`), as they come:
  * `for await (const { data } of readEvents(await api.post('/chat', body)))`. It takes a `Response`
  * or its body. Comments and events without `data` are skipped. Leaving the loop closes the
- * connection. An abort is thrown as it is; a connection that is lost on the way throws a
+ * connection, and so does `return()` on its iterator before the first part. An abort is thrown as it is; a connection that is lost on the way throws a
  * `ToriokiError` of kind `'network'`.
  */
 export function readEvents(from: Response | ReadableStream<Uint8Array>): AsyncIterable<ServerEvent> {
-  return eventsOf(from, {})
+  return closing(from, eventsOf(from, {}))
 }
 
 /**
@@ -99,10 +129,14 @@ export function readEvents(from: Response | ReadableStream<Uint8Array>): AsyncIt
  * readLines<Part>(response))`. Empty lines are skipped, and `parse` takes the place of `JSON.parse`.
  * It closes and throws as `readEvents` does.
  */
-export async function* readLines<T = unknown>(
+export function readLines<T = unknown>(
   from: Response | ReadableStream<Uint8Array>,
   parse: (line: string) => T = JSON.parse,
 ): AsyncGenerator<T> {
+  return closing(from, parsed(from, parse))
+}
+
+async function* parsed<T>(from: Source, parse: (line: string) => T): AsyncGenerator<T> {
   for await (const line of linesOf(from)) {
     if (line.trim()) yield parse(line)
   }

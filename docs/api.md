@@ -70,7 +70,7 @@ Every other option goes to `fetch`.
 |---|---|
 | `query(api, source, options?)` | A reactive query. See [Svelte](svelte.md). |
 | `action(api, write)` | The state of a write: `run`, `pending` and `error`. See [Svelte](svelte.md#the-state-of-a-write). |
-| `stream(api, open, options?)` | An answer that comes in parts: `current`, `pending`, `error`, `run`, `stop` and `reset`. `options` are `initial` and `reduce`. See [Svelte](svelte.md#an-answer-that-comes-in-parts). |
+| `stream(api, open, options?)` | An answer that comes in parts: `current`, `pending`, `error`, `run`, `stop` and `reset`. `options` are `initial` and `reduce`. `run()` gives a `StreamResult`: `{ end: 'done' \| 'stopped', value }` or `{ end: 'failed', value, error }`. See [Svelte](svelte.md#an-answer-that-comes-in-parts). |
 
 ## torioki/re-runes/react, /vue and /angular
 
@@ -176,4 +176,4 @@ See [In the browser](browser.md). The types are `IndexedDBStoreOptions`, `Browse
 | `createHookAction(api, write)` | The state of a write, followed the same way. |
 | `createHookStream(api, open, options?)` | A stream, followed the same way: `subscribe`, `snapshot()`, `run`, `stop` and `reset`. |
 
-The types `CreateSubscriber`, `CreateQuery`, `Query`, `QueryOptions`, `SelectOptions`, `NewValue`, `QuerySource`, `TypedSource`, `QueryCall`, `Action`, `CreateAction`, `HookQuery`, `HookAction`, `Snapshot`, `Stream`, `StreamOptions`, `OpenStream`, `CreateStream`, `HookStream`, `CreateHookStream` and `StreamSnapshot` are exported too.
+The types `CreateSubscriber`, `CreateQuery`, `Query`, `QueryOptions`, `SelectOptions`, `NewValue`, `QuerySource`, `TypedSource`, `QueryCall`, `Action`, `CreateAction`, `HookQuery`, `HookAction`, `Snapshot`, `Stream`, `StreamOptions`, `StreamResult`, `OpenStream`, `CreateStream`, `HookStream`, `CreateHookStream` and `StreamSnapshot` are exported too.
