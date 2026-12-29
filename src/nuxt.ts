@@ -1,7 +1,7 @@
 /**
  * torioki in Nuxt: `modules: ['torioki/nuxt']`. The app exports its client from `~/torioki`, and the
  * module gives each request on the server a client of its own, hands what it fetched to the browser,
- * and imports `query`, `action` and `useClient` of `torioki/vue` by themselves.
+ * and imports `query`, `action`, `stream` and `useClient` of `torioki/vue` by themselves.
  *
  * Experimental: not part of the promise of 1.0, so it may change in a minor version.
  */
@@ -32,7 +32,7 @@ const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
         "import { toriokiPlugin } from 'torioki/nuxt/runtime'\n" +
         'export default toriokiPlugin(given)\n',
     })
-    addImports(['query', 'action', 'useClient'].map((name) => ({ name, from: 'torioki/vue' })))
+    addImports(['query', 'action', 'stream', 'useClient'].map((name) => ({ name, from: 'torioki/vue' })))
   },
 })
 

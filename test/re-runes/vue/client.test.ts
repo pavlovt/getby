@@ -2,9 +2,16 @@ import '../page.js'
 import { describe, expect, it, vi } from 'vitest'
 import { h, watchEffect } from 'vue'
 import type { Client } from '../../../src/index.js'
-import { action, query } from '../../../src/re-runes/vue.js'
-import type { Query, QueryOptions, QuerySource } from '../../../src/reactive.js'
-import { contract, type Options, type Seen, setup } from '../../contract.js'
+import { action, query, stream } from '../../../src/re-runes/vue.js'
+import type {
+  OpenStream,
+  Query,
+  QueryOptions,
+  QuerySource,
+  Stream,
+  StreamOptions,
+} from '../../../src/reactive.js'
+import { type AnyStream, contract, type Options, type Seen, type SeenStream, setup } from '../../contract.js'
 import { component, mount } from '../../support/vue.js'
 import { chosen, makeShared, shared, state } from './state.rune.js'
 
@@ -42,6 +49,20 @@ contract('torioki/re-runes/vue', () => ({
       }),
     )
     return { action: made, seen, unmount: () => app.unmount() }
+  },
+  stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+    let made!: Stream<I, V>
+    const seen: SeenStream<V>[] = []
+    const app = mount(
+      component(() => {
+        made = (stream as AnyStream)(api, open, options)
+        watchEffect(() => seen.push({ current: made.current, pending: made.pending, error: made.error }), {
+          flush: 'sync',
+        })
+        return () => {}
+      }),
+    )
+    return { stream: made, seen, unmount: () => app.unmount() }
   },
 }))
 

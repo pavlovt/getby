@@ -3,9 +3,26 @@ import { useFactory } from '@re-runes/react'
 import { createElement, type FunctionComponent, StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
-import { action, query } from '../../../src/re-runes/react.js'
-import type { Action, Query, QueryOptions, QuerySource } from '../../../src/reactive.js'
-import { contract, type Entry, type Options, type Row, type Seen, setup } from '../../contract.js'
+import { action, query, stream } from '../../../src/re-runes/react.js'
+import type {
+  Action,
+  OpenStream,
+  Query,
+  QueryOptions,
+  QuerySource,
+  Stream,
+  StreamOptions,
+} from '../../../src/reactive.js'
+import {
+  type AnyStream,
+  contract,
+  type Entry,
+  type Options,
+  type Row,
+  type Seen,
+  type SeenStream,
+  setup,
+} from '../../contract.js'
 import { complaints, render } from '../../support/react.js'
 import { chosen, makeShared, shared, state, watch } from './state.rune.js'
 
@@ -17,6 +34,12 @@ function Reads({ make, note }: { make: () => Query<any>; note: (query: Query<any
 }
 
 function Acts({ make, note }: { make: () => Action<any>; note: (action: Action<any>) => void }) {
+  const made = useFactory(make)
+  note(made)
+  return null
+}
+
+function Streams({ make, note }: { make: () => Stream<any, any>; note: (stream: Stream<any, any>) => void }) {
   const made = useFactory(make)
   note(made)
   return null
@@ -93,6 +116,27 @@ function entry(Around?: typeof StrictMode): Entry {
       )
       return {
         action: { run: (input: I) => run(input) },
+        get seen() {
+          flush()
+          return seen
+        },
+        unmount: view.unmount,
+      }
+    },
+    stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+      const seen: SeenStream<V>[] = []
+      let made!: Stream<I, V>
+      const view = show(
+        createElement(Streams, {
+          make: () => (stream as AnyStream)(api, open, options),
+          note: (one: Stream<I, V>) => {
+            made = one
+            push(seen, { current: one.current, pending: one.pending, error: one.error })
+          },
+        }),
+      )
+      return {
+        stream: made,
         get seen() {
           flush()
           return seen

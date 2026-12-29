@@ -3,9 +3,24 @@ import '@angular/compiler'
 import { effect } from '@angular/core'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
-import { action, query } from '../../../src/re-runes/angular.js'
-import type { Query, QueryOptions, QuerySource } from '../../../src/reactive.js'
-import { contract, type Options, type Row, type Seen, setup } from '../../contract.js'
+import { action, query, stream } from '../../../src/re-runes/angular.js'
+import type {
+  OpenStream,
+  Query,
+  QueryOptions,
+  QuerySource,
+  Stream,
+  StreamOptions,
+} from '../../../src/reactive.js'
+import {
+  type AnyStream,
+  contract,
+  type Options,
+  type Row,
+  type Seen,
+  type SeenStream,
+  setup,
+} from '../../contract.js'
 import { application, component, mount } from '../../support/angular.js'
 import { chosen, makeShared, shared, state } from './state.rune.js'
 
@@ -58,6 +73,25 @@ contract('torioki/re-runes/angular', () => ({
     )
     return {
       action: made,
+      get seen() {
+        app.tick()
+        return seen
+      },
+      unmount: () => view.destroy(),
+    }
+  },
+  stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+    let made!: Stream<I, V>
+    const seen: SeenStream<V>[] = []
+    const view = mount(
+      app,
+      component(() => {
+        made = (stream as unknown as AnyStream)(api, open, options)
+        effect(() => void seen.push({ current: made.current, pending: made.pending, error: made.error }))
+      }),
+    )
+    return {
+      stream: made,
       get seen() {
         app.tick()
         return seen

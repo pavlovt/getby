@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * torioki in React: `useQuery` and `useAction`, and for a server that renders pages a provider that
+ * torioki in React: `useQuery`, `useAction` and `useStream`, and for a server that renders pages a provider that
  * gives each render a client of its own, and `<Hydrate>` for what the server has fetched.
  */
 import {
@@ -21,23 +21,32 @@ import type { Dehydrated } from './memory.js'
 import type { Held, InitialOf, SourceOf } from './query-types.js'
 import {
   type Action,
+  type CreateStream,
   createHookAction,
   createHookQuery,
+  createHookStream,
+  type HookStream,
+  type OpenStream,
   type Query,
   type QueryOptions,
   type QuerySource,
   type SelectOptions,
+  type Stream,
+  type StreamOptions,
   type TypedSource,
 } from './reactive.js'
 
 export type {
   Action,
   NewValue,
+  OpenStream,
   Query,
   QueryCall,
   QueryOptions,
   QuerySource,
   SelectOptions,
+  Stream,
+  StreamOptions,
   TypedSource,
 } from './reactive.js'
 
@@ -240,3 +249,46 @@ export function useAction<A extends Client | TypedClient<any>, Input = void, Out
   const shown = useSyncExternalStore(made.subscribe, made.snapshot, made.snapshot)
   return useMemo(() => ({ ...shown, run: made.run }), [shown, made])
 }
+
+/** The type of `useStream`: the signatures of `stream` in the other entries. */
+export type UseStream = CreateStream
+
+/**
+ * An answer that comes in parts: `useStream(api, (question: string, signal) => open(question, signal))`
+ * gives `current`, `pending`, `error`, `run`, `stop` and `reset`. `open` gives the parts, as
+ * `readEvents` does, and `reduce` says what `current` is made of them. `run`, `stop` and `reset`
+ * stay the same functions, and use the `open` and the `reduce` of the last render; `initial` is
+ * that of the first. The request ends when the component goes.
+ */
+export const useStream = ((
+  api: AnyClient,
+  open: OpenStream<unknown, unknown>,
+  options?: StreamOptions<unknown, unknown>,
+) => {
+  const client = useOwn(api)
+  const latest = useRef({ open, reduce: options?.reduce })
+  useEffect(() => {
+    latest.current = { open, reduce: options?.reduce }
+  })
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a stream is made once for a client.
+  const made = useMemo(() => {
+    const first = options?.reduce
+    const make = createHookStream as (...from: unknown[]) => HookStream<unknown, unknown>
+    return make(
+      client,
+      (input: unknown, signal: AbortSignal) => latest.current.open(input, signal),
+      // With a `reduce` at the first render, there is one at each.
+      first
+        ? {
+            initial: options?.initial,
+            reduce: (value: unknown, part: unknown) => (latest.current.reduce ?? first)(value, part),
+          }
+        : options,
+    )
+  }, [client])
+  const shown = useSyncExternalStore(made.subscribe, made.snapshot, made.snapshot)
+  return useMemo(
+    () => ({ ...shown, run: made.run, stop: made.stop, reset: made.reset }) as Stream<unknown, unknown>,
+    [shown, made],
+  )
+}) as UseStream

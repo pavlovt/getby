@@ -1,9 +1,9 @@
 /**
- * torioki for the rune files of Vue, through `@re-runes/vue`: `query` and `action`, made with its
+ * torioki for the rune files of Vue, through `@re-runes/vue`: `query`, `action` and `stream`, made with its
  * `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
 import { createSubscriber } from '@re-runes/vue/reactivity'
-import { createAction, createQuery } from '../reactive.js'
+import { createAction, createQuery, createStream } from '../reactive.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -16,12 +16,16 @@ export type {
   Action,
   CreateAction,
   CreateQuery,
+  CreateStream,
   NewValue,
+  OpenStream,
   Query,
   QueryCall,
   QueryOptions,
   QuerySource,
   SelectOptions,
+  Stream,
+  StreamOptions,
   TypedSource,
 } from '../reactive.js'
 
@@ -35,3 +39,11 @@ export const query = createQuery(createSubscriber, () => (SERVER ? 'nothing' : u
 
 /** The state of a write: `action(api, (todo) => api.post('/todos', todo))` gives `run`, `pending` and `error`. */
 export const action = createAction(createSubscriber)
+
+/**
+ * An answer that comes in parts: `stream(api, (question: string, signal) => open(question, signal))`
+ * gives `current`, `pending`, `error`, `run`, `stop` and `reset`. `open` gives the parts, as
+ * `readEvents` does, and `reduce` says what `current` is made of them. The request ends
+ * when what made it goes; one that is made at module level runs until it ends or is stopped.
+ */
+export const stream = createStream(createSubscriber)

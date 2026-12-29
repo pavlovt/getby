@@ -213,6 +213,58 @@ export function Add() {
 
 `run` never rejects: a failure is in `error`, and it gives `undefined`. It stays the same function, and runs the `write` of the last render. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
 
+## An answer that comes in parts
+
+`useStream(api, open, options)` is an action whose answer grows, such as the text of a model. `open` gets the input of `run` and a signal, and gives the parts: what [`readEvents` or `readLines`](streams.md) make of a call. `reduce` says what `current` becomes with each part:
+
+```tsx
+import { useState } from 'react'
+import { readEvents } from 'torioki'
+import { useStream } from 'torioki/react'
+
+export function Chat() {
+  const [message, setMessage] = useState('')
+  const answer = useStream(
+    api,
+    async (message: string, signal) =>
+      readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
+    { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+  )
+
+  return (
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void answer.run(message)
+        }}
+      >
+        <input value={message} onChange={(event) => setMessage(event.target.value)} />
+        {answer.pending ? (
+          <button type="button" onClick={answer.stop}>
+            Stop
+          </button>
+        ) : (
+          <button>Ask</button>
+        )}
+      </form>
+      <p>{answer.current}</p>
+      {answer.error ? <p role="alert">The answer was cut</p> : null}
+    </>
+  )
+}
+```
+
+`current` is what has come so far, `pending` is true until the stream ends, and a failure is in `error`, with what had come still in `current`. `run(input)` gives the whole value and never rejects, `stop()` ends the request, and `reset()` also makes `current` `initial` again.
+
+- **`run`, `stop` and `reset` stay the same functions**, and use the `open` and the `reduce` of the last render. `initial` is that of the first render.
+- **A new `run` ends the one before**, and `current` starts at `initial` again. A part of an older run is never shown.
+- **Give the signal to the call.** `stop()`, `reset()`, a new run and the component going abort it, and that is what closes the connection.
+- **React renders once for the parts that one read of the network brought**, however many they are.
+- **The messages of a conversation are your own state.** `const text = await answer.run(message)` gives the whole answer, to add to a list.
+
+[Calling a model](ai.md#a-stream-in-a-component) says what it does in each case.
+
 ## Signing out
 
 Data on the screen follows the source. Give `null` when there is no user, and drop what is kept:

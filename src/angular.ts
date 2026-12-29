@@ -1,5 +1,5 @@
 /**
- * torioki in Angular: `query` and `action` on signals, `provideTorioki` and `injectClient`, and for
+ * torioki in Angular: `query`, `action` and `stream` on signals, `provideTorioki` and `injectClient`, and for
  * an app that a server renders a client for each request, whose answers go to the browser in
  * `TransferState`.
  *
@@ -37,26 +37,32 @@ import type { Dehydrated } from './memory.js'
 import {
   type Action,
   type CreateQuery as CoreCreateQuery,
+  type CreateStream as CoreCreateStream,
   type CreateSubscriber,
   createAction,
   createQuery,
+  createStream,
   type QuerySource,
+  type Stream,
 } from './reactive.js'
 
 export type {
   Action,
   NewValue,
+  OpenStream,
   Query,
   QueryCall,
   QueryOptions,
   QuerySource,
   SelectOptions,
+  Stream,
+  StreamOptions,
   TypedSource,
 } from './reactive.js'
 
 type AnyClient = Client | TypedClient<any>
 
-/** Where a `query` or an `action` is made, when that is not an injection context. Experimental. */
+/** Where a `query`, an `action` or a `stream` is made, when that is not an injection context. Experimental. */
 export interface InjectorOption {
   /**
    * The injector whose life the query has, and whose client it uses. Without it the call has to be
@@ -74,6 +80,9 @@ export type CreateAction = <A extends Client | TypedClient<any>, Input = void, O
   write: (input: Input, api: A) => Out | PromiseLike<Out>,
   options?: InjectorOption,
 ) => Action<Input, Out>
+
+/** The type of `stream` in Angular: that of every entry, with the `injector` option. Experimental. */
+export type CreateStream = CoreCreateStream<InjectorOption>
 
 /** What the client of a server gets besides the options of the app's client. Experimental. */
 export interface ToriokiServerOptions extends ClientOptions {
@@ -350,3 +359,22 @@ export const action = ((
   const { createSubscriber } = followedBy(injector.get(DestroyRef), onServerOf(injector))
   return createAction(createSubscriber)(ownOf(injector, api), write)
 }) as CreateAction
+
+/**
+ * An answer that comes in parts: `answer = stream(api, (question: string, signal) => open(question, signal))`
+ * gives `current`, `pending`, `error`, `run`, `stop` and `reset`. `open` gives the parts, as
+ * `readEvents` does, and `reduce` says what `current` is made of them. It is made in an injection
+ * context, or with `injector`, and its request ends when what made it is destroyed. Experimental.
+ */
+export const stream = ((api: AnyClient, open: never, options?: InjectorOption) => {
+  const { injector: named, ...rest } = options ?? {}
+  if (!named) assertInInjectionContext(stream)
+  const injector = named ?? inject(Injector)
+  const owner = injector.get(DestroyRef)
+  const { createSubscriber } = followedBy(owner, onServerOf(injector))
+  const make = createStream(createSubscriber) as (...from: unknown[]) => Stream
+  const made = make(ownOf(injector, api), open, rest)
+  // Also when nothing has read it yet: it is followed from the first read.
+  owner.onDestroy(made.stop)
+  return made
+}) as CreateStream

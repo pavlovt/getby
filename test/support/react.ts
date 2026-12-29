@@ -1,9 +1,16 @@
 import { type ComponentType, createElement, type ReactNode, useState } from 'react'
 import { create } from 'react-test-renderer'
 import type { Client } from '../../src/index.js'
-import { useAction, useQuery } from '../../src/react.js'
-import type { Query, QueryOptions, QuerySource } from '../../src/reactive.js'
-import type { Entry, Options, Seen } from '../contract.js'
+import { useAction, useQuery, useStream } from '../../src/react.js'
+import type {
+  OpenStream,
+  Query,
+  QueryOptions,
+  QuerySource,
+  Stream,
+  StreamOptions,
+} from '../../src/reactive.js'
+import type { AnyStream, Entry, Options, Seen, SeenStream } from '../contract.js'
 
 /** What React complained of: a snapshot that is not kept, an update in a render. A test expects none. */
 export const complaints: string[] = []
@@ -130,6 +137,27 @@ export function react(Around?: ComponentType<{ children?: ReactNode }>): Entry {
       })
       return {
         action: { run: (input: I) => run(input) },
+        get seen() {
+          view.flush()
+          return seen
+        },
+        unmount: view.unmount,
+      }
+    },
+    stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+      const seen: SeenStream<V>[] = []
+      let state!: Stream<I, V>
+      const view = show(() => {
+        state = (useStream as AnyStream)(api, open, options)
+        note(seen, { current: state.current, pending: state.pending, error: state.error })
+        return null
+      })
+      return {
+        stream: {
+          run: (input: I) => state.run(input),
+          stop: () => state.stop(),
+          reset: () => state.reset(),
+        },
         get seen() {
           view.flush()
           return seen

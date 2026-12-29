@@ -1452,3 +1452,270 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
     }
   }
 }
+
+/** The options of a stream: `{ initial: '', reduce: (text, part) => text + part.text }`. */
+export interface StreamOptions<Part = unknown, Value = Part[]> {
+  /** What `current` is before the first part, and again at each `run()` and `reset()`. `[]` when left out. */
+  initial?: Value
+  /**
+   * What `current` becomes with a part: `(text, event) => text + JSON.parse(event.data).text`.
+   * Left out, the parts are a list. It gives a new value and leaves the one it got as it is.
+   */
+  reduce?: (value: Value, part: Part) => Value
+}
+
+/**
+ * An answer that comes in parts, such as the text of a model. It is an action whose answer grows:
+ * `run`, `pending` and `error` mean the same. Nothing of it is kept anywhere but in this object.
+ * With nobody reading it and a client that is shared between visitors, as on a server, it keeps
+ * nothing at all: `run()` gives the value to the one who called it.
+ */
+export interface Stream<Input = void, Value = unknown> {
+  /** What has come so far. It changes at most once for the parts that one read of the network brought. */
+  readonly current: Value
+  /** From `run()` until the stream ends, fails or is stopped. */
+  readonly pending: boolean
+  /** What the last run threw. `current` keeps what had come. A stop is no failure. */
+  readonly error: unknown
+  /**
+   * Opens a stream and takes its parts: `await answer.run(question)`. It ends the run before, and
+   * `current` starts at `initial` again. It gives the whole value, or what had come when the run
+   * failed or was stopped, and never rejects.
+   */
+  run(input: Input): Promise<Value>
+  /** Ends the request, by the signal that `open` got. `current` stays. */
+  stop(): void
+  /** Stops, and `current` is `initial` again, with no `error`. */
+  reset(): void
+}
+
+/** What opens a stream: it gets the input of `run` and the signal that ends the request. */
+export type OpenStream<Input, Part> = (
+  input: Input,
+  signal: AbortSignal,
+) => AsyncIterable<Part> | PromiseLike<AsyncIterable<Part>>
+
+/**
+ * The `stream` of a framework. Without `reduce`, `current` is the list of the parts. With it,
+ * `initial` says what `current` is before the first part, and so its type.
+ */
+export interface CreateStream<More = unknown> {
+  /**
+   * `stream(api, (question: string, signal) => open(question, signal), { initial: '', reduce })`:
+   * `current` is what `reduce` makes of the parts.
+   */
+  <Input = void, Part = unknown, Value = Part[]>(
+    api: Client | TypedClient<any>,
+    open: OpenStream<Input, Part>,
+    options: StreamOptions<Part, Value> & {
+      initial: Value
+      reduce: (value: Value, part: Part) => Value
+    } & More,
+  ): Stream<Input, Value>
+  <Input = void, Part = unknown>(
+    api: Client | TypedClient<any>,
+    open: OpenStream<Input, Part>,
+    options?: { initial?: Part[]; reduce?: undefined } & More,
+  ): Stream<Input, Part[]>
+}
+
+/** Why a run was left: `stop()`, `reset()`, a newer run, or the last reader went. */
+const LEFT = Symbol('left')
+
+/**
+ * Makes `stream` for a framework, as `createQuery` makes `query`. It ends its request when the
+ * last reader goes, as a query does.
+ */
+export function createStream(createSubscriber: CreateSubscriber): CreateStream {
+  return (<Input, Part, Value>(
+    api: Client | TypedClient<any>,
+    open: OpenStream<Input, Part>,
+    options: StreamOptions<Part, Value> = {},
+  ): Stream<Input, Value> => {
+    const initial = (options.reduce ? options.initial : (options.initial ?? [])) as Value
+    const add = options.reduce ?? ((value: Value, part: Part) => [...(value as Part[]), part] as Value)
+
+    /** The run that is shown: the one started last, until it ends. */
+    let running: { controller: AbortController; value: Value } | undefined
+    let shown = initial
+    let error: unknown
+    /** Parts have come that `current` does not show yet. */
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let active = false
+    let update: () => void = () => {}
+
+    /** Shows what the run has, and ends it for this object. Its request is aborted, unless it `ended` by itself. */
+    const leave = (ended = false) => {
+      const run = running
+      if (!run) return false
+      running = undefined
+      clearTimeout(timer)
+      timer = undefined
+      shown = run.value
+      if (!ended) run.controller.abort(LEFT)
+      return true
+    }
+
+    const subscribe = createSubscriber((notify) => {
+      update = notify
+      active = true
+      return () => {
+        active = false
+        update = () => {}
+        // Nobody reads the answer any more: the server need not write it.
+        leave()
+      }
+    })
+    /** As for a query: nobody follows, and the client may serve many visitors, so nothing is kept. */
+    const apart = sharedBetweenVisitors(api)
+    const nobody = () => apart && !active
+
+    /**
+     * One change for the parts of one read: they come one microtask after another, and a timer
+     * runs after all of them.
+     */
+    const later = () => {
+      timer ??= setTimeout(() => {
+        timer = undefined
+        if (!running) return
+        shown = running.value
+        update()
+      }, 0)
+    }
+
+    return {
+      async run(input) {
+        // One visitor's run is not another's to end, and nothing of it is kept.
+        const alone = nobody()
+        const mine = { controller: new AbortController(), value: initial }
+        const { signal } = mine.controller
+        if (!alone) {
+          leave()
+          running = mine
+          shown = initial
+          error = undefined
+          update()
+        }
+        const left = new Promise<never>((_, reject) => {
+          signal.addEventListener('abort', () => reject(LEFT), { once: true })
+        })
+        // A run that ends by itself never hears of it.
+        left.catch(() => {})
+        let parts: AsyncIterator<Part> | undefined
+        let failure: unknown = LEFT
+        try {
+          const opened = await Promise.race([open(input, signal), left])
+          parts = opened[Symbol.asyncIterator]()
+          for (;;) {
+            // By a race, so that a stop ends the run also when `open` does nothing with the signal.
+            const next = await Promise.race([parts.next(), left])
+            if (next.done) {
+              parts = undefined
+              break
+            }
+            mine.value = add(mine.value, next.value)
+            if (running === mine) later()
+          }
+        } catch (thrown) {
+          // An abort that the signal asked for is no failure, whatever `open` throws for it.
+          if (!signal.aborted) failure = thrown
+        }
+        // Left before its end: this closes the connection, as leaving a loop does.
+        if (parts) void Promise.resolve(parts.return?.()).catch(() => {})
+        if (running === mine) {
+          if (failure !== LEFT) error = failure
+          leave(true)
+          update()
+        }
+        return mine.value
+      },
+      stop() {
+        if (leave()) update()
+      },
+      reset() {
+        leave()
+        shown = initial
+        error = undefined
+        update()
+      },
+      get current() {
+        subscribe()
+        return shown
+      },
+      get pending() {
+        subscribe()
+        return running !== undefined
+      },
+      get error() {
+        subscribe()
+        return error
+      },
+    }
+  }) as CreateStream
+}
+
+/** What a hook shows of a stream at one render: plain values, in an object that stays while they do. */
+export interface StreamSnapshot<Value = unknown> {
+  /** What has come so far. */
+  readonly current: Value
+  /** Whether a run has not ended. */
+  readonly pending: boolean
+  /** What the last run threw. */
+  readonly error: unknown
+}
+
+/** A stream for a hook, followed as `HookQuery` is. The request ends when the last listener goes. */
+export interface HookStream<Input = void, Value = unknown> {
+  /** Runs `listener` when `current`, `pending` or `error` changes. Gives the function that stops it. */
+  subscribe(listener: () => void): () => void
+  /** The same object while it says the same. */
+  snapshot(): StreamSnapshot<Value>
+  /** Opens a stream and takes its parts. It never rejects: a failure is in `error`. */
+  run(input: Input): Promise<Value>
+  /** Ends the request. `current` stays. */
+  stop(): void
+  /** Stops, and `current` is `initial` again. */
+  reset(): void
+}
+
+/** The signatures of `createHookStream`: those of `CreateStream`, which give a `HookStream`. */
+export interface CreateHookStream {
+  /** `createHookStream(api, open, { initial: '', reduce })`: `current` is what `reduce` makes of the parts. */
+  <Input = void, Part = unknown, Value = Part[]>(
+    api: Client | TypedClient<any>,
+    open: OpenStream<Input, Part>,
+    options: StreamOptions<Part, Value> & { initial: Value; reduce: (value: Value, part: Part) => Value },
+  ): HookStream<Input, Value>
+  <Input = void, Part = unknown>(
+    api: Client | TypedClient<any>,
+    open: OpenStream<Input, Part>,
+    options?: { initial?: Part[]; reduce?: undefined },
+  ): HookStream<Input, Part[]>
+}
+
+/** The `useStream` of a framework that renders again on a change. */
+export const createHookStream = (<Input, Value>(
+  api: Client | TypedClient<any>,
+  open: OpenStream<Input, unknown>,
+  options?: StreamOptions<unknown, Value>,
+): HookStream<Input, Value> => {
+  const { createSubscriber, subscribe } = followed()
+  const made = (createStream(createSubscriber) as (...given: unknown[]) => Stream<Input, Value>)(
+    api,
+    open,
+    options,
+  )
+  let last: StreamSnapshot<Value> = { current: made.current, pending: made.pending, error: made.error }
+  return {
+    subscribe,
+    snapshot() {
+      const { current, pending, error } = made
+      if (!Object.is(last.current, current) || last.pending !== pending || !Object.is(last.error, error))
+        last = { current, pending, error }
+      return last
+    },
+    run: made.run,
+    stop: made.stop,
+    reset: made.reset,
+  }
+}) as CreateHookStream

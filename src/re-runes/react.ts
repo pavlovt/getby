@@ -1,10 +1,10 @@
 /**
- * torioki for the rune files of React, through `@re-runes/react`: `query` and `action`, made with
+ * torioki for the rune files of React, through `@re-runes/react`: `query`, `action` and `stream`, made with
  * its `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
 import { createSubscriber } from '@re-runes/react/reactivity'
 import type { Client } from '../client.js'
-import { type CreateQuery, createAction, createQuery, type QuerySource } from '../reactive.js'
+import { type CreateQuery, createAction, createQuery, createStream, type QuerySource } from '../reactive.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -17,12 +17,16 @@ export type {
   Action,
   CreateAction,
   CreateQuery,
+  CreateStream,
   NewValue,
+  OpenStream,
   Query,
   QueryCall,
   QueryOptions,
   QuerySource,
   SelectOptions,
+  Stream,
+  StreamOptions,
   TypedSource,
 } from '../reactive.js'
 
@@ -60,3 +64,11 @@ export const query = ((api: Client, source: () => QuerySource, options: never) =
 
 /** The state of a write: `action(api, (todo) => api.post('/todos', todo))` gives `run`, `pending` and `error`. */
 export const action = createAction(createSubscriber)
+
+/**
+ * An answer that comes in parts: `stream(api, (question: string, signal) => open(question, signal))`
+ * gives `current`, `pending`, `error`, `run`, `stop` and `reset`. `open` gives the parts, as
+ * `readEvents` does, and `reduce` says what `current` is made of them. The request ends
+ * when no component reads it any more.
+ */
+export const stream = createStream(createSubscriber)

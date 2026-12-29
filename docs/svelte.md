@@ -176,6 +176,53 @@ await todos.change(
 
 `run` never rejects: a failure is in `error`, and it gives `undefined`. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
 
+## An answer that comes in parts
+
+`stream(api, open, options)` is an action whose answer grows, such as the text of a model. `open` gets the input of `run` and a signal, and gives the parts: what [`readEvents` or `readLines`](streams.md) make of a call. `reduce` says what `current` becomes with each part:
+
+```svelte
+<script lang="ts">
+  import { readEvents } from 'torioki'
+  import { stream } from 'torioki/svelte'
+
+  let message = $state('')
+  const answer = stream(
+    api,
+    async (message: string, signal) =>
+      readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
+    { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+  )
+</script>
+
+<form onsubmit={(event) => (event.preventDefault(), answer.run(message))}>
+  <input bind:value={message} />
+  {#if answer.pending}
+    <button type="button" onclick={answer.stop}>Stop</button>
+  {:else}
+    <button>Ask</button>
+  {/if}
+</form>
+<p>{answer.current}</p>
+{#if answer.error}<p role="alert">The answer was cut</p>{/if}
+```
+
+| | |
+|---|---|
+| `current` | what has come so far: `initial` before the first part. Without `reduce` it is the list of the parts |
+| `pending` | true from `run()` until the stream ends, fails or is stopped |
+| `error` | what the last run threw. `current` keeps what had come |
+| `run(input)` | opens a stream. It gives the whole value, and never rejects |
+| `stop()` | ends the request. `current` stays |
+| `reset()` | stops, and `current` is `initial` again, with no `error` |
+
+- **A new `run` ends the one before**, and `current` starts at `initial` again. A part of an older run is never shown. The older `run()` resolves with what it had.
+- **Give the signal to the call.** `stop()`, `reset()`, a new run and leaving the page abort it, and that is what closes the connection.
+- **It ends when nothing reads it any more**, as when its component goes: the request is aborted.
+- **Nothing is tried again**, and nothing is kept: half an answer cannot be continued, and the answer is in this object only.
+- **The messages of a conversation are your own state.** `const text = await answer.run(message)` gives the whole answer, to add to a list.
+
+[Calling a model](ai.md#a-stream-in-a-component) says what it does in each case.
+
 ## Signing out
 
 Data on the screen follows the source. Give `null` when there is no user, and drop what is kept:

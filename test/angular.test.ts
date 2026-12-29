@@ -2,10 +2,18 @@
 import '@angular/compiler'
 import { computed, createEnvironmentInjector, effect, runInInjectionContext, signal } from '@angular/core'
 import { afterAll, afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { action, injectClient, provideTorioki, type Query, query } from '../src/angular.js'
+import { action, injectClient, provideTorioki, type Query, query, stream } from '../src/angular.js'
 import { type Client, createClient } from '../src/index.js'
-import type { QueryOptions, QuerySource } from '../src/reactive.js'
-import { contract, type Options, type Seen, setup } from './contract.js'
+import type { OpenStream, QueryOptions, QuerySource, Stream, StreamOptions } from '../src/reactive.js'
+import {
+  type AnyStream,
+  chat,
+  contract,
+  type Options,
+  type Seen,
+  type SeenStream,
+  setup,
+} from './contract.js'
 import { application, component, mount, page } from './support/angular.js'
 
 interface Row {
@@ -74,6 +82,25 @@ contract('torioki/angular', () => {
       )
       return {
         action: state,
+        get seen() {
+          app.tick()
+          return seen
+        },
+        unmount: () => view.destroy(),
+      }
+    },
+    stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+      let made!: Stream<I, V>
+      const seen: SeenStream<V>[] = []
+      const view = mount(
+        app,
+        component(() => {
+          made = (stream as unknown as AnyStream)(api, open, options)
+          effect(() => void seen.push({ current: made.current, pending: made.pending, error: made.error }))
+        }),
+      )
+      return {
+        stream: made,
         get seen() {
           app.tick()
           return seen
@@ -276,5 +303,27 @@ describe('query in Angular', () => {
     })
     route.destroy()
     own.destroy()
+  })
+})
+
+describe('stream in Angular', () => {
+  beforeEach(browser)
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('needs an injection context or an `injector`, and ends its request with it, also when nothing read it', async () => {
+    const { api, open, text, call } = chat()
+    expect(() => stream(api, open, text)).toThrow(/NG0203/)
+    const injector = createEnvironmentInjector([], app.injector)
+    const answer = stream(api, open, { ...text, injector })
+    expectTypeOf(answer.current).toBeString()
+    const run = answer.run('unread')
+    const sent = await call('unread')
+    sent.send('some')
+    // Not by a read: the part has come when the timers have run twice.
+    await tick()
+    await tick()
+    injector.destroy()
+    expect(await run).toBe('some')
+    expect(sent.closed).toBe(true)
   })
 })

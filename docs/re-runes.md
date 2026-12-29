@@ -1,10 +1,10 @@
 # re-runes
 
-[re-runes](https://pavlovt.github.io/projects/re-runes/) brings Svelte's runes to React, Vue and Angular. torioki has `query` and `action` for its rune files, with an entry for each framework, and it also works as the fetcher of `resource`.
+[re-runes](https://pavlovt.github.io/projects/re-runes/) brings Svelte's runes to React, Vue and Angular. torioki has `query`, `action` and `stream` for its rune files, with an entry for each framework, and it also works as the fetcher of `resource`.
 
 **Experimental.** The three entries are not part of [what 1.0 promises](versions.md#experimental-entries): they may change in a minor version until they have been used in real apps.
 
-## query and action
+## query, action and stream
 
 | Framework | Import from | With |
 |---|---|---|
@@ -12,7 +12,7 @@
 | Vue | `torioki/re-runes/vue` | `@re-runes/vue` 0.14 or later |
 | Angular | `torioki/re-runes/angular` | `@re-runes/angular` 0.14 or later |
 
-They are the `query` and `action` of [`torioki/svelte`](svelte.md). The source is a function, and it may read `$state`:
+They are the `query`, `action` and `stream` of [`torioki/svelte`](svelte.md). The source is a function, and it may read `$state`:
 
 ```ts file=todos.rune.ts
 import { $state } from '@re-runes/react'
@@ -45,6 +45,24 @@ export function Todos() {
 ```
 
 In Vue and Angular the rune file is the same, with `@re-runes/vue` and `torioki/re-runes/vue`, or `@re-runes/angular` and `torioki/re-runes/angular`. [`examples/re-runes`](https://github.com/pavlovt/torioki/tree/v0.23.0/examples/re-runes) has all three.
+
+### An answer that comes in parts
+
+`stream` is [the one of Svelte](svelte.md#an-answer-that-comes-in-parts), in a rune file:
+
+```ts file=chat.rune.ts
+import { readEvents } from 'torioki'
+import { stream } from 'torioki/re-runes/react'
+
+export const answer = stream(
+  api,
+  async (message: string, signal) =>
+    readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
+  { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+)
+```
+
+A component shows `answer.current`, and calls `answer.run(message)` and `answer.stop()`. In React the request is aborted when no component reads the stream any more. In Vue and Angular that is so for one made in a component or a service; one that a module makes runs until it ends or is stopped, as its query is followed for ever.
 
 ### Where to make a query
 

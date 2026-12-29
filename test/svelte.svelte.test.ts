@@ -2,9 +2,9 @@ import { flushSync } from 'svelte'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import type { QueryOptions, QuerySource } from '../src/reactive.js'
-import { action, type Query, query } from '../src/svelte.js'
-import { contract, type Options, type Seen } from './contract.js'
+import type { OpenStream, QueryOptions, QuerySource, StreamOptions } from '../src/reactive.js'
+import { action, type Query, query, stream } from '../src/svelte.js'
+import { type AnyStream, contract, type Options, type Seen, type SeenStream } from './contract.js'
 
 interface Row {
   at: string
@@ -307,6 +307,24 @@ contract('torioki/svelte', () => ({
         },
       },
       seen,
+      unmount,
+    }
+  },
+  stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+    const state = (stream as AnyStream)(api, open, options)
+    const seen: SeenStream<V>[] = []
+    const unmount = $effect.root(() => {
+      $effect(() => {
+        seen.push({ current: state.current, pending: state.pending, error: state.error })
+      })
+    })
+    flushSync()
+    return {
+      stream: state,
+      get seen() {
+        flushSync()
+        return seen
+      },
       unmount,
     }
   },

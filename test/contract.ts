@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type Client, type ClientOptions, createClient } from '../src/index.js'
+import {
+  type Client,
+  type ClientOptions,
+  createClient,
+  readEvents,
+  type ServerEvent,
+  type ToriokiError,
+} from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import type { Action, Query, QueryOptions, QuerySource, SelectOptions } from '../src/reactive.js'
+import type {
+  Action,
+  OpenStream,
+  Query,
+  QueryOptions,
+  QuerySource,
+  SelectOptions,
+  Stream,
+  StreamOptions,
+} from '../src/reactive.js'
 
 /**
  * The cases that the query of every entry has to pass: `torioki/svelte`, and each one that comes.
@@ -18,7 +34,31 @@ export interface Entry {
   mount<T>(api: Client, source: () => QuerySource, options?: Options<T>): Mounted<T>
   /** Makes an action and reads `pending` and `error` where reads are followed. */
   action<I, O>(api: Client, write: (input: I) => Promise<O>): MountedAction<I, O>
+  /** Makes a stream and reads `current`, `pending` and `error` where reads are followed. */
+  stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>): MountedStream<I, V>
 }
+
+/** What a read of a stream saw. */
+export interface SeenStream<V> {
+  current: V
+  pending: boolean
+  error: unknown
+}
+
+export interface MountedStream<I, V> {
+  stream: Pick<Stream<I, V>, 'run' | 'stop' | 'reset'>
+  /** What each read saw, after the framework has done what was waiting. */
+  readonly seen: SeenStream<V>[]
+  /** The component goes: nothing reads the stream any more. */
+  unmount(): void
+}
+
+/** The `stream` of an entry, as a harness calls it: the types are tested where they are written. */
+export type AnyStream = <I, P, V>(
+  api: Client,
+  open: OpenStream<I, P>,
+  options?: StreamOptions<P, V> & { injector?: never },
+) => Stream<I, V>
 
 export type Options<T> = QueryOptions<T> | SelectOptions<T, unknown>
 
@@ -105,6 +145,86 @@ export async function idle<T>(view: Mounted<T>): Promise<Seen<T>> {
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+/** One answer of the chat: what the test sends is what one read of the network brings. */
+export interface Call {
+  question: string
+  /** The reader left, or the request was aborted. */
+  closed: boolean
+  /** One read with an event for each text. */
+  send(...texts: string[]): void
+  end(): void
+  /** The connection is lost. */
+  cut(): void
+}
+
+/**
+ * A chat as a browser has it: `POST /chat` answers with an event stream that the test writes, and
+ * with `refuse` with a `429`. `open` and `text` are what an app gives to `stream`.
+ */
+export function chat() {
+  const calls: Call[] = []
+  const server = { refuse: false }
+  const encoder = new TextEncoder()
+  const fetch: Fetch = async (request) => {
+    if (server.refuse) return Response.json({ message: 'busy' }, { status: 429 })
+    const { question } = (await request.json()) as { question: string }
+    let out!: ReadableStreamDefaultController<Uint8Array>
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        out = controller
+      },
+      cancel: () => {
+        call.closed = true
+      },
+    })
+    const quiet = (act: () => void) => {
+      try {
+        act()
+      } catch {
+        // The stream is closed already.
+      }
+    }
+    const call: Call = {
+      question,
+      closed: false,
+      send: (...texts) =>
+        quiet(() =>
+          out.enqueue(encoder.encode(texts.map((text) => `data: ${JSON.stringify({ text })}\n\n`).join(''))),
+        ),
+      end: () => quiet(() => out.close()),
+      cut: () => quiet(() => out.error(new TypeError('terminated'))),
+    }
+    request.signal.addEventListener('abort', () => {
+      call.closed = true
+      quiet(() => out.error(request.signal.reason))
+    })
+    calls.push(call)
+    return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+  }
+  const api = createClient({ baseURL: 'http://test', fetch, cache: { shared: false }, invalidates: false })
+  const open = async (question: string, signal: AbortSignal) =>
+    readEvents(await api.post('/chat', { question }, { signal }))
+  const text = {
+    initial: '',
+    reduce: (so: string, event: { data: string }) => so + (JSON.parse(event.data) as { text: string }).text,
+  }
+  /** The call for a question, once the server has it. */
+  const call = async (question: string) =>
+    vi.waitFor(
+      () => {
+        const found = calls.find((one) => one.question === question)
+        expect(found).toBeDefined()
+        return found!
+      },
+      { interval: 1 },
+    )
+  return { api, calls, server, open, text, call }
+}
+
+/** Waits until a read of a stream has seen this. */
+const sees = <V>(view: MountedStream<unknown, V>, read: Partial<SeenStream<V>>) =>
+  vi.waitFor(() => expect(view.seen.at(-1)).toMatchObject(read), { interval: 1 })
 
 /** Runs the cases against an entry. `make` is called for each case. */
 export function contract(name: string, make: () => Entry): void {
@@ -550,6 +670,188 @@ export function contract(name: string, make: () => Entry): void {
       await view.query.refetch()
       expect(view.last.current).not.toBe(before)
       view.unmount()
+    })
+  })
+
+  describe(`the contract of a stream: ${name}`, () => {
+    it('shows the parts as they come, with one change for one read, and gives the whole', async () => {
+      const { api, open, text, call } = chat()
+      const view = make().stream(api, open, text)
+      expect(view.seen.at(-1)).toEqual({ current: '', pending: false, error: undefined })
+      const run = view.stream.run('hello')
+      expect(view.seen.at(-1)).toEqual({ current: '', pending: true, error: undefined })
+      const answer = await call('hello')
+
+      let from = view.seen.length
+      answer.send('one ', 'two ', 'three ')
+      await sees(view, { current: 'one two three ' })
+      expect(view.seen.slice(from)).toEqual([{ current: 'one two three ', pending: true, error: undefined }])
+
+      from = view.seen.length
+      answer.send('four')
+      await sees(view, { current: 'one two three four' })
+      expect(view.seen.slice(from)).toHaveLength(1)
+
+      answer.end()
+      expect(await run).toBe('one two three four')
+      expect(view.seen.at(-1)).toEqual({ current: 'one two three four', pending: false, error: undefined })
+      expect(answer.closed).toBe(false)
+      view.unmount()
+    })
+
+    it('is a list of the parts without `reduce`', async () => {
+      const { api, open, call } = chat()
+      const view = make().stream<string, ServerEvent, ServerEvent[]>(api, open)
+      expect(view.seen.at(-1)!.current).toEqual([])
+      const run = view.stream.run('list')
+      const answer = await call('list')
+      answer.send('a', 'b')
+      answer.end()
+      expect((await run).map((event) => event.data)).toEqual(['{"text":"a"}', '{"text":"b"}'])
+      expect(view.seen.at(-1)!.current).toHaveLength(2)
+      view.stream.reset()
+      expect(view.seen.at(-1)!.current).toEqual([])
+      view.unmount()
+    })
+
+    it('ends the run before with a second one, and shows none of its parts', async () => {
+      const { api, open, text, call } = chat()
+      const view = make().stream(api, open, text)
+      const first = view.stream.run('first')
+      const old = await call('first')
+      old.send('old ')
+      await sees(view, { current: 'old ' })
+
+      const second = view.stream.run('second')
+      expect(view.seen.at(-1)).toEqual({ current: '', pending: true, error: undefined })
+      // The first one resolves with what it had, and its request is over.
+      expect(await first).toBe('old ')
+      expect(old.closed).toBe(true)
+      const from = view.seen.length
+      const next = await call('second')
+      old.send('late ')
+      next.send('new')
+      await sees(view, { current: 'new' })
+      next.end()
+      expect(await second).toBe('new')
+      expect(
+        view.seen.slice(from).some((read) => read.current.includes('old') || read.current.includes('late')),
+      ).toBe(false)
+      expect(view.seen.at(-1)).toEqual({ current: 'new', pending: false, error: undefined })
+      view.unmount()
+    })
+
+    it('stops: the request ends, and what came stays', async () => {
+      const { api, open, text, call } = chat()
+      const view = make().stream(api, open, text)
+      const run = view.stream.run('long')
+      const answer = await call('long')
+      answer.send('so far')
+      await sees(view, { current: 'so far' })
+      view.stream.stop()
+      expect(view.seen.at(-1)).toEqual({ current: 'so far', pending: false, error: undefined })
+      expect(await run).toBe('so far')
+      expect(answer.closed).toBe(true)
+      // A part that has come but was not shown yet is in what stays.
+      const again = view.stream.run('more')
+      const more = await call('more')
+      more.send('a', 'b')
+      await sees(view, { current: 'ab' })
+      more.send('c')
+      await tick()
+      view.stream.stop()
+      expect(await again).toBe(view.seen.at(-1)!.current)
+      // A stop with nothing running changes nothing.
+      const from = view.seen.length
+      view.stream.stop()
+      expect(view.seen).toHaveLength(from)
+      view.unmount()
+    })
+
+    it('resets: the request ends, and `current` is `initial` again', async () => {
+      const { api, open, text, call } = chat()
+      const view = make().stream(api, open, text)
+      const run = view.stream.run('long')
+      const answer = await call('long')
+      answer.send('so far')
+      await sees(view, { current: 'so far' })
+      view.stream.reset()
+      expect(view.seen.at(-1)).toEqual({ current: '', pending: false, error: undefined })
+      expect(await run).toBe('so far')
+      expect(answer.closed).toBe(true)
+      view.unmount()
+    })
+
+    it('keeps what came when the stream fails in the middle, and tries nothing again', async () => {
+      const { api, open, text, call, calls, server } = chat()
+      const view = make().stream(api, open, text)
+      const run = view.stream.run('cut')
+      const answer = await call('cut')
+      answer.send('half an ')
+      await sees(view, { current: 'half an ' })
+      answer.cut()
+      expect(await run).toBe('half an ')
+      const failed = view.seen.at(-1)!
+      expect(failed).toMatchObject({ current: 'half an ', pending: false })
+      expect(failed.error).toBeInstanceOf(Error)
+      await tick()
+      expect(calls).toHaveLength(1)
+
+      // A failure before the first part: the status of the route. The next run starts clean.
+      server.refuse = true
+      expect(await view.stream.run('busy')).toBe('')
+      const refused = view.seen.at(-1)!
+      expect(refused).toMatchObject({ current: '', pending: false })
+      expect((refused.error as ToriokiError).status).toBe(429)
+      server.refuse = false
+      const third = view.stream.run('again')
+      expect(view.seen.at(-1)).toEqual({ current: '', pending: true, error: undefined })
+      const next = await call('again')
+      next.send('whole')
+      next.end()
+      expect(await third).toBe('whole')
+      expect(view.seen.at(-1)).toEqual({ current: 'whole', pending: false, error: undefined })
+      // `reset` takes a failure away too.
+      server.refuse = true
+      await view.stream.run('busy')
+      view.stream.reset()
+      expect(view.seen.at(-1)).toEqual({ current: '', pending: false, error: undefined })
+      view.unmount()
+    })
+
+    it('ends the request when its reader goes', async () => {
+      const { api, open, text, call } = chat()
+      const view = make().stream(api, open, text)
+      const run = view.stream.run('leaving')
+      const answer = await call('leaving')
+      answer.send('some')
+      await sees(view, { current: 'some' })
+      view.unmount()
+      expect(await run).toBe('some')
+      expect(answer.closed).toBe(true)
+    })
+
+    it('keeps nothing in the client, and shares nothing with another stream', async () => {
+      const { api, open, text, call, calls } = chat()
+      const entry = make()
+      const view = entry.stream(api, open, text)
+      const run = view.stream.run('secret')
+      const answer = await call('secret')
+      answer.send('for one reader')
+      answer.end()
+      await run
+      expect(JSON.stringify(api.dehydrate())).not.toContain('for one reader')
+      expect(await api.peek('/chat', { method: 'POST', body: { question: 'secret' } })).toBeUndefined()
+      const other = entry.stream(api, open, text)
+      expect(other.seen.at(-1)).toEqual({ current: '', pending: false, error: undefined })
+      // The same question is asked again: nothing answers from a memory.
+      const second = other.stream.run('secret')
+      await vi.waitFor(() => expect(calls).toHaveLength(2))
+      other.stream.stop()
+      await second
+      expect(view.seen.at(-1)!.current).toBe('for one reader')
+      view.unmount()
+      other.unmount()
     })
   })
 }

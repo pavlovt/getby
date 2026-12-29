@@ -24,7 +24,7 @@ Another file is named with the option `torioki: { client: '~/api' }`.
 
 ## In a page
 
-`query`, `action` and `useClient` of [`torioki/vue`](vue.md) are imported by themselves. A query is made in `setup`, as [in Vue](vue.md#make-it-in-setup):
+`query`, `action`, `stream` and `useClient` of [`torioki/vue`](vue.md) are imported by themselves. A query is made in `setup`, as [in Vue](vue.md#make-it-in-setup):
 
 ```vue
 <script setup lang="ts">

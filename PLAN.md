@@ -1757,3 +1757,21 @@ Built on 2026-12-29 by Sonnet.
 - **`GET /api/chat/calls`** tells a test of the pages how often the model got a message and whether its
   reader left.
 
+### Found in step 32
+
+Built on 2026-12-29 by Fable.
+
+- **`reduce` needs `initial`**, by two signatures; without both, `current` is the list of the parts.
+- **One change for one read is a timer of 0 ms** after the parts; the end, a failure, `stop` and `reset`
+  show at once.
+- **A run is raced against its signal**, so a stop ends it also when `open` does nothing with the signal.
+  The signal is not aborted at a natural end.
+- **A stream of a module on a server keeps nothing**, and its runs are apart: no run, `stop()` or `reset()`
+  ends another visitor's.
+- **Vue and Angular stop with their scope or injector**, read or not. A module's stream in re-runes/vue and
+  re-runes/angular runs until it ends or is stopped.
+- **The route's body is `{ message }`**; the plan's sample said `{ question }`.
+- **Open:** a late answer of an `open` that ignores the signal is not closed; the default list is copied at
+  each part.
+- **Not tried:** Nuxt's auto-import in an app, the re-runes entries on a server.
+

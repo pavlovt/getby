@@ -69,6 +69,44 @@ for await (const { data } of readEvents(body)) {
 - **The time limit of a call ends with its headers.** A stream that goes quiet is ended by the caller's `signal`.
 - **A model client has `invalidates: false`**: every stream is a `POST` that is not kept, and would drop the kept answers of its path.
 
+## A stream in a component
+
+`stream` shows such an answer while it comes. It is in every entry: `stream` in `torioki/svelte`, `torioki/vue`, `torioki/angular` and the three of re-runes, `useStream` in `torioki/react`. The browser calls your own route, never the provider:
+
+```ts
+import { readEvents } from 'torioki'
+import { stream } from 'torioki/svelte'
+
+const answer = stream(
+  api,
+  async (message: string, signal) =>
+    readEvents(await api.post<ReadableStream<Uint8Array>>('/api/chat', { message }, { signal })),
+  { initial: '', reduce: (text, event) => text + JSON.parse(event.data).text },
+)
+
+const text = await answer.run('Hello')
+```
+
+`answer.current` grows with each part, `answer.pending` is true until the end, and `answer.stop()` ends the request. See [Svelte](svelte.md#an-answer-that-comes-in-parts), [React](react.md#an-answer-that-comes-in-parts), [Vue](vue.md#an-answer-that-comes-in-parts), [Angular](angular.md#an-answer-that-comes-in-parts) and [re-runes](re-runes.md#an-answer-that-comes-in-parts).
+
+| When | What happens |
+|---|---|
+| `run()` while a run is on | The older request is aborted, `current` is `initial` again, and no part of the older run is shown. The older `run()` resolves with what it had. |
+| `stop()` | The request is aborted. `current` stays, with no `error`, and `run()` resolves with it. |
+| `reset()` | As `stop()`, and `current` is `initial` again, with no `error`. |
+| The stream fails in the middle | The failure is in `error`, and `current` keeps what came. Nothing is tried again: half an answer cannot be continued. |
+| The route refuses, as with a `429` | The `ToriokiError` is in `error`, and `current` is `initial`. The next `run()` starts clean. |
+| Nothing reads it any more | The request is aborted, as that of a query is: the component went, or the page was left. |
+
+- **The signal that `open` gets is what ends the request.** Give it to the call. Without it a stop still ends the run, and leaves the loop over the parts, which closes the connection when the next part comes.
+- **`current` changes once for the parts that one read of the network brought**, not once for each.
+- **`reduce` gives a new value** and leaves the one it got as it is. With `reduce`, `initial` is needed: it is what `current` is before the first part. Without both, `current` is the list of the parts.
+- **Nothing is kept**: not in the store, not in the client's memory, not in `dehydrate()`. The answer is in that object only, and another `stream` of the same call starts with nothing.
+- **On a server, a stream of a module keeps nothing at all**, as [a query there](server-rendering.md#one-visitors-data): with nobody reading it and a client that visitors share, `run()` gives the value to its caller, `current`, `pending` and `error` stay as they were, and one run does not end another.
+- **The messages of a conversation are your own state**: a list that gets the question, and the answer when `run()` has resolved.
+
+A model that sends lines of JSON has `readLines` in the place of `readEvents`, and an SDK's stream is an `AsyncIterable` too: `open` may give either.
+
 ## Rate limits
 
 ```ts

@@ -245,6 +245,7 @@ describe('the module of torioki/nuxt', () => {
     expect(kit.imports).toEqual([
       { name: 'query', from: 'torioki/vue' },
       { name: 'action', from: 'torioki/vue' },
+      { name: 'stream', from: 'torioki/vue' },
       { name: 'useClient', from: 'torioki/vue' },
     ])
   })

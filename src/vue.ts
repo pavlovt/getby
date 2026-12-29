@@ -1,5 +1,5 @@
 /**
- * torioki in Vue: `query` and `action`, and for an app that a server renders a plugin that gives it
+ * torioki in Vue: `query`, `action` and `stream`, and for an app that a server renders a plugin that gives it
  * a client of its own.
  *
  * Experimental: not part of the promise of 1.0, so it may change in a minor version.
@@ -33,21 +33,28 @@ import {
 import {
   type CreateAction,
   type CreateQuery,
+  type CreateStream,
   type CreateSubscriber,
   createAction,
   createQuery,
+  createStream,
+  type Stream,
 } from './reactive.js'
 
 export type {
   Action,
   CreateAction,
   CreateQuery,
+  CreateStream,
   NewValue,
+  OpenStream,
   Query,
   QueryCall,
   QueryOptions,
   QuerySource,
   SelectOptions,
+  Stream,
+  StreamOptions,
   TypedSource,
 } from './reactive.js'
 
@@ -316,3 +323,18 @@ export const action = ((api: AnyClient, write: (input: unknown, api: AnyClient) 
   const make = createAction(rendered(given) ? unfollowed : following)
   return markRaw(make((given?.of.get(api) as AnyClient | undefined) ?? api, write))
 }) as CreateAction
+
+/**
+ * An answer that comes in parts: `stream(api, (question: string, signal) => open(question, signal))`
+ * gives `current`, `pending`, `error`, `run`, `stop` and `reset`. `open` gives the parts, as
+ * `readEvents` does, and `reduce` says what `current` is made of them. Made in a `setup` or an
+ * effect scope, its request ends when that goes.
+ */
+export const stream = ((api: AnyClient, open: never, options: never) => {
+  const given = provided()
+  const make = createStream(rendered(given) ? unfollowed : following) as (...from: unknown[]) => Stream
+  const made = markRaw(make((given?.of.get(api) as AnyClient | undefined) ?? api, open, options))
+  // Also when nothing has read it yet: the readers are counted from the first read.
+  if (getCurrentScope()) onScopeDispose(made.stop)
+  return made
+}) as CreateStream

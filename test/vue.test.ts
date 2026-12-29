@@ -3,9 +3,9 @@ import { computed, createSSRApp, effectScope, h, nextTick, reactive, ref, shallo
 import { renderToString } from 'vue/server-renderer'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import type { QueryOptions, QuerySource } from '../src/reactive.js'
-import { action, createTorioki, type Query, query, useClient } from '../src/vue.js'
-import { contract, type Options, type Seen, setup } from './contract.js'
+import type { OpenStream, QueryOptions, QuerySource, Stream, StreamOptions } from '../src/reactive.js'
+import { action, createTorioki, type Query, query, stream, useClient } from '../src/vue.js'
+import { type AnyStream, contract, type Options, type Seen, type SeenStream, setup } from './contract.js'
 import { component, mount } from './support/vue.js'
 
 interface Row {
@@ -70,6 +70,20 @@ contract('torioki/vue', () => {
         }),
       )
       return { action: state, seen, unmount: () => app.unmount() }
+    },
+    stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+      let made!: Stream<I, V>
+      const seen: SeenStream<V>[] = []
+      const app = mount(
+        component(() => {
+          made = (stream as AnyStream)(api, open, options)
+          watchEffect(() => seen.push({ current: made.current, pending: made.pending, error: made.error }), {
+            flush: 'sync',
+          })
+          return () => {}
+        }),
+      )
+      return { stream: made, seen, unmount: () => app.unmount() }
     },
   }
 })

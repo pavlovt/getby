@@ -3,11 +3,14 @@ import {
   type CreateSubscriber,
   createAction,
   createQuery,
+  createStream,
+  type OpenStream,
   type Query,
   type QueryOptions,
   type QuerySource,
+  type StreamOptions,
 } from '../../src/reactive.js'
-import type { Entry, Options, Seen } from '../contract.js'
+import type { AnyStream, Entry, Options, Seen, SeenStream } from '../contract.js'
 
 /**
  * `torioki/reactive` with no framework: a `createSubscriber` and readers for it, written here.
@@ -44,6 +47,7 @@ export function plain(): Entry {
   }
   const query = createQuery(createSubscriber)
   const action = createAction(createSubscriber)
+  const stream = createStream(createSubscriber) as AnyStream
 
   /** Runs `read` as a component that is shown does: now, and after every update. */
   const reader = (read: () => void) => {
@@ -100,6 +104,14 @@ export function plain(): Entry {
         seen.push({ pending: state.pending, error: state.error })
       })
       return { action: state, seen, unmount }
+    },
+    stream<I, P, V>(api: Client, open: OpenStream<I, P>, options?: StreamOptions<P, V>) {
+      const state = stream(api, open, options)
+      const seen: SeenStream<V>[] = []
+      const unmount = reader(() => {
+        seen.push({ current: state.current, pending: state.pending, error: state.error })
+      })
+      return { stream: state, seen, unmount }
     },
   }
 }
