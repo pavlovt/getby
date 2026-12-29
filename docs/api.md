@@ -120,8 +120,6 @@ The type `RequestClientOptions` is exported too. Its `actionDrops: true` tells t
 
 ## torioki/vue
 
-Experimental: see [Versions](versions.md#experimental-entries).
-
 | Export | What it is |
 |---|---|
 | `query(api, source, options?)` | A reactive query. The source is a function that reads refs. See [Vue](vue.md). |
@@ -134,8 +132,6 @@ The types `Torioki` and `ToriokiOptions` are exported too, with the types of a q
 
 ## torioki/nuxt
 
-Experimental: see [Versions](versions.md#experimental-entries).
-
 | Export | What it is |
 |---|---|
 | default | The module, for `modules` of `nuxt.config`. Its option `client` names the file of the app's client, `~/torioki`. See [Nuxt](nuxt.md). |
@@ -143,8 +139,6 @@ Experimental: see [Versions](versions.md#experimental-entries).
 `torioki/nuxt/runtime` has `toriokiPlugin(given)`, the plugin that the module adds, and the type `ToriokiApp` of the app's file. The type `ModuleOptions` is exported too.
 
 ## torioki/angular
-
-Experimental: see [Versions](versions.md#experimental-entries).
 
 | Export | What it is |
 |---|---|

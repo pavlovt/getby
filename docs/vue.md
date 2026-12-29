@@ -2,8 +2,6 @@
 
 `query()`, `action()` and `stream()` from `torioki/vue` make calls reactive. It needs Vue 3.5 or later.
 
-**Experimental.** `torioki/vue` is not part of [what 1.0 promises](versions.md#experimental-entries): it may change in a minor version until it has been used in real apps.
-
 ```ts
 import { ref } from 'vue'
 import { query } from 'torioki/vue'

@@ -1,8 +1,6 @@
 /**
  * torioki in Vue: `query`, `action` and `stream`, and for an app that a server renders a plugin that gives it
  * a client of its own.
- *
- * Experimental: not part of the promise of 1.0, so it may change in a minor version.
  */
 import {
   type App,

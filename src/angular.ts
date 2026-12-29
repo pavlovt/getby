@@ -2,8 +2,6 @@
  * torioki in Angular: `query`, `action` and `stream` on signals, `provideTorioki` and `injectClient`, and for
  * an app that a server renders a client for each request, whose answers go to the browser in
  * `TransferState`.
- *
- * Experimental: not part of the promise of 1.0, so it may change in a minor version.
  */
 import {
   assertInInjectionContext,
@@ -68,7 +66,7 @@ export type {
 
 type AnyClient = Client | TypedClient<any>
 
-/** Where a `query`, an `action` or a `stream` is made, when that is not an injection context. Experimental. */
+/** Where a `query`, an `action` or a `stream` is made, when that is not an injection context. */
 export interface InjectorOption {
   /**
    * The injector whose life the query has, and whose client it uses. Without it the call has to be
@@ -77,20 +75,20 @@ export interface InjectorOption {
   injector?: Injector | undefined
 }
 
-/** The type of `query` in Angular: that of every entry, with the `injector` option. Experimental. */
+/** The type of `query` in Angular: that of every entry, with the `injector` option. */
 export type CreateQuery = CoreCreateQuery<InjectorOption>
 
-/** The type of `action` in Angular: `action(api, (title: string) => api.post('/todos', { title }))`. Experimental. */
+/** The type of `action` in Angular: `action(api, (title: string) => api.post('/todos', { title }))`. */
 export type CreateAction = <A extends Client | TypedClient<any>, Input = void, Out = unknown>(
   api: A,
   write: (input: Input, api: A) => Out | PromiseLike<Out>,
   options?: InjectorOption,
 ) => Action<Input, Out>
 
-/** The type of `stream` in Angular: that of every entry, with the `injector` option. Experimental. */
+/** The type of `stream` in Angular: that of every entry, with the `injector` option. */
 export type CreateStream = CoreCreateStream<InjectorOption>
 
-/** What the client of a server gets besides the options of the app's client. Experimental. */
+/** What the client of a server gets besides the options of the app's client. */
 export interface ToriokiServerOptions extends ClientOptions {
   /**
    * The address at which this server reaches the site itself, such as `http://localhost:4000`. A
@@ -106,7 +104,7 @@ export interface ToriokiServerOptions extends ClientOptions {
   fetch?: ClientOptions['fetch']
 }
 
-/** The options of `provideTorioki({ client: api })`. Experimental. */
+/** The options of `provideTorioki({ client: api })`. */
 export interface ToriokiOptions<C extends Client | TypedClient<any> = Client> {
   /** The client of the app, such as a module exports. */
   client: C
@@ -274,7 +272,6 @@ function provided(): Provided {
  * a client that a module exports serves every visitor, each request gets one of its own with the
  * same options, which sends the visitor's cookie to the site's own origin. What it fetched is
  * handed over in `TransferState`, and the browser asks for none of it while it takes the page over.
- * Experimental.
  */
 export function provideTorioki<C extends Client | TypedClient<any> = Client>(
   options: ToriokiOptions<C>,
@@ -293,7 +290,7 @@ const ownOf = <A extends AnyClient>(injector: Injector, api: A): A =>
 
 /**
  * The client of the app's providers, in an injection context. With a client, the one that they give
- * for it, or itself when there are none: what `query` and `action` do with theirs. Experimental.
+ * for it, or itself when there are none: what `query` and `action` do with theirs.
  */
 export function injectClient(): Client
 export function injectClient<Paths extends {}>(): TypedClient<Paths>
@@ -378,7 +375,6 @@ function onServer(
  * the HTML has `initial` and `loading`, as the browser has.
  *
  * Read the properties of the query where you use them: a part taken out of it is a copy.
- * Experimental.
  */
 export const query = ((api: Client, source: () => QuerySource, options?: InjectorOption) => {
   const { injector: named, ...rest } = options ?? {}
@@ -398,7 +394,7 @@ export const query = ((api: Client, source: () => QuerySource, options?: Injecto
 
 /**
  * The state of a write: `add = action(api, (todo) => api.post('/todos', todo))` gives `run`,
- * `pending` and `error`. It is made in an injection context, or with `injector`. Experimental.
+ * `pending` and `error`. It is made in an injection context, or with `injector`.
  */
 export const action = ((
   api: AnyClient,
@@ -415,7 +411,7 @@ export const action = ((
  * An answer that comes in parts: `answer = stream(api, (question: string, signal) => open(question, signal))`
  * gives `current`, `pending`, `error`, `run`, `stop` and `reset`. `open` gives the parts, as
  * `readEvents` does, and `reduce` says what `current` is made of them. It is made in an injection
- * context, or with `injector`, and its request ends when what made it is destroyed. Experimental.
+ * context, or with `injector`, and its request ends when what made it is destroyed.
  */
 export const stream = ((api: AnyClient, open: never, options?: InjectorOption) => {
   const { injector: named, ...rest } = options ?? {}

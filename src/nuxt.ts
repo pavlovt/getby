@@ -2,13 +2,11 @@
  * torioki in Nuxt: `modules: ['torioki/nuxt']`. The app exports its client from `~/torioki`, and the
  * module gives each request on the server a client of its own, hands what it fetched to the browser,
  * and imports `query`, `action`, `stream` and `useClient` of `torioki/vue` by themselves.
- *
- * Experimental: not part of the promise of 1.0, so it may change in a minor version.
  */
 import { addImports, addPluginTemplate, defineNuxtModule, resolvePath } from 'nuxt/kit'
 import type { NuxtModule } from 'nuxt/schema'
 
-/** The options of the module, under `torioki` in `nuxt.config`. Experimental. */
+/** The options of the module, under `torioki` in `nuxt.config`. */
 export interface ModuleOptions {
   /**
    * The file of the app whose default export is the client, and which may export `serverFetch`.
@@ -29,7 +27,7 @@ export interface ModuleOptions {
   cookies: boolean
 }
 
-/** The module for `modules` of `nuxt.config`. Experimental. */
+/** The module for `modules` of `nuxt.config`. */
 const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   meta: { name: 'torioki', configKey: 'torioki', compatibility: { nuxt: '>=4.0.0' } },
   defaults: { client: '~/torioki', status: false, cookies: true },

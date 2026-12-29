@@ -2,8 +2,6 @@
 
 `torioki/nuxt` is a module for Nuxt 4: queries in components, server rendering, and a client of its own for each request on the server.
 
-**Experimental.** `torioki/nuxt` is not part of [what 1.0 promises](versions.md#experimental-entries): it may change in a minor version until it has been used in real apps.
-
 ```ts no-check
 // nuxt.config.ts
 export default defineNuxtConfig({

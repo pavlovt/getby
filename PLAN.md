@@ -1663,6 +1663,10 @@ and these three are not in that promise if they are built before 1.0.0: their do
 say so, and the page "Versions" lists them as outside it. They enter the promise in a minor version, after
 the trackers, when the user says.
 
+Decided by the user on 2026-12-29, after Hino's trackers with Nuxt and Angular ran on them: those three are no
+longer experimental, and the three `torioki/re-runes/*` entries are not either. No entry is. The promise
+of 1.0 covers all of them. No app has used the re-runes entries yet; that did not stand in the way.
+
 Known, and not a fault:
 
 - The tracker with Next.js is Server Components and server actions, so most of its calls are made on the
@@ -1786,7 +1790,7 @@ Built on 2026-12-29 by a Sonnet agent, released as 0.22.0.
   after the start and says `loading` before it is followed. Vue and Angular are a line each.
 - **React follows only what a component reads** from a rune file or `useFactory`. In Vue and Angular a
   query of a module is followed for ever after its first read.
-- **Experimental**, as the entries of Vue and Angular under them are: no app has used them.
+- **Experimental**, as the entries of Vue and Angular under them were (until 0.26, see above): no app has used them.
 - **`examples/re-runes` is a script**, not a page: a page would need three builds.
 - **A query of a module keeps nothing on a server** (Fable, after the report of this step). The state of a
   query was a second memory that the rule for shared clients did not reach: one visitor's answer, written

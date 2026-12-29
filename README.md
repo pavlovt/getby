@@ -7,7 +7,7 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 
 - **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
 - **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
-- **It is reactive.** `query()` for Svelte 5, Vue (experimental) and Angular (experimental), and `useQuery()` for React give `current`, `loading` and `error`.
+- **It is reactive.** `query()` for Svelte 5, Vue and Angular, and `useQuery()` for React give `current`, `loading` and `error`.
 - **It runs anywhere `fetch` does**, and has no dependencies.
 
 ```powershell
@@ -192,8 +192,6 @@ the server ([React](https://pavlovt.github.io/projects/torioki/docs/react/)).
 
 ## Vue
 
-`torioki/vue` and `torioki/nuxt`, its module for Nuxt, are experimental: they may change in a minor version.
-
 ```ts
 import { ref } from 'vue'
 import { query } from 'torioki/vue'
@@ -211,8 +209,6 @@ The source runs again when the refs it reads change. A query is read by componen
 itself and hands the answers to the browser ([Nuxt](https://pavlovt.github.io/projects/torioki/docs/nuxt/)).
 
 ## Angular
-
-`torioki/angular` is experimental: it may change in a minor version.
 
 ```ts
 import { signal } from '@angular/core'
@@ -300,7 +296,7 @@ export const todos = resource(
 ```
 
 `torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()` and `action()`
-for rune files, experimental: a source reads `$state`, and a component renders again with it
+for rune files: a source reads `$state`, and a component renders again with it
 ([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
 
 ## Streams

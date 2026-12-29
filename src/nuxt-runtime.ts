@@ -1,8 +1,6 @@
 /**
  * The plugin that the module of `torioki/nuxt` adds to the app. It gives the app its client, on the
  * server one for each request, and carries the answers of that one to the browser in the payload.
- *
- * Experimental: not part of the promise of 1.0, so it may change in a minor version.
  */
 import {
   defineNuxtPlugin,
@@ -19,7 +17,7 @@ import type { Fetch } from './network.js'
 import { PRIVATE, renewedBy } from './renewed.js'
 import { createTorioki } from './vue.js'
 
-/** What the file of the app that the module names exports. Experimental. */
+/** What the file of the app that the module names exports. */
 export interface ToriokiApp {
   /** The client of the app, such as `createClient({ baseURL: '/api' })`. */
   default: Client | TypedClient<any>
@@ -103,7 +101,7 @@ function ofRequest(
   }
 }
 
-/** What the module passes on of its options. Experimental. */
+/** What the module passes on of its options. */
 export interface PluginOptions {
   /** The answer of a page has the status of a query that was refused: see `status` of the module. */
   status?: boolean | undefined
@@ -111,7 +109,7 @@ export interface PluginOptions {
   cookies?: boolean | undefined
 }
 
-/** The plugin for `given`, the file of the app: the module writes the call. Experimental. */
+/** The plugin for `given`, the file of the app: the module writes the call. */
 export function toriokiPlugin(given: ToriokiApp, options: PluginOptions = {}): Plugin {
   return defineNuxtPlugin({
     name: 'torioki',

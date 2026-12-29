@@ -2,8 +2,6 @@
 
 [re-runes](https://pavlovt.github.io/projects/re-runes/) brings Svelte's runes to React, Vue and Angular. torioki has `query`, `action` and `stream` for its rune files, with an entry for each framework, and it also works as the fetcher of `resource`.
 
-**Experimental.** The three entries are not part of [what 1.0 promises](versions.md#experimental-entries): they may change in a minor version until they have been used in real apps.
-
 ## query, action and stream
 
 | Framework | Import from | With |

@@ -2,8 +2,6 @@
 
 `query()`, `action()` and `stream()` from `torioki/angular` make calls reactive, on signals. It needs Angular 22 or later.
 
-**Experimental.** `torioki/angular` is not part of [what 1.0 promises](versions.md#experimental-entries): it may change in a minor version until it has been used in real apps.
-
 ```ts
 import { signal } from '@angular/core'
 import { query } from 'torioki/angular'
