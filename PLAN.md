@@ -1524,6 +1524,10 @@ What the move found, at 0.18.0 (`test/real-use.test.ts`, `test/reactive.test.ts`
     said what the server part does and not when that is nothing; `docs/sveltekit.md` says it now, so
     that such an app expects one way to write its calls and no fewer requests. `ETag` and the safety
     rule were tried by the move and found nothing.
+11. **A `refetchInterval` that reads what its own query makes stops the type check. Documented.** qa-gard's
+    `refetchInterval: () => (following ? 2000 : false)`, where `following` comes from the query's `current`,
+    gave "implicitly has type 'any'" and the errors that follow from it. It failed on 0.18.0 too, so it came
+    with the move. A return type on the function fixes it; `docs/svelte.md` says so.
 
 Version 0.18.0 and not 0.17.1: three calls that worked give something else (an old answer is no longer
 shown, a query without a cache no longer shows what it left, a `fetch` given to `eventClient` is called).
@@ -1531,6 +1535,9 @@ shown, a query without a cache no longer shows what it left, a `fetch` given to 
 Both apps are on 0.18.0, and brace-cms 0.57.3, released on 2026-12-29, carries it. qa-gard is committed and
 not pushed. brace-cms builds its client of a request with `eventClient(event, { fetch })`, and its 295
 browser tests pass.
+
+Both moved to 0.24.0 on 2026-12-29, committed and not pushed. Neither was exposed to the leak fixed in
+0.22.0: qa-gard renders in the browser only, and brace-cms makes its queries in components.
 
 Still open for step 39: the two weeks of use of both apps, which begins when each runs where it is used, and
 the line of `docs/limits.md` that says torioki has had little use.
