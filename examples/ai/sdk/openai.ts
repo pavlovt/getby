@@ -42,7 +42,16 @@ for (const _ of [1, 2]) {
 }
 assert.equal(model.calls.length, 4)
 
+// A stream that the reader leaves is closed at the model, through the SDK and through torioki.
+const long = await openai.chat.completions.create({
+  model: 'fake',
+  messages: [{ role: 'user', content: 'A long story [slow]' }],
+  stream: true,
+})
+for await (const _ of long) break
+assert.equal(model.calls.at(-1)!.left, true)
+
 // Busy twice: tried again by torioki alone, so three requests and not nine.
 await ask('Busy [429 x2]')
-assert.equal(model.calls.length, 7)
+assert.equal(model.calls.length, 8)
 console.log('sdk openai: ok')

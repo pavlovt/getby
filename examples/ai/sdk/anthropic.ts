@@ -38,4 +38,14 @@ assert.equal(await stream.finalText(), 'You said: Tell me')
 
 await ask('Overloaded [529]')
 assert.equal(model.calls.length, 4)
+
+// A stream that is stopped is closed at the model.
+const long = anthropic.messages.stream({
+  model: 'fake',
+  max_tokens: 100,
+  messages: [{ role: 'user', content: 'A long story [slow]' }],
+})
+long.on('text', () => long.abort())
+await assert.rejects(long.finalText())
+assert.equal(model.calls.at(-1)!.left, true)
 console.log('sdk anthropic: ok')

@@ -9,7 +9,8 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["node"],
-    "rootDir": "src",
+    "rootDir": "..",
+    "rewriteRelativeImportExtensions": true,
     "outDir": "dist",
     "declaration": true
   },

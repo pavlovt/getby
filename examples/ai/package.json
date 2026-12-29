@@ -12,8 +12,10 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "ai": "^7.1.21",
     "example-api": "workspace:*",
+    "hinojs": "^0.62.0",
     "hono": "^5.0.6",
     "openai": "^7.82.1",
-    "torioki": "workspace:*"
+    "torioki": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

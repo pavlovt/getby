@@ -1,7 +1,8 @@
 /**
  * The API of the examples: a list of todos for each visitor, one todo, writes, a sign-in with a
  * cookie, and a stream of events that says when the list changed. It is kept in memory. The todo
- * routes are also tools for an AI agent, at `/api/mcp`.
+ * routes are also tools for an AI agent, at `/api/mcp`. The routes that call a model are those of
+ * `examples/ai/server`.
  */
 import {
   type AppOptions,
@@ -19,12 +20,14 @@ import {
   Public,
   Sse,
 } from 'hinojs'
-import { auth, callerKey, SignedIn } from 'hinojs/auth'
+import { auth, SignedIn } from 'hinojs/auth'
 import { mcp, Tool } from 'hinojs/mcp'
 import { ApiResponse } from 'hinojs/openapi'
 import type { Context } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { z } from 'zod'
+import { ModelController } from '../../ai/server/chat.ts'
+import { Caller } from './caller.js'
 
 export interface Todo {
   id: number
@@ -32,7 +35,7 @@ export interface Todo {
   done: boolean
 }
 
-export const Caller = callerKey<string>()
+export { Caller }
 
 @Injectable()
 export class Sessions {
@@ -179,7 +182,7 @@ export class ChangesController {
 
 export const options = (): AppOptions => ({
   prefix: '/api',
-  controllers: [SessionController, TodoController, ChangesController],
+  controllers: [SessionController, TodoController, ChangesController, ModelController],
   plugins: [
     // The cookie says whose todos a tool call sees, as it does over HTTP.
     mcp({ name: 'todos', version: '1.0.0', forward: ['cookie'] }),

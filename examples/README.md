@@ -15,7 +15,7 @@ pnpm --filter example-api build
 | [`hino`](hino) | Hino's typed client with torioki under it | `pnpm --filter example-hino test` |
 | [`openapi`](openapi) | A client that knows its API from an OpenAPI document, the paths that `torioki paths` writes, and openapi-fetch with torioki under it | `pnpm --filter example-openapi test` |
 | [`workers`](workers) | A client shared between requests on Cloudflare Workers | `pnpm --filter example-workers test` |
-| [`ai`](ai) | A model that is made up, calls to it, the SDKs over torioki, and the tools of an agent | `pnpm --filter example-ai test` |
+| [`ai`](ai) | A model that is made up, calls to it and its streams, the SDKs over torioki, the tools of an agent, and the routes of a server | `pnpm --filter example-ai test` |
 | [`re-runes`](re-runes) | One rune file for React, Vue and Angular with `torioki/re-runes/*`, a component of each, mounted on a page of jsdom | `pnpm --filter example-re-runes test` |
 | [`vanilla`](vanilla) | `torioki/reactive` with no framework: pages drawn by hand | `pnpm e2e vanilla` |
 | [`react`](react) | `torioki/react` in a Vite app, in `StrictMode`; the test runs against the dev server, where React runs each render and effect twice | `pnpm e2e react` |

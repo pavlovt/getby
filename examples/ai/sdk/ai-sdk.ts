@@ -24,4 +24,15 @@ let text = ''
 for await (const part of stream.textStream) text += part
 assert.equal(text, 'You said: Tell me')
 assert.equal(model.calls.length, 2)
+
+// A stream that is stopped is closed at the model.
+const stop = new AbortController()
+const long = streamText({
+  model: openai.chat('fake'),
+  prompt: 'A long story [slow]',
+  maxRetries: 0,
+  abortSignal: stop.signal,
+})
+for await (const _ of long.textStream) stop.abort()
+assert.equal(model.calls.at(-1)!.left, true)
 console.log('sdk ai: ok')

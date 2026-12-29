@@ -1745,3 +1745,15 @@ Built on 2026-12-29 by Sonnet, released as 0.23.0.
   and once from the other tab's.
 - **Not tried:** a feed through a proxy that buffers, and Firefox.
 
+### Found in step 31
+
+Built on 2026-12-29 by Sonnet.
+
+- **`examples/api` mounts `examples/ai/server/chat.ts`** by building it with its own files (`rootDir` is
+  `examples/`): the routes need `hinojs` with decorators, which Node does not run from TypeScript, so
+  `server/test.ts` asks the built package. The routes are not in its OpenAPI description.
+- **The chat does not retry**, so a busy model is a `429` of the route before the first word; the other
+  routes retry.
+- **`GET /api/chat/calls`** tells a test of the pages how often the model got a message and whether its
+  reader left.
+
