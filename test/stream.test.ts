@@ -367,6 +367,16 @@ describe('followChanges', () => {
       expect(asked).toHaveLength(7)
     })
 
+    it('says a drop that the store could not make, and goes on', async () => {
+      follow(project)
+      await later()
+      dropped.mockRejectedValueOnce(new Error('the store is down'))
+      feeds[0]!.send('data: 1\n\ndata: 2\n\n')
+      await later()
+      expect(dropped).toHaveBeenCalledTimes(2)
+      expect(console.error).toHaveBeenCalledTimes(1)
+    })
+
     it('joins what calls with other options drop, with the id of the event for all', async () => {
       follow({ drops: '/projects', change: ({ data }) => `/projects/${JSON.parse(data).id}` })
       follow({ drops: ['/tasks'], writeId: ({ data }) => JSON.parse(data).write })

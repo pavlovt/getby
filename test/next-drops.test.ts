@@ -1,7 +1,9 @@
+import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type Client, type ClientOptions, createClient } from '../src/index.js'
+import { type Client, type ClientOptions, createClient, memoryStore } from '../src/index.js'
 import { requestClient } from '../src/next.js'
-import { takeActionDrops } from '../src/next-client.js'
+import { takeActionDrops, useActionDrops } from '../src/next-client.js'
+import { render } from './support/react.js'
 
 // One request of Next.js, as `headers()` and `cookies()` see it: the same objects for the whole of it.
 interface Visit {
@@ -9,12 +11,15 @@ interface Visit {
   jar: Map<string, string>
   /** A page that is rendered may set no cookie. */
   rendering?: boolean
+  /** A page that is made ahead has no request, and Next.js refuses its cookies. */
+  ahead?: boolean
 }
 let visit: Visit
 vi.mock('next/headers.js', () => ({
   headers: async () => visit.headers,
   cookies: async () => {
-    const { jar, rendering } = visit
+    const { jar, rendering, ahead } = visit
+    if (ahead) throw new Error('no request')
     return {
       set(name: string, value: string, options: object) {
         if (rendering) throw new Error('Cookies can only be modified in a Server Action or Route Handler.')
@@ -156,6 +161,56 @@ describe('what the writes of a server action dropped', () => {
     visit.rendering = true
     await expect(server()().post('/api/todos', {})).resolves.toEqual({})
     expect(visit.jar.size).toBe(0)
+  })
+
+  it('is taken when `pending` ends, and when the form goes while it is pending', async () => {
+    await server()().post('/api/todos', {})
+    receive(visit)
+    const { api, known } = browser()
+    const Form = ({ pending }: { pending: boolean }) => {
+      useActionDrops(api, pending)
+      return null
+    }
+    const at = (pending: boolean) => createElement(Form, { pending })
+    const ends: ((view: ReturnType<typeof render>) => void)[] = [
+      (view) => view.update(at(false)),
+      (view) => view.unmount(),
+    ]
+    for (const end of ends) {
+      visit = visitOf('ann')
+      await server()().post('/api/todos', {})
+      await fill(api, '/api/todos')
+      const view = render(at(false))
+      receive(visit)
+      view.update(at(true))
+      await Promise.resolve()
+      expect(await known('/api/todos')).toEqual(['/api/todos'])
+      end(view)
+      await vi.waitFor(async () => expect(await known('/api/todos')).toEqual([]))
+    }
+  })
+
+  it('has a drop by hand of a client made with `create()`, and does without a request', async () => {
+    await server()()
+      .create({ headers: { 'x-a': '1' } })
+      .invalidate('/api/todos')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect([...visit.jar.values()]).toEqual(['["/api/todos"]'])
+    visit = { ...visitOf('ann'), ahead: true }
+    await expect(server()().post('/api/todos', {})).resolves.toEqual({})
+    await server()().invalidate()
+    expect(visit.jar.size).toBe(0)
+  })
+
+  it('says a drop that fails, and goes on', async () => {
+    const store = { ...memoryStore(), deleteTags: () => Promise.reject(new Error('the store is down')) }
+    const { api } = browser({ cache: { store } })
+    await server()().post('/api/todos', {})
+    receive(visit)
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(takeActionDrops(api)).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalledTimes(1)
+    error.mockRestore()
   })
 
   it('takes nothing that is not one, drops nothing on a server, and never rejects', async () => {
