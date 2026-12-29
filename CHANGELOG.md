@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 (not released)
+
+What an audit of the apps that use torioki asked for.
+
+- `api.send(call, options?)`: sends a call that another typed client made, such as `request()` of Hino's client, and gives the parsed body, typed by the call. `api.known`, `api.peek`, `api.set` and `api.forget` take such a call in place of the URL. The options are over those of the call; their headers and their query are joined with it. The type is `ReadyCall`.
+
 ## 0.25.0 (2026-12-29)
 
 Two things that the audit of Hino's trackers asked for.

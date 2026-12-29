@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { cacheInfo, createClient, type RequestHook, ToriokiError } from '../src/index.js'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
+import { cacheInfo, createClient, type ReadyCall, type RequestHook, ToriokiError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
 const json = (value: unknown, init?: ResponseInit) => Response.json(value, init)
@@ -282,6 +282,92 @@ describe('an answer without a content type', () => {
     const kept = await api.raw('/a')
     expect(kept.cached).toBe(true)
     expect(kept.headers.has('content-type')).toBe(false)
+  })
+})
+
+describe('a call that is ready to be sent', () => {
+  interface Todo {
+    id: number
+  }
+  const list = (): ReadyCall<Todo[]> => ({
+    url: '/todos',
+    method: 'GET',
+    headers: { accept: 'application/json' },
+  })
+  const setup = () => {
+    const requests: Request[] = []
+    const api = createClient({
+      baseURL: 'http://test',
+      cache: { shared: false, staleTime: 60_000 },
+      fetch: async (request) => {
+        requests.push(request)
+        return Response.json([{ id: requests.length }])
+      },
+    })
+    return { api, requests }
+  }
+
+  it('is sent as it is, typed by what it carries, and is read by the same call', async () => {
+    const { api, requests } = setup()
+    const todos = await api.send(list())
+    expectTypeOf(todos).toEqualTypeOf<Todo[]>()
+    expect(todos).toEqual([{ id: 1 }])
+    expect(requests[0]!.headers.get('accept')).toBe('application/json')
+
+    const known = api.known(list())
+    expectTypeOf(known?.data).toEqualTypeOf<Todo[] | undefined>()
+    expect(known?.data).toEqual([{ id: 1 }])
+    expect((await api.peek(list()))?.data).toEqual([{ id: 1 }])
+    expect(await api.set(list(), [{ id: 9 }])).toBe(true)
+    // @ts-expect-error: not what the call answers with.
+    await api.set(list(), 'text', { cache: false })
+    expect(await api.send(list())).toEqual([{ id: 9 }])
+    api.forget(list())
+    expect(api.known(list())).toBeUndefined()
+    expect(requests).toHaveLength(1)
+  })
+
+  it('takes options over its own, with the headers and the query joined', async () => {
+    const { api, requests } = setup()
+    const add = {
+      ...list(),
+      method: 'POST',
+      body: '{"a":1}',
+      headers: { 'content-type': 'application/json' },
+    }
+    await api.send({ ...add, query: { a: 1 } }, { headers: { 'x-one': '1' }, query: { b: 2 } })
+    await api.send(add, { headers: () => ({ 'x-one': '2' }) })
+    await api.send(add, { headers: new Headers({ 'content-type': 'text/plain' }) })
+    const sent = requests.map((one) => [one.headers.get('content-type'), one.headers.get('x-one')])
+    expect(sent).toEqual([
+      ['application/json', '1'],
+      ['application/json', '2'],
+      ['text/plain', null],
+    ])
+    expect(requests[0]!.url).toBe('http://test/todos?a=1&b=2')
+    expect(await requests[0]!.text()).toBe('{"a":1}')
+  })
+
+  it('drops as a write does, and rejects as any call does', async () => {
+    const { api } = setup()
+    await api.send(list())
+    await api.send({ url: '/todos', method: 'POST' })
+    expect(api.known(list())).toBeUndefined()
+    const refused = createClient({
+      baseURL: 'http://test',
+      fetch: async () => new Response(null, { status: 403 }),
+      mapError: (error) => new Error(`mapped ${(error as ToriokiError).status}`),
+    })
+    await expect(refused.send({ url: '/todos', method: 'POST' })).rejects.toThrow('mapped 403')
+  })
+
+  it('is not taken for a `Request`, whose `url` is not a field of its own', async () => {
+    const { api, requests } = setup()
+    await api.set('/todos', [{ id: 5 }])
+    const request = new Request('http://test/todos', { headers: { accept: 'text/plain' } })
+    expect((await api.peek(request))?.data).toEqual([{ id: 5 }])
+    expect(api.known(request)).toBeUndefined()
+    expect(requests).toHaveLength(0)
   })
 })
 

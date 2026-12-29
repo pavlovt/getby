@@ -2,7 +2,14 @@ import { failureOf, type ParseOptions, parseAnswer, type ResponseType } from './
 import { cacheInfo, type Entry } from './cache.js'
 import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
-import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
+import {
+  createFetcher,
+  type Fetcher,
+  type FetchInput,
+  type FetchOptions,
+  joinHeaders,
+  type Place,
+} from './fetch.js'
 import { createMemory, type Dehydrated, type Known, type Memory, REFUSALS } from './memory.js'
 import { finished } from './network.js'
 import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } from './typed.js'
@@ -86,8 +93,25 @@ export interface Kept<T = unknown> {
   storedAt: number
 }
 
+/**
+ * A call that is ready to be sent, as another typed client gives it, such as the `request()` of
+ * Hino's client: where it goes, with its options. `~data` is never there. It carries the type of the answer.
+ */
+export type ReadyCall<T = unknown> = ClientOptions & {
+  /** Where the call goes. */
+  url: string | URL
+  /** The type of the answer, for the compiler only. */
+  '~data'?: T
+}
+
 /** What a client has beside its calls, whether it knows its API or not. */
 interface Tools {
+  /**
+   * Sends a call that another typed client made, and gives the parsed body, typed by the call:
+   * `await api.send(client.todos.create.request({ body: { title } }))`. The `options` are over those
+   * of the call. Their headers and their query are joined with the call's.
+   */
+  send<T = unknown>(call: ReadyCall<T>, options?: ClientOptions): Promise<T>
   /** The caching fetch: a `Response`, whatever its status. */
   fetch: Fetcher['fetch']
   /**
@@ -106,7 +130,7 @@ interface Tools {
   read<T = unknown>(entry: Entry, options?: ClientOptions): Promise<T>
   subscribe(listener: Listener): () => void
   /** Makes the client forget what it knows of a call. The store is not touched. */
-  forget(url: FetchInput, options?: ClientOptions): void
+  forget(url: FetchInput | ReadyCall, options?: ClientOptions): void
   /**
    * The answers the client knows, as plain data: what a server gives the page it has rendered.
    * It throws on a client whose cache is shared between visitors.
@@ -143,17 +167,23 @@ export interface Client extends Call, Tools {
   raw: Raw
   /** What is kept for a call, however old. It never makes a request. The `onRequest` hooks run, as for a call. */
   peek<T = unknown>(url: FetchInput, options?: ClientOptions): Promise<Kept<T> | undefined>
+  /** The same for a call that is ready to be sent, typed by it. */
+  peek<T = unknown>(call: ReadyCall<T>, options?: ClientOptions): Promise<Kept<T> | undefined>
   /**
    * Writes an answer by hand, as a call is to give it: no `onResponse` hook runs on it. The
    * `onRequest` hooks run, as for a call. False when the call is not one that is cached.
    */
   set(url: FetchInput, value: unknown, options?: ClientOptions): Promise<boolean>
+  /** The same for a call that is ready to be sent: the value has the type of its answer. */
+  set<T = unknown>(call: ReadyCall<T>, value: NoInfer<T>, options?: ClientOptions): Promise<boolean>
   /**
    * What the client knows of a call at once, without a read of the store: the parsed answer of an
    * earlier call that was cached, or one that `hydrate()` gave. Nothing on a client whose cache
    * is shared between visitors. It makes no request and never throws.
    */
   known<T = unknown>(url: FetchInput, options?: ClientOptions): Known<T> | undefined
+  /** The same for a call that is ready to be sent, typed by it. */
+  known<T = unknown>(call: ReadyCall<T>, options?: ClientOptions): Known<T> | undefined
   /** The same store, events and switch, with these defaults over the present ones. */
   create(defaults?: ClientOptions): Client
 }
@@ -358,6 +388,29 @@ const carried = (data: unknown) =>
     data instanceof ArrayBuffer
   )
 
+/** A `Request` has a `url` too, and not as a field of its own: it is a getter of its class. */
+const isReady = (input: FetchInput | ReadyCall): input is ReadyCall =>
+  typeof input === 'object' && Object.hasOwn(input, 'url')
+
+/**
+ * The URL and the options of a call, however it is given. A call without options of its own beside it
+ * is named as a query of the same source is, so that both read one answer.
+ */
+function split(
+  input: FetchInput | ReadyCall,
+  options?: ClientOptions,
+): [url: FetchInput, options: ClientOptions | undefined] {
+  if (!isReady(input)) return [input, options]
+  const { url, '~data': _, ...call } = input
+  if (!options) return [url, call]
+  const joined: ClientOptions = { ...call, ...options }
+  // Not those of the call replaced: a body that is text already would lose its `content-type`.
+  const headers = joinHeaders(call.headers, options.headers)
+  if (headers !== undefined) joined.headers = headers
+  if (call.query && options.query) joined.query = { ...call.query, ...options.query }
+  return [url, joined]
+}
+
 function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   // Each client has its own: one made with `create()` has other defaults, and may be another visitor's.
   // A client whose cache is shared has none: nothing says whose an answer is before its key is known.
@@ -469,10 +522,12 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     put: write('PUT'),
     patch: write('PATCH'),
     raw,
+    send: <T>(ready: ReadyCall<T>, options?: ClientOptions) => call<T>(...split(ready, options)),
     fetch: fetcher.fetch,
     invalidate: fetcher.invalidate,
 
-    async peek<T>(url: FetchInput, options: ClientOptions = {}): Promise<Kept<T> | undefined> {
+    async peek<T>(input: FetchInput | ReadyCall, given?: ClientOptions): Promise<Kept<T> | undefined> {
+      const [url, options = {}] = split(input, given)
       const found = await fetcher.peek(url, options)
       if (!found) return undefined
       const { request } = cacheInfo(found.response)!
@@ -485,7 +540,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       }
     },
 
-    async set(url: FetchInput, value: unknown, options?: ClientOptions) {
+    async set(input: FetchInput | ReadyCall, value: unknown, given?: ClientOptions) {
+      const [url, options] = split(input, given)
       const body = JSON.stringify(value)
       const answer =
         body === undefined
@@ -514,8 +570,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       return () => void listeners.delete(mine)
     },
 
-    known: (url: FetchInput, options?: ClientOptions) => memory?.known(url, options),
-    forget: (url: FetchInput, options?: ClientOptions) => memory?.forget(url, options),
+    known: (url: FetchInput | ReadyCall, options?: ClientOptions) => memory?.known(...split(url, options)),
+    forget: (url: FetchInput | ReadyCall, options?: ClientOptions) => memory?.forget(...split(url, options)),
 
     dehydrate(): Dehydrated {
       if (!memory) throw new TypeError(SHARED)

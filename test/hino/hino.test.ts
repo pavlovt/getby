@@ -82,15 +82,16 @@ describe('a call that Hino gives with `request()`', () => {
         },
         cache: { shared: false, staleTime: 60_000 },
       })
-    // As a query does with its source.
-    const { url, ...call } = calls.todos.list.request()
     const server = client()
-    await server(url, call)
+    const sent = await server.send(calls.todos.list.request())
+    expectTypeOf(sent).toEqualTypeOf<Awaited<ReturnType<typeof calls.todos.list>>>()
 
     const browser = client()
     browser.hydrate(server.dehydrate())
     const todos = createQuery(() => () => {})(browser, () => calls.todos.list.request())
     expect(todos.current).toHaveLength(1)
+    // And what the client knows of the call is read with the call itself.
+    expect(browser.known(calls.todos.list.request())?.data).toEqual(sent)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(asked).toBe(1)
   })

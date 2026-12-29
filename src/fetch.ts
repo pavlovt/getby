@@ -509,6 +509,24 @@ function addHeaders(to: Headers, from: HeaderValues | undefined): void {
   }
 }
 
+/** The headers of `second` over those of `first`, as one source. Two plain objects stay one. */
+export function joinHeaders(
+  first: HeadersSource | undefined,
+  second: HeadersSource | undefined,
+): HeadersSource | undefined {
+  if (!first || !second) return second ?? first
+  const plain = (value: HeadersSource) =>
+    typeof value === 'object' && !(value instanceof Headers) && isPlain(value) && !Array.isArray(value)
+  if (plain(first) && plain(second)) return { ...(first as object), ...(second as object) }
+  return async () => {
+    const headers = new Headers()
+    for (const source of [first, second]) {
+      addHeaders(headers, typeof source === 'function' ? await source() : source)
+    }
+    return headers
+  }
+}
+
 const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
 
 /**

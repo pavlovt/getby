@@ -1897,3 +1897,18 @@ Done on 2026-12-29: a review by Opus, and five programs written by a Sonnet agen
 - **Also fixed from the writer's report:** the SDK sample retried on neither side and kept every call of
   the SDK; the tool sample gave "Error 200" for a body that could not be read.
 
+## Asked for by the audit of the apps
+
+Built on 2026-12-29 by Opus, from section 2 of `AUDIT-APPS.md` in Hino's repository, after 0.25.0. The numbers in
+brackets are the audit's.
+
+### A call that is ready to be sent (7)
+
+- **`api.send(call, options?)` and not an overload of `api()`:** a `Request` has a `url` too. The readers and
+  `set` take the call in place of the URL, as nothing is sent there and one more name for each says nothing.
+  What tells them apart at run time is that `url` is a field of the object itself: of a `Request` it is a
+  getter of its class.
+- **The headers and the query of `options` are joined with those of the call.** Replaced, a body that is
+  text already would lose its `content-type`.
+- **Left out:** the form for `raw`, `keyOf` and `where`, which no app asked for, and for the readers of a
+  client that knows its API: its paths give the types already. `send` is there for it too.
