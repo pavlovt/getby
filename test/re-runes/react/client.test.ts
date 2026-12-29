@@ -3,7 +3,7 @@ import { useFactory } from '@re-runes/react'
 import { createElement, type FunctionComponent, StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
-import { action, query, stream } from '../../../src/re-runes/react.js'
+import * as own from '../../../src/re-runes/react.js'
 import type {
   Action,
   OpenStream,
@@ -15,7 +15,6 @@ import type {
 } from '../../../src/reactive.js'
 import {
   type AnyStream,
-  contract,
   type Entry,
   type Options,
   type Row,
@@ -24,7 +23,10 @@ import {
   setup,
 } from '../../contract.js'
 import { complaints, render } from '../../support/react.js'
+import { either } from '../bound.js'
 import { chosen, makeShared, shared, state, watch } from './state.rune.js'
+
+const { action, query, stream, contract } = either(own)
 
 // A component reads a query that it keeps with `useFactory`, as a component of an app does.
 function Reads({ make, note }: { make: () => Query<any>; note: (query: Query<any>) => void }) {

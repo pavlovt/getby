@@ -2142,8 +2142,8 @@ export const add = action(async (title: string) => {
   `send(call, { signal })`, and its `fetchClient()` is the one for plain `fetch`. torioki is one client of that
   contract. Nothing here is built for axios or ky. `fetchClient` has no writes that drop a path: the user agreed
   on 2026-12-29 that a cache which hears its writes is torioki's to be.
-- **The peer range of the three `@re-runes/*` packages goes to `>=0.16.0`** in step 42, agreed by the user on
-  2026-12-29. It ends 0.14 and 0.15 of re-runes for these entries.
+- **The peer range of the three `@re-runes/*` packages goes to `>=0.17.0`** in step 42, agreed by the user on
+  2026-12-29. It ends 0.14 to 0.16 of re-runes for these entries.
 - **No client that is registered for the whole app**, and so no `query(() => '/todos')` straight from the
   entry: it would be a value of the module, which a server shares between visitors, and a typed client would
   lose the type of its paths.
@@ -2175,9 +2175,28 @@ As before: every step ends with `pnpm test`, `pnpm typecheck` and `pnpm lint` pa
 
 | # | Step | Model | Done when |
 |---|---|---|---|
-| 41 | **`bind` for `query`, `action` and `stream`.** In `src/re-runes/react.ts`, `vue.ts` and `angular.ts`, with the types of each without the first argument: the path of a typed client still says the type of the answer, and an error of the compiler still names what a source may be. It needs nothing new of re-runes, so it comes before re-runes' M64. `docs/re-runes.md` shows it first, and `query(api, …)` after it. | Sonnet, high: the overloads of `CreateQuery` are where it goes wrong. | The cases of `test/contract.ts` pass through `bind(api)` with the three entries, in React also in `StrictMode`. Type tests: a typed client, a typed call of Hino, `initial`, `select`. A wrong path fails with the message it has today. A minor version, 0.26.0. |
-| 42 | **`resource` of `bind`.** On `bindResource` of re-runes 0.16.0: `send` is the call of the client with the signal, and `follow` is `api.subscribe`, which marks the resource old for a drop whose tags are those of the call that is shown (`api.where`), with `except` read as a query reads it. Each point of "Open" above is decided, with its reason under "Choices made in step 42". The peer range of the three `@re-runes/*` packages goes to `>=0.16.0`. | Fable, high: it joins two caches, and the rule for a server is the one that must not fail. | Tests in the three frameworks: a write through the client is shown with no `refetch()`; no listener is left after the last reader, and `StrictMode` makes one; a drop that came while nobody read is seen by the next reader; a `set` makes no request without end; `when`, `begin()`, `for` and a `resourceGroup` work as in re-runes. On a server, two visitors at once never see each other's answer. A minor version, with a line that begins with **Changed:** for the peer range. |
+| 41 | **`bind` for `query`, `action` and `stream`.** In `src/re-runes/react.ts`, `vue.ts` and `angular.ts`, with the types of each without the first argument: the path of a typed client still says the type of the answer, and an error of the compiler still names what a source may be. It needs nothing new of re-runes, so it comes before re-runes' M64. `docs/re-runes.md` shows it first, and `query(api, …)` after it. | Sonnet, high: the overloads of `CreateQuery` are where it goes wrong. | The cases of `test/contract.ts` pass through `bind(api)` with the three entries, in React also in `StrictMode`. Type tests: a typed client, a typed call of Hino, `initial`, `select`. A wrong path fails with the message it has today. A minor version, 0.27.0. |
+| 42 | **`resource` of `bind`.** On `bindResource` of re-runes 0.17.0: `send` is the call of the client with the signal, and `follow` is `api.subscribe`, which marks the resource old for a drop whose tags are those of the call that is shown (`api.where`), with `except` read as a query reads it. Each point of "Open" above is decided, with its reason under "Choices made in step 42". The peer range of the three `@re-runes/*` packages goes to `>=0.17.0`. | Fable, high: it joins two caches, and the rule for a server is the one that must not fail. | Tests in the three frameworks: a write through the client is shown with no `refetch()`; no listener is left after the last reader, and `StrictMode` makes one; a drop that came while nobody read is seen by the next reader; a `set` makes no request without end; `when`, `begin()`, `for` and a `resourceGroup` work as in re-runes. On a server, two visitors at once never see each other's answer. A minor version, with a line that begins with **Changed:** for the peer range. |
 | 43 | **The examples and the docs.** The three apps of `examples/re-runes` name the client once, in an `api.ts`, and one page of each shows a bound `resource` beside a `query`. `docs/re-runes.md`: "With resource" is rewritten, with what each of the two has that the other has not. `docs/versions.md`: `bind` is part of what 1.0 freezes. `docs/limits.md`, `docs/examples.md`, `docs/llms.txt`, the website. | Sonnet, medium. | The browser test of `examples/re-runes` passes in the three apps. The samples compile. The live pages show it. What was awkward is listed here, as for step 12. |
 | 44 | **Review.** An independent read of steps 41 and 42: an answer of one visitor that a bound resource keeps for the next, a listener or a request that stays when nothing reads, a resource and a `set` that ask in turn without end, a drop that is missed between two readers, an option that reaches both the call and the resource. | Opus, high. | A list of real problems, or none. Sonnet, high, fixes each with a test that fails first. A problem of design goes back to Fable. |
 
-The order, over both repositories: 41, then M64 of re-runes (released as 0.16.0), then 42, 43 and 44.
+The order, over both repositories: 41, then M64 of re-runes (released as 0.17.0), then 42, 43 and 44.
+
+re-runes released its 0.16.0 and torioki its 0.26.0 for other work on 2026-12-29, after this was written, so
+the versions above are the next ones: 0.17.0 of re-runes and 0.27.0 here.
+
+### Built in step 41
+
+Built on 2026-12-29 by Fable, as the user asked for every step; 0.27.0.
+
+- **`createBind(query, action, stream)` in `src/reactive.ts`** makes the `bind` of an entry, so the three
+  entries have one line each and an entry that comes gets it the same way.
+- **The types are written out**, as `BoundQuery`, `BoundAction` and `BoundStream`: no type of TypeScript takes
+  the first argument off a function with several signatures. `BoundQuery` has those of `CreateQuery` in the
+  same order.
+- **A type that is named is refused for a client that knows its API**, as `query<Todo[]>(api, …)` is: those
+  signatures of `CreateQuery` take a `Client`, and here their source is `never` for any other (`Named`).
+- **The contract runs twice in each entry**, once through `bind(api)` (`test/re-runes/bound.ts`), in React also
+  in `StrictMode`. The types are in `test/bind.test.ts`.
+- **`scripts/check-samples.mjs`** writes the `api.ts` of an app beside the samples, so that a rune file that
+  imports `./api.ts` is checked, and counts `const { query } = …` as a declaration.

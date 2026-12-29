@@ -2,7 +2,7 @@ import '../page.js'
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, h, watchEffect } from 'vue'
 import type { Client } from '../../../src/index.js'
-import { action, query, stream } from '../../../src/re-runes/vue.js'
+import * as own from '../../../src/re-runes/vue.js'
 import type {
   OpenStream,
   Query,
@@ -11,17 +11,12 @@ import type {
   Stream,
   StreamOptions,
 } from '../../../src/reactive.js'
-import {
-  type AnyStream,
-  chat,
-  contract,
-  type Options,
-  type Seen,
-  type SeenStream,
-  setup,
-} from '../../contract.js'
+import { type AnyStream, chat, type Options, type Seen, type SeenStream, setup } from '../../contract.js'
 import { component, mount } from '../../support/vue.js'
+import { either } from '../bound.js'
 import { chosen, makeShared, shared, state } from './state.rune.js'
+
+const { action, query, stream, contract } = either(own)
 
 contract('torioki/re-runes/vue', () => ({
   state,

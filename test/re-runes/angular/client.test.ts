@@ -3,7 +3,7 @@ import '@angular/compiler'
 import { createEnvironmentInjector, effect, runInInjectionContext } from '@angular/core'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
-import { action, query, stream } from '../../../src/re-runes/angular.js'
+import * as own from '../../../src/re-runes/angular.js'
 import type {
   OpenStream,
   Query,
@@ -15,7 +15,6 @@ import type {
 import {
   type AnyStream,
   chat,
-  contract,
   type Options,
   type Row,
   type Seen,
@@ -23,7 +22,10 @@ import {
   setup,
 } from '../../contract.js'
 import { application, component, mount } from '../../support/angular.js'
+import { either } from '../bound.js'
 import { chosen, makeShared, shared, state } from './state.rune.js'
+
+const { action, query, stream, contract } = either(own)
 
 const app = await application()
 afterAll(() => app.destroy())

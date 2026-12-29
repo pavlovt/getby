@@ -1882,3 +1882,100 @@ export const createHookStream = (<Input, Value>(
     reset: made.reset,
   }
 }) as CreateHookStream
+
+/**
+ * The `query` of `bind(api)`: that of the entry, with its client given once. The signatures are
+ * those of `CreateQuery` without their first argument, in the same order and for the same reason.
+ */
+export interface BoundQuery<A extends Client | TypedClient<any>, More = unknown> {
+  /**
+   * With a client that knows its API, the path that the source gives says the type of the answer.
+   * With any other client it is the type that the source carries, that of `initial`, or `unknown`.
+   */
+  <const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
+    source: () => S,
+    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I } & More,
+  ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
+  <const S extends SourceOf<A>, R>(
+    source: () => S,
+    options: SelectOptions<Held<A, S, undefined>, R> & { initial: R } & More,
+  ): Query<Held<A, S, undefined>, R>
+  <const S extends SourceOf<A>, R>(
+    source: () => S,
+    options: SelectOptions<Held<A, S, undefined>, R> & More,
+  ): Query<Held<A, S, undefined>, R | undefined>
+  <T, R>(
+    source: () => Named<A, TypedSource<T>>,
+    options: SelectOptions<T, R> & { initial: R } & More,
+  ): Query<T, R>
+  <T, R>(source: () => Named<A, TypedSource<T>>, options: SelectOptions<T, R> & More): Query<T, R | undefined>
+  <T, R>(
+    source: () => Named<A, QuerySource>,
+    options: SelectOptions<T, R> & { initial: R } & More,
+  ): Query<T, R>
+  <T, R>(source: () => Named<A, QuerySource>, options: SelectOptions<T, R> & More): Query<T, R | undefined>
+  <T>(source: () => Named<A, TypedSource<T>>, options: QueryOptions<T> & { initial: T } & More): Query<T, T>
+  <T>(source: () => Named<A, TypedSource<T>>, options?: QueryOptions<T> & More): Query<T>
+  <T>(source: () => Named<A, QuerySource>, options: QueryOptions<T> & { initial: T } & More): Query<T, T>
+  <T = unknown>(source: () => Named<A, QuerySource>, options?: QueryOptions<T> & More): Query<T>
+  <const S extends SourceOf<A>, I extends InitialOf<A, S> = undefined>(
+    source: () => S,
+    options?: Omit<QueryOptions<Held<A, S, I>>, 'initial'> & { initial?: I } & More,
+  ): Query<Held<A, S, I>, [I] extends [undefined] ? Held<A, S, I> | undefined : Held<A, S, I>>
+}
+
+/**
+ * A source of a query whose type is named, as `query<Todo[]>(…)`. Those signatures of `query(api, …)`
+ * take a client that does not know its API, so with one that does they take nothing here either.
+ */
+type Named<A, Source> = A extends Client ? Source : never
+
+/** The `action` of `bind(api)`: `action((title: string) => api.post('/todos', { title }))`. */
+export type BoundAction<A extends Client | TypedClient<any>> = <Input = void, Out = unknown>(
+  write: (input: Input, api: A) => Out | PromiseLike<Out>,
+) => Action<Input, Out>
+
+/** The `stream` of `bind(api)`: that of the entry, with its client given once. */
+export interface BoundStream<More = unknown> {
+  <Input = void, Part = unknown, Value = Part[]>(
+    open: OpenStream<Input, Part>,
+    options: StreamOptions<Part, Value> & {
+      initial: Value
+      reduce: (value: Value, part: Part) => Value
+    } & More,
+  ): Stream<Input, Value>
+  <Input = void, Part = unknown>(
+    open: OpenStream<Input, Part>,
+    options?: { initial?: Part[]; reduce?: undefined } & More,
+  ): Stream<Input, Part[]>
+}
+
+/** What `bind(api)` gives: the `query`, `action` and `stream` of the entry, of that client. */
+export interface Bound<A extends Client | TypedClient<any>, More = unknown> {
+  /** `query(() => '/todos')`: as `query(api, () => '/todos')` of the entry. */
+  query: BoundQuery<A, More>
+  /** `action((title: string) => api.post('/todos', { title }))`: as `action(api, …)` of the entry. */
+  action: BoundAction<A>
+  /** `stream((question: string, signal) => open(question, signal))`: as `stream(api, …)` of the entry. */
+  stream: BoundStream<More>
+}
+
+/** The `bind` of an entry: `export const { query, action, stream } = bind(api)`. */
+export type Bind<More = unknown> = <A extends Client | TypedClient<any>>(api: A) => Bound<A, More>
+
+/**
+ * Makes `bind` for an entry, of its `query`, `action` and `stream`. What it gives is made once for
+ * a client, so that a file exports it and the rune files of an app name no client.
+ */
+export function createBind<More = unknown>(
+  query: CreateQuery<More>,
+  action: CreateAction,
+  stream: CreateStream<More>,
+): Bind<More> {
+  type Loosely = (...given: unknown[]) => never
+  return (api) => ({
+    query: ((...given: unknown[]) => (query as Loosely)(api, ...given)) as BoundQuery<typeof api, More>,
+    action: (write) => action(api, write),
+    stream: ((...given: unknown[]) => (stream as Loosely)(api, ...given)) as BoundStream<More>,
+  })
+}

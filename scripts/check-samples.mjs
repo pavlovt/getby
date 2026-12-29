@@ -16,6 +16,16 @@ writeFileSync(
   pathsSource({ paths: Object.fromEntries(shown.map((path) => [`/api/${path}`, {}])) }),
 )
 
+// And the file in which an app with re-runes names its client once, which a rune file imports.
+writeFileSync(
+  `${dir}/api.ts`,
+  `import { createClient } from 'torioki'
+import { bind } from 'torioki/re-runes/react'
+export const api = createClient({ baseURL: '/api' })
+export const { query, action, stream } = bind(api)
+`,
+)
+
 const files = [
   'README.md',
   ...readdirSync('docs')
@@ -78,7 +88,7 @@ samples.forEach(({ name: file, code: sample, file: page, wrong }) => {
     .filter(([name]) => {
       // Not `\b`, which there is none of before the `$` of `$state`.
       const own = `(?<![\\w$])${name.replace('$', '\\$')}(?![\\w$])`
-      return !new RegExp(`(const|let|function|import\\s*\\{[^}]*)\\s*${own}`).test(sample)
+      return !new RegExp(`(const|let|function|(?:import|const|let)\\s*\\{[^}]*)\\s*${own}`).test(sample)
     })
     .map(([name, type]) => `declare const ${name}: ${type}`)
     .join('\n')
@@ -95,6 +105,9 @@ const settings = (up, include) =>
     extends: `${up}tsconfig.json`,
     compilerOptions: {
       jsx: 'react-jsx',
+      // A sample imports a file of its app as it is named there: `./api.ts`.
+      allowImportingTsExtensions: true,
+      noEmit: true,
       paths: Object.fromEntries(
         [
           '',

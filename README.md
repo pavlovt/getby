@@ -296,7 +296,8 @@ export const todos = resource(
 ```
 
 `torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()` and `action()`
-for rune files: a source reads `$state`, and a component renders again with it
+for rune files: a source reads `$state`, and a component renders again with it. `bind(api)` gives them for one
+client, so that a rune file names none
 ([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
 
 ## Streams
@@ -322,10 +323,10 @@ There are no dependencies.
 | Entry | Minified and gzipped |
 |---|---|
 | `torioki` | 15.5 kB |
-| `torioki/reactive` | 6.6 kB |
+| `torioki/reactive` | 6.7 kB |
 | `torioki/browser` | 3.8 kB |
 | `torioki/svelte` | 6.3 kB |
-| `torioki/re-runes/react` | 6.4 kB |
+| `torioki/re-runes/react` | 6.5 kB |
 | `torioki/re-runes/vue` | 6.4 kB |
 | `torioki/re-runes/angular` | 6.4 kB |
 | `torioki/sveltekit` | 15.2 kB |

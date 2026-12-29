@@ -4,7 +4,14 @@
  */
 import { createSubscriber } from '@re-runes/vue/reactivity'
 import { getCurrentScope, onScopeDispose } from 'vue'
-import { type CreateStream, createAction, createQuery, createStream, type Stream } from '../reactive.js'
+import {
+  type CreateStream,
+  createAction,
+  createBind,
+  createQuery,
+  createStream,
+  type Stream,
+} from '../reactive.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -15,6 +22,11 @@ const SERVER = typeof document === 'undefined'
 
 export type {
   Action,
+  Bind,
+  Bound,
+  BoundAction,
+  BoundQuery,
+  BoundStream,
   CreateAction,
   CreateQuery,
   CreateStream,
@@ -54,3 +66,9 @@ export const stream = ((...given: unknown[]) => {
   if (getCurrentScope()) onScopeDispose(made.stop)
   return made
 }) as CreateStream
+
+/**
+ * The three above for one client, named once: `export const { query, action, stream } = bind(api)` in a
+ * file of the app, and a rune file writes `query(() => '/todos')`.
+ */
+export const bind = createBind(query, action, stream)
