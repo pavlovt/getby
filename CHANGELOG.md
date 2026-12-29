@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.26.0 (not released)
+## 0.26.0
 
 What an audit of the apps that use torioki asked for, and a leak between two accounts that is fixed.
 

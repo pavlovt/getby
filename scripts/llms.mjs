@@ -18,7 +18,9 @@ export const TAGLINE =
   'An HTTP client built on fetch, for the browser and the server, with a cache inside it.'
 
 export const plain = (markdown) => markdown.replaceAll('`', '')
-export const markdownOf = (name) => read(name === 'changelog' ? 'CHANGELOG.md' : `docs/${name}.md`)
+// The changelog is beside docs/, and the pages are not: its links lose the folder.
+export const markdownOf = (name) =>
+  name === 'changelog' ? read('CHANGELOG.md').replace(/\]\(docs\/([\w-]+\.md)/g, ']($1') : read(`docs/${name}.md`)
 
 /** The lists of docs/README.md: the order of everything that is made from the docs. */
 export function sections() {

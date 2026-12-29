@@ -42,7 +42,7 @@ export function Todos() {
 }
 ```
 
-In Vue and Angular the rune file is the same, with `@re-runes/vue` and `torioki/re-runes/vue`, or `@re-runes/angular` and `torioki/re-runes/angular`. [`examples/re-runes`](https://github.com/pavlovt/torioki/tree/v0.25.0/examples/re-runes) has all three.
+In Vue and Angular the rune file is the same, with `@re-runes/vue` and `torioki/re-runes/vue`, or `@re-runes/angular` and `torioki/re-runes/angular`. [`examples/re-runes`](https://github.com/pavlovt/torioki/tree/v0.26.0/examples/re-runes) has all three.
 
 ### An answer that comes in parts
 
