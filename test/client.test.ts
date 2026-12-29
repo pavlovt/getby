@@ -1,9 +1,11 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import {
   type CacheOptions,
+  type Client,
   type ClientOptions,
   cacheInfo,
   createClient,
+  memoryStore,
   type ReadyCall,
   type RequestHook,
   ToriokiError,
@@ -380,7 +382,7 @@ describe('a call that is ready to be sent', () => {
 })
 
 describe('a call that is sent as another account', () => {
-  const setup = (cache: CacheOptions = {}, headers = {}) => {
+  const setup = (cache: CacheOptions = {}, headers: ClientOptions['headers'] = {}) => {
     const asked: string[] = []
     const api = createClient({
       baseURL: 'http://test',
@@ -407,6 +409,9 @@ describe('a call that is sent as another account', () => {
       'another request of a hook',
       { onRequest: ({ request }) => new Request(request, { headers: { cookie: 'bob' } }) },
     ],
+    ['an empty `scope` beside it', { headers: { cookie: 'bob' }, cache: { scope: '' } }],
+    ['`null` for a `scope`', { headers: { cookie: 'bob' }, cache: { scope: null as never } }],
+    ['a `scope` that finds nobody', { headers: { cookie: 'bob' }, cache: { scope: () => undefined } }],
   ]
 
   it.each(asBob)('is not the client\u2019s: %s', async (_, options) => {
@@ -435,6 +440,18 @@ describe('a call that is sent as another account', () => {
     // The same credential, said again, is the client's.
     expect(await api('/me', { headers: { authorization: 'service' } })).toBe('service')
     expect(asked).toHaveLength(3)
+  })
+
+  it('is one whose own hook gives a request with other `credentials`', async () => {
+    const { api, asked } = setup()
+    const omit: ClientOptions = {
+      onRequest: ({ request }) => new Request(request, { credentials: 'omit' }),
+    }
+    expect(await Promise.all([api('/me', omit), api('/me')])).toEqual(['nobody', 'ann'])
+    expect(await api('/me')).toBe('ann')
+    expect(await api('/me', omit)).toBe('nobody')
+    expect(asked).toHaveLength(2)
+    expect(JSON.stringify(api.dehydrate())).not.toContain('nobody')
   })
 
   it('does not put a credential into a key, and leaves the keys of all other calls as they were', async () => {
@@ -472,6 +489,136 @@ describe('a call that is sent as another account', () => {
     const hook: ClientOptions = { onRequest: ({ request }) => request.headers.set('cookie', 'bob') }
     await expect(api('/me', hook)).rejects.toMatchObject({ status: 403 })
     expect(api.dehydrate().failures).toBeUndefined()
+  })
+
+  describe('through a client of `create()`', () => {
+    const omit = { credentials: 'omit' } as const
+    const layers: [string, ClientOptions, string][] = [
+      ['a cookie', { headers: { cookie: 'bob' } }, 'bob'],
+      ['an authorization', { headers: { authorization: 'bob' } }, 'bob'],
+      ['a function', { headers: async () => ({ cookie: 'bob' }) }, 'bob'],
+      ['`credentials`', omit, 'nobody'],
+      ['a hook', { onRequest: ({ request }) => request.headers.set('cookie', 'bob') }, 'bob'],
+      ['a request of a hook', { onRequest: ({ request }) => new Request(request, omit) }, 'nobody'],
+    ]
+
+    it.each(layers)('shares no answer with the first: %s', async (_, layer, name) => {
+      const { api, asked } = setup()
+      const other = api.create(layer)
+      // Running at the same time, in both orders, and kept.
+      expect(await Promise.all([other('/me'), api('/me')])).toEqual([name, 'ann'])
+      expect(await Promise.all([api('/you'), other('/you')])).toEqual(['ann', name])
+      expect([await api('/me'), await other('/me')]).toEqual(['ann', name])
+      expect(asked).toHaveLength(4)
+      // Written by hand.
+      await other.set('/me', 'theirs')
+      expect([await api('/me'), await other('/me')]).toEqual(['ann', 'theirs'])
+
+      expect(JSON.stringify(api.dehydrate())).not.toMatch(/bob|nobody|theirs/)
+      const { key } = (await other.keyOf('/me'))!
+      const [, id] = /"([0-9a-f]{24})"\]$/.exec(key)!
+      expect(key).not.toContain('bob')
+      for (const one of [api, other]) expect(JSON.stringify(one.dehydrate())).not.toContain(id)
+
+      // A drop reaches both, whichever makes it.
+      await api.invalidate('/me')
+      expect([await other('/me'), await api('/me')]).toEqual([name, 'ann'])
+      await other.post('/me')
+      asked.length = 0
+      expect([await other('/me'), await api('/me')]).toEqual([name, 'ann'])
+      expect(asked).toHaveLength(2)
+    })
+
+    it('goes on through more of them, by the last that has another credential', async () => {
+      const { api, asked } = setup()
+      const bob = api.create({ headers: { cookie: 'bob' } })
+      const keyOf = async (one: Client) => (await one.keyOf('/me'))!.key
+      // Nothing that says who asks: the same account as the one it was made from.
+      const slow = bob.create({ timeout: 1000 }).create({ headers: { accept: 'text/plain' } })
+      const again = slow.create({ headers: { cookie: 'bob' }, credentials: 'same-origin' })
+      const hooked = again.create({ onRequest: ({ request }) => request.headers.set('x-page', '1') })
+      for (const one of [slow, again, hooked]) expect(await keyOf(one)).toBe(await keyOf(bob))
+      const carol = slow.create({ headers: { cookie: 'carol' } })
+      const back = carol.create({ headers: { cookie: null } })
+      const all = [api, bob, carol, back]
+      expect(new Set(await Promise.all(all.map(keyOf))).size).toBe(4)
+      expect(await Promise.all([...all, slow].map((one) => one('/me')))).toEqual([
+        'ann',
+        'bob',
+        'carol',
+        'ann',
+        'bob',
+      ])
+      expect(asked).toHaveLength(4)
+      // One for another purpose than another account shares with the first, as before.
+      expect(await keyOf(api.create({ headers: { accept: 'text/plain' }, retry: 0 }))).toBe(await keyOf(api))
+      // A call as another account has the key of that account, whoever sends it.
+      const as = { headers: { cookie: 'dan' } }
+      expect((await bob.keyOf('/me', as))!.key).toBe((await api.keyOf('/me', as))!.key)
+    })
+
+    it('keeps its key while its token is renewed, and has the first one\u2019s without a token', async () => {
+      const { api } = setup()
+      let token: string | undefined
+      const other = api.create({ headers: () => ({ authorization: token }) })
+      const keyOf = async (one: Client) => (await one.keyOf('/me'))!.key
+      expect(await keyOf(other)).toBe(await keyOf(api))
+      token = 'one'
+      const before = await keyOf(other)
+      expect(before).not.toBe(await keyOf(api))
+      token = 'two'
+      expect(await keyOf(other)).toBe(before)
+      const first = setup({}, () => ({ authorization: token })).api
+      const plain = await keyOf(first)
+      token = 'three'
+      expect(await keyOf(first)).toBe(plain)
+    })
+
+    it('is told by a `scope` of its own, and not by one of the first, also in a store that others read', async () => {
+      const store = memoryStore()
+      const asked: string[] = []
+      /** One process, on a server. */
+      const process = (scope?: CacheOptions['scope']) => {
+        const first = createClient({
+          baseURL: 'http://test',
+          cache: { store, staleTime: 60_000, ...(scope !== undefined && { scope }) },
+          fetch: async (request) => {
+            asked.push(request.headers.get('cookie') ?? 'service')
+            return Response.json(asked.at(-1))
+          },
+        })
+        return {
+          first,
+          bob: first.create({ headers: { cookie: 'bob' } }),
+          empty: first.create({ headers: { cookie: 'bob' }, cache: { scope: '' } }),
+          named: first.create({ headers: { cookie: 'bob' }, cache: { scope: 'user-bob' } }),
+        }
+      }
+      const one = process('tenant')
+      expect(await one.bob('/me')).toBe('bob')
+      expect(await one.first('/me')).toBe('service')
+      expect(await one.bob('/me')).toBe('bob')
+      expect(asked).toEqual(['bob', 'service'])
+      // The safety rule: a store for many keeps nothing of a request with a credential and no `scope`.
+      expect(await one.empty.keyOf('/me')).toBeUndefined()
+
+      // Another process: what the first client and one with a `scope` keep is found, and the rest asked for.
+      asked.length = 0
+      await one.named('/me')
+      const two = process('tenant')
+      expect([await two.first('/me'), await two.named('/me')]).toEqual(['service', 'bob'])
+      expect(asked).toEqual(['bob'])
+      expect(await two.bob('/me')).toBe('bob')
+      expect(asked).toHaveLength(2)
+
+      // A `scope` that sees the request says it for every client.
+      const seen = process((request) => request.headers.get('cookie') ?? undefined)
+      const other = process((request) => request.headers.get('cookie') ?? undefined)
+      expect(await seen.bob('/you')).toBe('bob')
+      asked.length = 0
+      expect(await other.bob('/you')).toBe('bob')
+      expect(asked).toEqual([])
+    })
   })
 })
 

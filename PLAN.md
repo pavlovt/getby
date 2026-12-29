@@ -1974,16 +1974,32 @@ shared one with a fixed `scope`.
 - **A hash, not the value:** a key may lie in Redis or in IndexedDB.
 - **The memory of a client goes by the text of a call,** which does not say what a hook or a function added.
   Such an answer is not remembered. That was a second way for it to reach a page.
-- **Open: `create()`** with a credential shares the store with the first client, as its docs always said. A key for
-  each such client would change with every renewed token, or need a name that is the same in each process.
+- **An empty `scope` says nothing,** nor a function that gives none: it is the scope as it was worked out that counts.
+
+### A client of `create()` as another account
+
+Asked for by an independent review of what was built after 0.25.0; until then the docs said that such a client shares.
+
+- **An id for each client that is made,** at random, and in the key only where the credentials after its layer are not those
+  before it. A hash of the credential would be another key with every renewed token, and a name that is the same in each
+  process cannot be made here. A `scope` is that name.
+- **The last layer that changed the credentials counts,** so a client that is made from such a one and changes nothing
+  has the id of the one above it, and not the key of the first.
+- **A `scope` counts when it is said by that layer or a later one.** One of the first client is of its account. A function and a
+  `key` see the request, and count wherever they are said: `api.create({ headers })` for each request, with a
+  `scope` that reads the header, is how a server uses a store of many.
+- **The id is made when it is first needed:** a worker has no random numbers while a module is loaded.
+- **What it costs** is in the changelog: two such clients of one account do not share, and a store that outlives the process
+  misses after a restart.
 
 ### A session that is renewed while a page is rendered
 
 - **On by default.** Left out, the visitor is signed out days later and nothing says why; both trackers met it
   and wrote the same lines. What speaks against it, a cookie in a page that a cache keeps, is met by what it
   asks for: only a page that was rendered with the visitor's cookie has one, and that page is `private, no-store`.
-- **Only where the cookie that was sent is the visitor's,** compared as text. A call with none is not theirs, and
-  neither is one that led to another origin.
+- **Only where the cookie that was sent is the visitor's,** compared as text, and the only credential. A call with none is not
+  theirs, and neither is one that led to another origin. With an `authorization` beside the cookie, an API may open a
+  session for the account of that.
 - **Next.js has no way:** `cookies()` is read-only in a Server Component. SvelteKit's `event.fetch` does it itself.
 - **Left out:** sending the new cookie with the next calls of the same render. A browser does so, but which
   cookie a `Set-Cookie` replaces needs its `Path` and `Domain`. An API that refuses the old session at once is

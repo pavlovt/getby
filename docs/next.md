@@ -16,6 +16,7 @@ export const serverApi = requestClient({ origin: process.env.ORIGIN ?? 'http://l
 
 - **`origin` is where the server reaches the site itself.** A path is resolved against it. You say it, in a setting of the server: the `Host` of a request is the visitor's word, and torioki does not read it.
 - **The visitor's cookies go to that origin and to no other.** A call to a URL of another origin, or with a `baseURL` elsewhere, is sent without them. Nothing else of the visitor's request is passed on. A `cookie` header that a call sets itself is left as it is.
+- **For another account, such as a service with a token,** make a client from this one: `serverApi().create({ headers: { authorization }, credentials: 'omit' })`. Its answers are kept apart from the visitor's and are not handed over with them. Without `credentials: 'omit'` the visitor's cookie goes along too. See [A call as somebody else](cache.md#a-call-as-somebody-else).
 - **What it keeps is this request's alone.** It needs no `scope`, and a `store` in its options is left out.
 - It takes the other options of `createClient`, such as `headers`. With `openapi-typescript`, `requestClient<paths>(options)` is typed by the paths.
 

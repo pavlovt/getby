@@ -120,6 +120,9 @@ describe('torioki/angular on a server', () => {
     expect(bob).toEqual(['private, no-store', 'theme=dark', 's=bob2', 'seen=bob'])
     const left = ['public, max-age=60', 'theme=dark']
     expect(await headersOf('ann', { headers: { cookie: 'service' } })).toEqual(left)
+    // The visitor's cookie goes along, but the session may be of the account that the other one names.
+    expect(await headersOf('ann', { headers: { authorization: 'Bearer service' } })).toEqual(left)
+    expect(await headersOf('ann', { headers: { 'x-api-key': 'service' } })).toEqual(left)
     expect(await headersOf('ann', { credentials: 'omit' })).toEqual(left)
     expect(await headersOf('ann', {}, false)).toEqual(left)
     expect(route.getSetCookie()).toEqual(['theme=dark'])

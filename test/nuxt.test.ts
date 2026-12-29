@@ -173,6 +173,9 @@ describe('torioki/nuxt on a server', () => {
         ((one: ReturnType<typeof visit>) => void)?,
       ][] = [
         [createClient({ baseURL: '/api', headers: { cookie: 'service' } }), 'ann'],
+        // The visitor's cookie goes along, but the session may be of the account that the other one names.
+        [createClient({ baseURL: '/api', headers: { authorization: 'Bearer service' } }), 'ann'],
+        [createClient({ baseURL: '/api', headers: { 'x-api-key': 'service' } }), 'ann'],
         [createClient({ baseURL: '/api', credentials: 'omit' }), 'ann'],
         [plain, ''],
         [plain, 'ann', { cookies: false }],

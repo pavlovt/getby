@@ -776,6 +776,58 @@ export function contract(name: string, make: () => Entry): void {
       second.unmount()
     })
 
+    it('shows no answer of a client of `create()` that is another account, and hears its writes', async () => {
+      const asked: string[] = []
+      let hold: Promise<void> | undefined
+      const fetch: Fetch = async (request) => {
+        const who = request.headers.get('authorization') ?? 'ann'
+        asked.push(who)
+        await hold
+        return Response.json({ at: who, n: asked.length })
+      }
+      const setupOf = () => {
+        const api = createClient({
+          baseURL: 'http://test',
+          fetch,
+          cache: { shared: false, staleTime: 60_000 },
+        })
+        return { api, service: api.create({ headers: () => ({ authorization: 'service' }) }) }
+      }
+
+      const kept = setupOf()
+      expect(await kept.service('/me')).toMatchObject({ at: 'service' })
+      const first = make().mount<Row>(kept.api, () => '/me')
+      expect(first.last.current).toBeUndefined()
+      expect((await idle(first)).current?.at).toBe('ann')
+      // Stored and written while the query is read: nothing of it is shown.
+      await kept.service('/me', { cache: 'reload' })
+      await kept.service.set('/me', { at: 'service by hand', n: 1 })
+      await tick()
+      expect(first.last.current?.at).toBe('ann')
+      expect(JSON.stringify(kept.api.dehydrate())).not.toContain('service')
+      // What it writes makes the page's answer old.
+      const before = first.last.current!.n
+      await kept.service.post('/me')
+      await vi.waitFor(() => expect(first.last.current?.n).toBeGreaterThan(before))
+      expect((await idle(first)).current?.at).toBe('ann')
+      expect(first.seen.some((seen) => seen.current?.at.startsWith('service'))).toBe(false)
+      first.unmount()
+
+      const running = setupOf()
+      let open = () => {}
+      hold = new Promise((resolve) => {
+        open = resolve
+      })
+      asked.length = 0
+      const theirs = running.service('/me')
+      const second = make().mount<Row>(running.api, () => '/me')
+      await vi.waitFor(() => expect(asked).toHaveLength(2))
+      open()
+      expect(await theirs).toMatchObject({ at: 'service' })
+      expect((await idle(second)).current?.at).toBe('ann')
+      second.unmount()
+    })
+
     it('goes back to what was saved when two changes that overlap both fail', async () => {
       const { api, server } = setup()
       const view = make().mount<Row>(api, () => '/todos')

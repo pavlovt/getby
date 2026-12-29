@@ -87,9 +87,23 @@ await api('/me', { headers: { cookie: other } }) // another answer, kept apart
 ```
 
 - The key has a hash of the credentials, not the credentials. Where the platform has no SHA-256, as on a page that is not served securely, such a call is not cached.
-- A `scope` of the call, a `scope` that is a function and a `key` say whose the answer is, so the key has no hash then.
+- A `scope` of the call, a `scope` that is a function and a `key` say whose the answer is, so the key has no hash then. An empty `scope`, or a function that gives none, says nothing: the hash stays.
 - A drop is by path, and finds the answers of all of them.
-- It is about a call. A client made with `create()` shares the answers of the first, whatever headers it has: for another account make another client, with `createClient`.
+
+The same holds for a client made with `create()` whose `headers`, `credentials` or `onRequest` make it another account than the client it was made from:
+
+```ts
+declare const serviceKey: string
+
+const service = api.create({ headers: { authorization: `Bearer ${serviceKey}` } })
+await service('/me') // its own answer: `api` never gives it, and `service` never gives that of `api`
+```
+
+- Its answers have an id of that client in their key, made at random. So a token that is renewed changes no key, and two clients made for one account do not share.
+- In a [store](stores.md) that lives longer than the process, what it kept is not found after a restart. Give it a `scope` where that matters: `api.create({ headers, cache: { scope: 'service' } })`. A `scope` of the client it was made from is not enough.
+- A client made from it in turn shares its answers, unless that one is another account again.
+- A client that differs in other things, such as `timeout` or an `accept` header, shares the answers of the first.
+- A write through one of them, and `invalidate()`, drops the answers of all.
 
 ## Turning it off
 

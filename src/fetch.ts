@@ -418,10 +418,10 @@ interface Resolved {
   options: FetchOptions
   headers: (HeadersSource | undefined)[]
   hooks: { onRequest: RequestHook[]; onResponse: ResponseHook[]; onError: ErrorHook[] }
-  /** What of it is the client's, and not the call's: how many `headers` and `onRequest` hooks, and the `credentials`. */
-  client: { headers: number; hooks: number; credentials: RequestCredentials | undefined }
-  /** The call says itself whose the answer is, with a `scope` of its own. */
-  scoped: boolean
+  /** For each layer, those of the client first: how many `onRequest` hooks there are up to it, and the `credentials`. */
+  layers: { hooks: number; credentials: RequestCredentials | undefined }[]
+  /** The layer that says whose the answer is, with its `scope`. */
+  scoped: number
   cache: { on: boolean; mode: RequestCache | undefined; options: CacheOptions; explicit: boolean }
 }
 
@@ -437,8 +437,11 @@ interface Body {
 interface Built {
   request: Request
   body: Body
-  /** The call was sent as another than the client is: with credentials of its own, or without the client's. */
-  apart: boolean
+  /**
+   * The last layer that changed the credentials: 0 is the first client, then one for each `create()`,
+   * and one that is not the client's is the call, which was sent as another than the client is.
+   */
+  as: number
 }
 
 /** Gives an error to the `onError` hooks. */
@@ -470,8 +473,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     options: options as FetchOptions,
     headers: [],
     hooks: { onRequest: [], onResponse: [], onError: [] },
-    client: { headers: 0, hooks: 0, credentials: undefined },
-    scoped: false,
+    layers: [],
+    scoped: 0,
     cache: { on: true, mode: undefined, options: {}, explicit: false },
   }
   let query: Query | undefined
@@ -482,15 +485,18 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     resolved.hooks.onRequest.push(...list(layer.onRequest))
     resolved.hooks.onResponse.push(...list(layer.onResponse))
     resolved.hooks.onError.push(...list(layer.onError))
+    const at = resolved.layers.length
+    resolved.layers.push({
+      hooks: resolved.hooks.onRequest.length,
+      credentials: resolved.options.credentials,
+    })
     const { cache } = resolved
     const setting = layer.cache
     if (setting === undefined) return
     if (typeof setting === 'string') cache.mode = setting === 'default' ? undefined : setting
     // Also where the cache stays off: a call that asks for it says that it reads.
-    if (call) {
-      cache.explicit = setting === true || typeof setting === 'object'
-      resolved.scoped = typeof setting === 'object' && setting.scope !== undefined
-    }
+    if (call) cache.explicit = setting === true || typeof setting === 'object'
+    if (typeof setting === 'object' && setting.scope !== undefined) resolved.scoped = at
     // A client with `cache: false` stays off whatever a call says.
     if (call && !cache.on) return
     cache.on = setting !== false
@@ -508,13 +514,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     }
   }
   for (const layer of layers) add(layer, false)
-  resolved.client = {
-    headers: resolved.headers.length,
-    hooks: resolved.hooks.onRequest.length,
-    credentials: resolved.options.credentials,
-  }
   // The headers of a `Request` are over the client's and under those of `init`, as with `fetch`.
-  if (from) resolved.headers.push(from.headers)
+  if (from) add({ headers: from.headers }, true)
   if (init) add(init, true)
   if (query) options.query = query
   delete options.headers
@@ -625,8 +626,12 @@ function extrasOf(options: FetchOptions): Record<string, unknown> | undefined {
   return extras.length > 0 ? Object.fromEntries(extras) : undefined
 }
 
+/** As whom a request is sent, as text. */
+const sentAs = (credentials: RequestCredentials | undefined, headers: Headers) =>
+  `${credentials ?? 'same-origin'}\n${credentialsOf(headers)}`
+
 /** Step 1 without the hooks: the `Request` of a call. */
-async function build(input: FetchInput, resolved: Resolved): Promise<Built> {
+async function build(input: FetchInput, resolved: Resolved, own: number): Promise<Built> {
   const { options } = resolved
   const at = placed(input, options.params)
   const from = at instanceof Request ? at : undefined
@@ -635,15 +640,16 @@ async function build(input: FetchInput, resolved: Resolved): Promise<Built> {
   addQuery(url, options.query)
 
   const headers = new Headers()
-  /** The credentials of the client, before the call has added its own. */
-  let client = ''
+  let as = 0
+  let last: string | undefined
   for (const [index, source] of resolved.headers.entries()) {
-    if (index === resolved.client.headers) client = credentialsOf(headers)
     addHeaders(headers, typeof source === 'function' ? await source() : source)
+    const { credentials } = resolved.layers[index]!
+    // Those of a `Request` are the call's, where nothing else says them.
+    const now = sentAs(credentials ?? (index < own ? undefined : from?.credentials), headers)
+    if (last !== undefined && now !== last) as = index
+    last = now
   }
-  if (resolved.headers.length === resolved.client.headers) client = credentialsOf(headers)
-  const mode = options.credentials ?? from?.credentials ?? 'same-origin'
-  const apart = credentialsOf(headers) !== client || mode !== (resolved.client.credentials ?? 'same-origin')
 
   const init: Record<string, unknown> = {}
   for (const [name, value] of Object.entries(options)) if (!OWN.includes(name)) init[name] = value
@@ -675,8 +681,8 @@ async function build(input: FetchInput, resolved: Resolved): Promise<Built> {
     body.replayable = false
   }
 
-  if (!from) return { request: new Request(url, init as RequestInit), body, apart }
-  if (url.href === before) return { request: new Request(from, init as RequestInit), body, apart }
+  if (!from) return { request: new Request(url, init as RequestInit), body, as }
+  if (url.href === before) return { request: new Request(from, init as RequestInit), body, as }
   // The query changed the URL, and a `Request` cannot be given another: its fields are copied.
   const copy: Record<string, unknown> = {
     signal: from.signal,
@@ -691,7 +697,7 @@ async function build(input: FetchInput, resolved: Resolved): Promise<Built> {
     copy.body = from.body
     copy.duplex = 'half'
   }
-  return { request: new Request(url, { ...copy, ...init } as RequestInit), body, apart }
+  return { request: new Request(url, { ...copy, ...init } as RequestInit), body, as }
 }
 
 /**
@@ -778,10 +784,11 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     renewals: new WeakMap(),
     writes: new Map(),
   }
-  return make(family, [options])
+  return make(family, [options], [() => ''])
 }
 
-function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
+/** `ids`: for each layer, what stands in a key for the account of the client that ends with it. */
+function make(family: Family, layers: readonly FetchOptions[], ids: readonly (() => string)[]): Fetcher {
   const { store, namespace, events, flights, writes } = family
 
   const stageOn = (resolved: Resolved) =>
@@ -804,7 +811,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     })
 
   /** Steps 3 and 4: the key of a request, or nothing when it is not one that is cached. */
-  async function locate({ request, body, apart }: Built, resolved: Resolved): Promise<Located | undefined> {
+  async function locate({ request, body, as }: Built, resolved: Resolved): Promise<Located | undefined> {
     const { options: cache, explicit } = resolved.cache
     const method = request.method.toUpperCase()
     const read = isRead(method)
@@ -828,10 +835,16 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       if (hash === undefined) return undefined
     }
     // The answer to another account, or to nobody, is not the client's: it is kept under a key of its
-    // own, for the same credentials alone. A `scope` or a `key` that sees the request says whose it is.
+    // own. For a call that is for the same credentials alone, and for a client of `create()` its own
+    // id, as its credential may be renewed. A `scope` that is said with the credential or after it, or
+    // one or a `key` that sees the request, says whose it is.
+    const apart = as >= layers.length
     let account: string | undefined
-    if (apart && !resolved.scoped && typeof cache.scope !== 'function' && !cache.key) {
-      account = await hashBody(`${request.credentials}\n${credentialsOf(request.headers, cache.vary)}`)
+    const said = scope !== undefined && (typeof cache.scope === 'function' || resolved.scoped >= as)
+    if (as > 0 && !said && !cache.key) {
+      account = apart
+        ? await hashBody(`${request.credentials}\n${credentialsOf(request.headers, cache.vary)}`)
+        : ids[as]!()
       if (account === undefined) return undefined
     }
     const url = new URL(request.url)
@@ -1234,22 +1247,25 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
   /** Step 1: the `Request` of a call, with the `onRequest` hooks. */
   async function prepare(input: FetchInput, resolved: Resolved): Promise<Built> {
-    let { request, body, apart } = await build(input, resolved)
-    let client = ''
+    let { request, body, as } = await build(input, resolved, layers.length)
+    let before = sentAs(request.credentials, request.headers)
     for (const [index, hook] of resolved.hooks.onRequest.entries()) {
-      if (index === resolved.client.hooks) client = credentialsOf(request.headers)
       const other = await hook({ request, options: resolved.options })
       if (other instanceof Request && other !== request) {
         request = other
         // What the body of another `Request` is made of is not known.
         body = { text: undefined, replayable: body.replayable }
       }
+      const now = sentAs(request.credentials, request.headers)
+      // Such as a hook of the call that adds a token to this call alone.
+      if (now !== before)
+        as = Math.max(
+          as,
+          resolved.layers.findIndex(({ hooks }) => hooks > index),
+        )
+      before = now
     }
-    // A hook of the call, such as one that adds a token to this call alone.
-    if (resolved.hooks.onRequest.length > resolved.client.hooks) {
-      apart ||= credentialsOf(request.headers) !== client
-    }
-    return { request, body, apart }
+    return { request, body, as }
   }
 
   function renewalOf(hook: UnauthorizedHook): Renewal {
@@ -1545,7 +1561,15 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     cache: family.switch,
 
-    create: (defaults = {}) => make(family, [...layers, defaults]),
+    create(defaults = {}) {
+      let id: string | undefined
+      // Not before it is asked for: some servers have no random numbers while a module is loaded.
+      const own = () => {
+        id ??= newId()
+        return id
+      }
+      return make(family, [...layers, defaults], [...ids, own])
+    },
   }
 }
 
