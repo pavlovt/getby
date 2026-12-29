@@ -9,6 +9,13 @@ export interface CacheOptions {
   store?: Store
   /** For how long an answer is given without a request, in milliseconds. */
   staleTime?: number
+  /**
+   * The server says for how long an answer is fresh: the `max-age` of its `Cache-Control`, less its
+   * `Age`, in place of `staleTime`; for a client that is shared, `s-maxage` first; `no-cache` is no
+   * time at all. An answer that says none of these has the `staleTime`. How long it is kept is
+   * still the larger of `staleTime` and `gcTime`.
+   */
+  followMaxAge?: boolean | undefined
   /** For how long an answer is kept after it was stored, in milliseconds. */
   gcTime?: number
   /** Give a stale answer at once and fetch behind it. */
@@ -115,6 +122,67 @@ export function ttlOf(staleTime = 0, gcTime = GC_TIME): number {
 
 export function isFresh(entry: Entry, staleTime = 0, now = Date.now()): boolean {
   return now < entry.storedAt + staleTime
+}
+
+/** The number of a directive such as `max-age=60`, or nothing. */
+function seconds(control: string, name: string): number | undefined {
+  const found = new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*"?(\\d+)`, 'i').exec(control)?.[1]
+  return found === undefined ? undefined : Number(found)
+}
+
+/**
+ * For how long the headers of an answer say that it is fresh, in milliseconds: nothing when they
+ * do not say. `shared`: the store is one for many, where `s-maxage` counts first.
+ */
+export function maxAgeOf(headers: Entry['headers'], shared: boolean): number | undefined {
+  const value = (name: string) => headers.find(([header]) => header === name)?.[1]
+  const control = value('cache-control') ?? ''
+  if (directives(new Headers({ 'cache-control': control })).includes('no-cache')) return 0
+  const max = (shared ? seconds(control, 's-maxage') : undefined) ?? seconds(control, 'max-age')
+  if (max === undefined) return undefined
+  const age = Number(value('age') ?? 0)
+  return Math.max(0, max - (Number.isFinite(age) ? age : 0)) * 1000
+}
+
+/** The `staleTime` of an answer that is kept, as the options of a call have it. */
+export function freshTime(
+  entry: Entry,
+  options: { staleTime?: number | undefined; followMaxAge?: boolean | undefined },
+  shared: boolean,
+): number {
+  const said = options.followMaxAge ? maxAgeOf(entry.headers, shared) : undefined
+  return said ?? options.staleTime ?? 0
+}
+
+/** Headers of a `304` that are of its own message, not of what is kept. */
+const OF_THE_MESSAGE = [
+  'connection',
+  'content-encoding',
+  'content-length',
+  'content-range',
+  'content-type',
+  'keep-alive',
+  'set-cookie',
+  'transfer-encoding',
+]
+
+/**
+ * The headers of what is kept, with those of the `304` that confirmed it over them, as the cache of
+ * a browser does (RFC 9111). `changed`: something besides the date is another, so it is written.
+ */
+export function revalidated(
+  kept: Entry['headers'],
+  headers: Headers,
+): { headers: Entry['headers']; changed: boolean } {
+  // The age was of the answer as it came then: it begins again, unless the `304` gives one.
+  const merged = new Map(kept.filter(([name]) => name !== 'age'))
+  let changed = false
+  headers.forEach((value, name) => {
+    if (OF_THE_MESSAGE.includes(name)) return
+    if (name !== 'date' && name !== 'age' && merged.get(name) !== value) changed = true
+    merged.set(name, value)
+  })
+  return { headers: [...merged], changed }
 }
 
 /**

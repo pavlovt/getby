@@ -1,4 +1,4 @@
-/** The apps the browser test runs against. Every one serves the same pages. */
+/** The apps the browser tests run against. Every one serves the same pages, unless it names a test of its own. */
 export interface App {
   port: number
   /** Starts the built app, in its folder. */
@@ -8,6 +8,8 @@ export interface App {
   ssr?: boolean
   /** And the browser makes no request for it while it takes the page over. */
   hydrates?: boolean
+  /** A test of its own, in place of `app.spec.ts`. */
+  spec?: string
 }
 
 export const apps: Record<string, App> = {
@@ -15,6 +17,11 @@ export const apps: Record<string, App> = {
   // The dev server: only there does `StrictMode` run each render and effect twice.
   react: { port: 4303, command: 'pnpm exec vite --port 4303 --strictPort' },
   vue: { port: 4305, command: 'pnpm exec vite preview --port 4305 --strictPort' },
+  offline: {
+    port: 4308,
+    command: 'pnpm exec vite preview --port 4308 --strictPort',
+    spec: 'offline.spec.ts',
+  },
   nuxt: {
     port: 4306,
     command: 'node .output/server/index.mjs',

@@ -1,0 +1,71 @@
+import '../page.js'
+import { describe, expect, it, vi } from 'vitest'
+import { h, watchEffect } from 'vue'
+import type { Client } from '../../../src/index.js'
+import { action, query } from '../../../src/re-runes/vue.js'
+import type { Query, QueryOptions, QuerySource } from '../../../src/reactive.js'
+import { contract, type Options, type Seen, setup } from '../../contract.js'
+import { component, mount } from '../../support/vue.js'
+import { chosen, makeShared, shared, state } from './state.rune.js'
+
+contract('torioki/re-runes/vue', () => ({
+  state,
+  mount<T>(api: Client, source: () => QuerySource, options?: Options<T>) {
+    let q!: Query<T>
+    const seen: Seen<T>[] = []
+    const app = mount(
+      component(() => {
+        q = query<T>(api, source, options as QueryOptions<T>)
+        watchEffect(() => seen.push({ current: q.current, loading: q.loading, error: q.error }), {
+          flush: 'sync',
+        })
+        return () => {}
+      }),
+    )
+    return {
+      query: q,
+      seen,
+      get last() {
+        return seen.at(-1)!
+      },
+      unmount: () => app.unmount(),
+    }
+  },
+  action<I, O>(api: Client, write: (input: I) => Promise<O>) {
+    let made!: ReturnType<typeof action<Client, I, O>>
+    const seen: { pending: boolean; error: unknown }[] = []
+    const app = mount(
+      component(() => {
+        made = action(api, write)
+        watchEffect(() => seen.push({ pending: made.pending, error: made.error }), { flush: 'sync' })
+        return () => {}
+      }),
+    )
+    return { action: made, seen, unmount: () => app.unmount() }
+  },
+}))
+
+describe('torioki/re-runes/vue', () => {
+  it('follows the state that a source reads, in a component that renders again by itself', async () => {
+    const { api, requests } = setup()
+    makeShared(api)
+    const rendered: (string | undefined)[] = []
+    const app = mount({
+      render() {
+        rendered.push(shared.user!.current?.at)
+        return h('p')
+      },
+    })
+    await vi.waitFor(() => expect(rendered.at(-1)).toBe('/users/1'))
+
+    // Nothing renders the component but the state that the source read while it rendered.
+    chosen.set(2)
+    await vi.waitFor(() => expect(rendered.at(-1)).toBe('/users/2'))
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual(['/users/1', '/users/2'])
+
+    // A query of the module has no component of its own: it goes on after this one.
+    app.unmount()
+    await api.invalidate({ exact: 'http://test/users/2' })
+    await vi.waitFor(() => expect(requests).toHaveLength(3))
+  })
+})

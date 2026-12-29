@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>torioki: a store that survives a reload</title>
+  </head>
+  <body>
+    <main>
+      <form id="sign-in" hidden>
+        <label>Name <input name="name" required /></label> <button>Sign in</button>
+      </form>
+      <section id="list" hidden>
+        <header><span id="who"></span> <button id="sign-out" type="button">Sign out</button></header>
+        <ul></ul>
+        <form id="add"><label>New todo <input name="title" required /></label> <button>Add</button></form>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

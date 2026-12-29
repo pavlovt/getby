@@ -1690,3 +1690,43 @@ The review left two problems of design. Decided on 2026-12-29 by Opus, with test
   no network call from Nuxt without `event.fetch`, `params` for a route parameter, the cookie of the
   hand-made setups in a `fetch` for the own origin, and docs that lagged behind.
 
+### Found in step 25
+
+Built on 2026-12-29 by a Sonnet agent, released as 0.22.0.
+
+- **State read by the source during a render is followed** in all three, seen with a component render in
+  React, Vue and Angular. `createQuery` needs no effect of its own.
+- **React starts a subscriber only after the first render**, so `torioki/re-runes/react` reads once more
+  after the start and says `loading` before it is followed. Vue and Angular are a line each.
+- **React follows only what a component reads** from a rune file or `useFactory`. In Vue and Angular a
+  query of a module is followed for ever after its first read.
+- **Experimental**, as the entries of Vue and Angular under them are: no app has used them.
+- **`examples/re-runes` is a script**, not a page: a page would need three builds.
+- **A query of a module keeps nothing on a server** (Fable, after the report of this step). The state of a
+  query was a second memory that the rule for shared clients did not reach: one visitor's answer, written
+  value or failure was read by the next, in `torioki/svelte`, `torioki/reactive` and `torioki/vue` too.
+  With nobody following and a client shared between visitors, nothing is kept and each `load()` is a call
+  of its own (`test/visitors.test.ts` failed first). Not taken: keeping what the shared store keeps (a
+  `scope` function makes it one visitor's, and a read cannot wait for the key), a time window, and
+  rejecting from `load()`. The price: no `error` there, as in step 26.
+- **Left open by it:** a query that was followed on a shared client still shows what that sitting left to
+  the next follower; no entry follows on a server, but a custom `createSubscriber` there could.
+- **Not tried:** a real browser or hydration, a server render of Angular, Angular's builder, React
+  Compiler, Next.js.
+
+### Found in step 27
+
+Built on 2026-12-29 by Sonnet, released as 0.22.0.
+
+- **`followMaxAge`** reads `max-age`, `s-maxage` for a shared client, `no-cache` and `Age`. It does not
+  stretch how long an answer is kept: that stays `staleTime` and `gcTime`, which the claim takes before
+  the answer is there.
+- **A `304`'s headers are written over the kept ones**, but not those of the message itself; a changed one
+  makes the entry be written also with a `staleTime` of 0.
+- **The browser store marks what was written or dropped** with a number in the database, so a claim of one
+  tab loses to a drop of another. Where there is no IndexedDB it keeps nothing.
+- **Tabs send names only**, never answers. A tab that hears a drop drops in the store too, which can cost
+  the other tab one stored answer.
+- **Signing out is `api.invalidate()`**; a visitor who never signs out leaves the store full, which the
+  docs say, with `scope` as the remedy.
+

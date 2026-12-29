@@ -75,7 +75,11 @@ mkdirSync(wrongDir, { recursive: true })
 samples.forEach(({ name: file, code: sample, file: page, wrong }) => {
   const declared = Object.entries(page === 'docs/openapi.md' ? known : context)
     .filter(([name]) => new RegExp(`(?<![.\\w$])${name.replace('$', '\\$')}(?![\\w$])`).test(sample))
-    .filter(([name]) => !new RegExp(`(const|let|function|import\\s*\\{[^}]*)\\s*\\b${name}\\b`).test(sample))
+    .filter(([name]) => {
+      // Not `\b`, which there is none of before the `$` of `$state`.
+      const own = `(?<![\\w$])${name.replace('$', '\\$')}(?![\\w$])`
+      return !new RegExp(`(const|let|function|import\\s*\\{[^}]*)\\s*${own}`).test(sample)
+    })
     .map(([name, type]) => `declare const ${name}: ${type}`)
     .join('\n')
   const named = Object.entries(types)
@@ -92,10 +96,21 @@ const settings = (up, include) =>
     compilerOptions: {
       jsx: 'react-jsx',
       paths: Object.fromEntries(
-        ['', 'angular', 'next', 'openapi', 'react', 'reactive', 'svelte', 'sveltekit', 'vue'].map((entry) => [
-          entry ? `torioki/${entry}` : 'torioki',
-          [`${up}src/${entry || 'index'}.ts`],
-        ]),
+        [
+          '',
+          'angular',
+          'browser',
+          'next',
+          'openapi',
+          're-runes/angular',
+          're-runes/react',
+          're-runes/vue',
+          'react',
+          'reactive',
+          'svelte',
+          'sveltekit',
+          'vue',
+        ].map((entry) => [entry ? `torioki/${entry}` : 'torioki', [`${up}src/${entry || 'index'}.ts`]]),
       ),
     },
     include,

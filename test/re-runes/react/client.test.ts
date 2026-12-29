@@ -1,0 +1,163 @@
+import '../page.js'
+import { useFactory } from '@re-runes/react'
+import { createElement, type FunctionComponent, StrictMode } from 'react'
+import { describe, expect, it, vi } from 'vitest'
+import type { Client } from '../../../src/index.js'
+import { action, query } from '../../../src/re-runes/react.js'
+import type { Action, Query, QueryOptions, QuerySource } from '../../../src/reactive.js'
+import { contract, type Entry, type Options, type Row, type Seen, setup } from '../../contract.js'
+import { complaints, render } from '../../support/react.js'
+import { chosen, makeShared, shared, state, watch } from './state.rune.js'
+
+// A component reads a query that it keeps with `useFactory`, as a component of an app does.
+function Reads({ make, note }: { make: () => Query<any>; note: (query: Query<any>) => void }) {
+  const made = useFactory(make)
+  note(made)
+  return null
+}
+
+function Acts({ make, note }: { make: () => Action<any>; note: (action: Action<any>) => void }) {
+  const made = useFactory(make)
+  note(made)
+  return null
+}
+
+// Imports the query of a rune file, and reads nothing but what it shows.
+function User({ rendered }: { rendered: (at: string | undefined) => void }) {
+  rendered(shared.user!.current?.at)
+  return null
+}
+
+function entry(Around?: typeof StrictMode): Entry {
+  const views: ReturnType<typeof render>[] = []
+  const around = (element: ReturnType<typeof createElement>) =>
+    Around ? createElement(Around, null, element) : element
+  const show = (element: ReturnType<typeof createElement>) => {
+    const view = render(around(element))
+    views.push(view)
+    return view
+  }
+  /** A render of `StrictMode` runs twice and reads the same, which is not another read. */
+  const push = <S extends object>(seen: S[], read: S) => {
+    const last = seen.at(-1) as Record<string, unknown> | undefined
+    if (!Around || !last || !Object.entries(read).every(([name, one]) => Object.is(last[name], one)))
+      seen.push(read)
+  }
+  const flush = () => {
+    for (const view of views) view.flush()
+  }
+
+  return {
+    state(value) {
+      const held = state(value)
+      return {
+        get: held.get,
+        set(next) {
+          views[0] ? views[0].flush(() => held.set(next)) : held.set(next)
+        },
+      }
+    },
+    mount<T>(api: Client, source: () => QuerySource, options?: Options<T>) {
+      const seen: Seen<T>[] = []
+      let made!: Query<T>
+      const view = show(
+        createElement(Reads, {
+          make: () => query<T>(api, source, options as QueryOptions<T>),
+          note: (one: Query<T>) => {
+            made = one
+            push(seen, { current: one.current, loading: one.loading, error: one.error })
+          },
+        }),
+      )
+      return {
+        query: made,
+        seen,
+        get last() {
+          flush()
+          return seen.at(-1)!
+        },
+        unmount: view.unmount,
+      }
+    },
+    action<I, O>(api: Client, write: (input: I) => Promise<O>) {
+      const seen: { pending: boolean; error: unknown }[] = []
+      let run!: (input: I) => Promise<O | undefined>
+      const view = show(
+        createElement(Acts, {
+          make: () => action(api, write) as Action<any>,
+          note: (one: Action<any>) => {
+            run = one.run as typeof run
+            push(seen, { pending: one.pending, error: one.error })
+          },
+        }),
+      )
+      return {
+        action: { run: (input: I) => run(input) },
+        get seen() {
+          flush()
+          return seen
+        },
+        unmount: view.unmount,
+      }
+    },
+  }
+}
+
+contract('torioki/re-runes/react', () => entry())
+contract('torioki/re-runes/react in StrictMode', () => entry(StrictMode))
+
+describe('torioki/re-runes/react', () => {
+  it('follows the state that a source reads, in a component that renders again by itself', async () => {
+    const { api, requests } = setup()
+    makeShared(api)
+    const rendered: (string | undefined)[] = []
+    const view = render(
+      createElement(User as FunctionComponent<{ rendered: (at?: string) => void }>, {
+        rendered: (at) => rendered.push(at),
+      }),
+    )
+    await vi.waitFor(() => expect(rendered.at(-1)).toBe('/users/1'))
+
+    // Nothing renders the component but the state that the source read while it rendered.
+    chosen.set(2)
+    await vi.waitFor(() => expect(rendered.at(-1)).toBe('/users/2'))
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual(['/users/1', '/users/2'])
+
+    view.unmount()
+    chosen.set(3)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(requests).toHaveLength(2)
+    chosen.set(1)
+  })
+
+  it('follows it in an effect of a rune file too, and stops with it', async () => {
+    const { api, requests } = setup()
+    makeShared(api)
+    const seen: (string | undefined)[] = []
+    const stop = watch((at) => seen.push(at))
+    await vi.waitFor(() => expect(seen.at(-1)).toBe('/users/1'))
+    chosen.set(2)
+    await vi.waitFor(() => expect(seen.at(-1)).toBe('/users/2'))
+    stop()
+    chosen.set(1)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(requests).toHaveLength(2)
+  })
+
+  it('gives React nothing to complain of', () => {
+    expect(complaints).toEqual([])
+  })
+
+  it('takes a client that the components share, and asks once', async () => {
+    const { api, gets } = setup()
+    const make = () => query<Row>(api, () => '/todos')
+    let last: unknown
+    const note = (one: Query<Row>) => {
+      last = one.current
+    }
+    const views = [render(createElement(Reads, { make, note })), render(createElement(Reads, { make, note }))]
+    await vi.waitFor(() => expect(last).toEqual({ at: '/todos', n: 1 }))
+    expect(gets()).toBe(1)
+    for (const view of views) view.unmount()
+  })
+})

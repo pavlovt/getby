@@ -230,6 +230,16 @@ export function lifetimeOf(api: Client, options?: ClientOptions): number {
   return fetchers.get(api)?.lifetime(options) ?? 0
 }
 
+/**
+ * Drops the answers with these tags, as an event of another client gave them. For the entry that
+ * brings the drops of one tab to the others.
+ */
+export async function dropTagged(api: object, tags: readonly string[]): Promise<void> {
+  const fetcher = fetchers.get(api)
+  if (!fetcher) throw new TypeError('torioki: this is not a client of torioki.')
+  return fetcher.drop(tags)
+}
+
 /** The memory of each client that has one. */
 const memories = new WeakMap<object, Memory>()
 

@@ -1,0 +1,31 @@
+import { $state } from '@re-runes/vue'
+import type { Client } from '../../../src/index.js'
+import { type Query, query } from '../../../src/re-runes/vue.js'
+import type { Row } from '../../contract.js'
+
+/** A value in `$state`, for the contract. */
+export function state<V>(value: V) {
+  let held = $state.raw(value) as V
+  return {
+    get: () => held,
+    set: (next: V) => {
+      held = next
+    },
+  }
+}
+
+// As an app has it: state and a query of the module, whose source reads the state in a getter that
+// a component reaches only through `current`.
+let id = $state(1)
+
+export const chosen = {
+  set(next: number) {
+    id = next
+  },
+}
+
+export const shared: { user?: Query<Row> } = {}
+
+export function makeShared(api: Client) {
+  shared.user = query<Row>(api, () => `/users/${id}`)
+}

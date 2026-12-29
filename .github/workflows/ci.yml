@@ -69,7 +69,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
           npm init -y > /dev/null
-          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react next vue nuxt @angular/core
+          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react next vue nuxt @angular/core @re-runes/react @re-runes/vue @re-runes/angular
           cat > try.mjs <<'JS'
           import assert from 'node:assert/strict'
           import { createClient } from 'torioki'
@@ -77,12 +77,16 @@ jobs:
           import { groupPaths } from 'torioki/openapi'
           import { useQuery } from 'torioki/react'
           import { createQuery } from 'torioki/reactive'
+          import { indexedDBStore } from 'torioki/browser'
           import { pageClient } from 'torioki/sveltekit'
           import { requestClient } from 'torioki/next'
           import { createTorioki } from 'torioki/vue'
           import nuxtModule from 'torioki/nuxt'
           import { provideTorioki } from 'torioki/angular'
-          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, createTorioki, nuxtModule, provideTorioki]) assert.equal(typeof one, 'function')
+          import { query as reactRunes } from 'torioki/re-runes/react'
+          import { query as vueRunes } from 'torioki/re-runes/vue'
+          import { query as angularRunes } from 'torioki/re-runes/angular'
+          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, createTorioki, nuxtModule, provideTorioki, reactRunes, vueRunes, angularRunes, indexedDBStore]) assert.equal(typeof one, 'function')
           const api = createClient({ baseURL: 'https://test', fetch: async () => Response.json([1]) })
           assert.deepEqual(await api('/x'), [1])
           assert.equal(typeof query, 'function')

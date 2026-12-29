@@ -473,7 +473,8 @@ describe('`refetch`', () => {
     const { api, query, watch, gets } = setup()
     const q = query<Row>(api, () => '/todos', { staleTime: 60_000 })
     await q.refetch()
-    expect(q.current).toEqual({ at: '/todos', n: 1 })
+    // Nobody reads, and outside a browser the client may serve many visitors: the query keeps nothing.
+    expect(q.current).toBeUndefined()
     const view = watch(q)
     await view.idle()
     expect(gets()).toBe(1)

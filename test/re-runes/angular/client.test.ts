@@ -1,0 +1,95 @@
+import '../page.js'
+import '@angular/compiler'
+import { effect } from '@angular/core'
+import { afterAll, describe, expect, it, vi } from 'vitest'
+import type { Client } from '../../../src/index.js'
+import { action, query } from '../../../src/re-runes/angular.js'
+import type { Query, QueryOptions, QuerySource } from '../../../src/reactive.js'
+import { contract, type Options, type Row, type Seen, setup } from '../../contract.js'
+import { application, component, mount } from '../../support/angular.js'
+import { chosen, makeShared, shared, state } from './state.rune.js'
+
+const app = await application()
+afterAll(() => app.destroy())
+
+contract('torioki/re-runes/angular', () => ({
+  state<V>(value: V) {
+    const held = state(value)
+    return {
+      get: held.get,
+      set(next: V) {
+        held.set(next)
+        app.tick()
+      },
+    }
+  },
+  mount<T>(api: Client, source: () => QuerySource, options?: Options<T>) {
+    let q!: Query<T>
+    const seen: Seen<T>[] = []
+    const view = mount(
+      app,
+      component(() => {
+        q = query<T>(api, source, options as QueryOptions<T>)
+        effect(() => void seen.push({ current: q.current, loading: q.loading, error: q.error }))
+      }),
+    )
+    return {
+      query: q,
+      get seen() {
+        app.tick()
+        return seen
+      },
+      get last() {
+        app.tick()
+        return seen.at(-1)!
+      },
+      unmount: () => view.destroy(),
+    }
+  },
+  action<I, O>(api: Client, write: (input: I) => Promise<O>) {
+    let made!: ReturnType<typeof action<Client, I, O>>
+    const seen: { pending: boolean; error: unknown }[] = []
+    const view = mount(
+      app,
+      component(() => {
+        made = action(api, write)
+        effect(() => void seen.push({ pending: made.pending, error: made.error }))
+      }),
+    )
+    return {
+      action: made,
+      get seen() {
+        app.tick()
+        return seen
+      },
+      unmount: () => view.destroy(),
+    }
+  },
+}))
+
+describe('torioki/re-runes/angular', () => {
+  it('follows the state that a source reads, in a component that renders again by itself', async () => {
+    const { api, requests } = setup()
+    makeShared(api)
+    let user!: Query<Row>
+    const view = mount(
+      app,
+      component(() => {
+        user = shared.user!
+        return { user }
+      }, '{{ user.current?.at }}'),
+    )
+    // Without `view.text()`, which ticks the app: the template has to be told by itself.
+    const shown = () => (view.ref.location.nativeElement as Element).textContent
+    await vi.waitFor(() => expect(shown()).toBe('/users/1'))
+
+    chosen.set(2)
+    await vi.waitFor(() => expect(shown()).toBe('/users/2'))
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual(['/users/1', '/users/2'])
+
+    // A query of the module has no component of its own: it goes on after this one.
+    view.destroy()
+    await api.invalidate({ exact: 'http://test/users/2' })
+    await vi.waitFor(() => expect(requests).toHaveLength(3))
+  })
+})

@@ -5,6 +5,7 @@ import {
   dropsBegun,
   handedOver,
   lifetimeOf,
+  sharedBetweenVisitors,
   type TypedClient,
 } from './client.js'
 import type { ClientEvent } from './events.js'
@@ -43,7 +44,15 @@ export type TypedSource<T> =
 
 type SharedCache = Pick<
   CacheOptions,
-  'staleTime' | 'gcTime' | 'staleWhileRevalidate' | 'staleIfError' | 'tags' | 'vary' | 'scope' | 'key'
+  | 'staleTime'
+  | 'followMaxAge'
+  | 'gcTime'
+  | 'staleWhileRevalidate'
+  | 'staleIfError'
+  | 'tags'
+  | 'vary'
+  | 'scope'
+  | 'key'
 >
 
 /** The options of a query: `{ initial: [], keepPrevious: true }`. */
@@ -111,6 +120,10 @@ export interface Query<T = unknown, C = T | undefined> {
   /**
    * Fetches now for the present source, unless a fresh answer is kept, and gives what `current`
    * is then. Also on a server, and with nobody reading. Never rejects: a failure is in `error`.
+   *
+   * With nobody reading and a client that is shared between visitors, as that of a module is on a
+   * server, the query keeps nothing: this gives the answer, or `initial` for a failure, and
+   * `current` and `error` stay as they were.
    */
   load(): Promise<C>
 }
@@ -381,6 +394,15 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let queued = false
     let update: () => void = () => {}
     let seen = api.drops()
+    /** The client may serve many visitors, as that of a module does on a server. */
+    const apart = sharedBetweenVisitors(api)
+    /**
+     * Nobody follows the query, and its client may serve many visitors: nothing says whose a read
+     * is, and the next one may be another visitor's. So the query keeps nothing of what is done
+     * then: no answer, no failure and no value that was written. `load()` gives the answer to the
+     * one who asked. While it is followed it is one sitting, as a page in a browser is.
+     */
+    const nobody = () => apart && !active
     /** Of a hook: the source it has gone over to. */
     let value = hook ? source() : undefined
     const from = hook ? () => value : source
@@ -792,6 +814,20 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       return running
     }
 
+    /**
+     * A call for the one who asked, of which the query keeps nothing. Each has its own: one that
+     * waited for the call of another would get that visitor's answer. A failure gives nothing.
+     */
+    const alone = async (to: QueryCall, reload: boolean): Promise<{ data: T } | undefined> => {
+      const { url, rest } = baseOf(to)
+      const cache = cacheOf(rest.cache, shared, reload)
+      try {
+        return { data: await api<T>(url, { ...rest, cache, invalidates: false, ignoreResponseError: false }) }
+      } catch {
+        return undefined
+      }
+    }
+
     const hear = (event: ClientEvent) => {
       // An event that was on its way when the last reader went.
       if (!active) return
@@ -912,7 +948,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     const write = (name: string, url: string | URL, base: ClientOptions, value: NewValue<T>) => {
       const run = async () => {
         const before =
-          has && owner?.id === name
+          has && owner?.id === name && !nobody()
             ? (data as T)
             : (api.known<T>(url, base)?.data ?? (await api.peek<T>(url, base))?.data)
         const next = typeof value === 'function' ? (value as (old?: T) => T | undefined)(before) : value
@@ -948,6 +984,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         await api.invalidate({ exact: where.url })
         return false
       }
+      // The cache has it, by its own rule of what all visitors may get. The query shows nothing of it.
+      if (nobody()) return true
       if (id !== name) {
         if (active) remember(name, value, where, Date.now())
         return true
@@ -957,6 +995,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       show(name, value, where, Date.now(), false, true)
       error = undefined
       loading = false
+      // Of a page that a server renders: a value that was written is shown as an answer is.
+      if (page?.()) carry(name)
       update()
       arm()
       return true
@@ -972,6 +1012,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const { name } = mine
       mine.failed = true
       owed.set(name, { url, base })
+      // Nothing was shown, so nothing comes back: the path is dropped when the last change has ended.
+      if (nobody()) return
       const allowed = () => dropsBegun(api) === mine.drops
       const shows = () => has && owner?.id === name && data === mine.next
       /** The value that was not saved goes, and nothing takes its place. */
@@ -1025,6 +1067,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
 
       async refetch() {
         sync()
+        if (nobody()) {
+          if (call) await alone(call, true)
+          return
+        }
         if (id !== undefined) await load(true)
       },
 
@@ -1087,6 +1133,11 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
 
       async load() {
         sync()
+        if (nobody()) {
+          const found = call && (await alone(call, false))
+          if (!found) return initial
+          return select ? select(found.data) : found.data
+        }
         // A load that runs for this source is the one to wait for.
         if (id !== undefined) await (busy ? running : load(false))
         return shown()
@@ -1331,7 +1382,10 @@ export function createHookAction<A extends Client | TypedClient<any>, Input = vo
   }
 }
 
-/** The state of a write, such as a form that is sent. */
+/**
+ * The state of a write, such as a form that is sent. With nobody reading it and a client that is
+ * shared between visitors, as on a server, it keeps no `error` and is not `pending`.
+ */
 export interface Action<Input = void, Out = unknown> {
   /** Runs it. It never rejects: a failure is in `error`, and the promise gives `undefined`. */
   run(input: Input): Promise<Out | undefined>
@@ -1356,13 +1410,19 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
     let runs = 0
     let latest = 0
     let error: unknown
+    let active = false
     let update: () => void = () => {}
     const subscribe = createSubscriber((notify) => {
       update = notify
+      active = true
       return () => {
+        active = false
         update = () => {}
       }
     })
+    /** As for a query: nobody follows, and the client may serve many visitors, so nothing is kept. */
+    const apart = sharedBetweenVisitors(api)
+    const nobody = () => apart && !active
 
     return {
       async run(input) {
@@ -1373,7 +1433,8 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
         try {
           return await write(input, api)
         } catch (thrown) {
-          if (mine === latest) error = thrown
+          // The failure of one visitor's write is as personal as an answer.
+          if (mine === latest && !nobody()) error = thrown
           return undefined
         } finally {
           runs--
@@ -1382,7 +1443,7 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
       },
       get pending() {
         subscribe()
-        return runs > 0
+        return runs > 0 && !nobody()
       },
       get error() {
         subscribe()

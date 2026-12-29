@@ -7,6 +7,7 @@ import {
   type Entry,
   entryHeaders,
   entryResponse,
+  freshTime,
   hasCredentials,
   hashBody,
   hasTags,
@@ -21,6 +22,7 @@ import {
   NAMESPACE,
   parseEntry,
   remember,
+  revalidated,
   storable,
   tagsOf,
   ttlOf,
@@ -261,6 +263,8 @@ export interface Fetcher {
   readonly cache: { enabled: boolean }
   /** The same store, events and switch, with these defaults over the present ones. */
   create(defaults?: FetchOptions): Fetcher
+  /** Drops these names of the store, as they are: what another tab dropped. */
+  drop(tags: readonly string[]): Promise<void>
 }
 
 /** The names that are options of torioki and not fields of `RequestInit`. */
@@ -812,7 +816,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         const shared = family.shared || resolved.cache.options.shared === true
         if (asked && previous && response.status === 304) {
           letGo(response)
-          const entry: Entry = { ...previous, storedAt: Date.now(), ...named }
+          const updated = revalidated(previous.headers, response.headers)
+          const entry: Entry = { ...previous, headers: updated.headers, storedAt: Date.now(), ...named }
           // The server says now that the answer may not be kept: it is given this once.
           if (!keepable(response.headers, shared)) {
             await end()
@@ -820,10 +825,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
             return { type: 'entry', entry, cached: true, gone: true }
           }
           // With a `staleTime` of 0 it would be stale again at once: the write would change nothing,
-          // unless it gives the entry a name of `tags` that it did not have, or the entry is past
-          // half of its lifetime and would be lost, with its `ETag`, while it is still confirmed.
+          // unless the `304` has another header, such as a new `ETag`, or the write gives the entry a
+          // name of `tags` that it did not have, or the entry is past half of its lifetime and would
+          // be lost, with its `ETag`, while it is still confirmed.
           const changes =
-            (resolved.cache.options.staleTime ?? 0) > 0 ||
+            freshTime(entry, resolved.cache.options, shared) > 0 ||
+            updated.changed ||
             !hasTags(previous, names) ||
             entry.storedAt - previous.storedAt > ttl / 2
           await end(changes ? JSON.stringify(entry) : undefined)
@@ -910,7 +917,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         // Stored without a name of this call's `tags`, a drop of that name would leave it: it is
         // asked for again, and stored with the name.
         const named = hasTags(entry, located.names)
-        const fresh = named && isFresh(entry, cache.staleTime)
+        const shared = family.shared || cache.shared === true
+        const fresh = named && isFresh(entry, freshTime(entry, cache, shared))
         if (named && (mode === 'force-cache' || mode === 'only-if-cached')) return from(entry, true, !fresh)
         if (fresh && mode !== 'no-cache') return from(entry, true, false)
         if (cache.staleWhileRevalidate && mode !== 'no-cache') {
@@ -1184,7 +1192,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const { located, request, resolved } = found
       const entry = await read(located.key)
       if (!entry) return undefined
-      const stale = !isFresh(entry, resolved.cache.options.staleTime) || !hasTags(entry, located.names)
+      const options = resolved.cache.options
+      const shared = family.shared || options.shared === true
+      const stale = !isFresh(entry, freshTime(entry, options, shared)) || !hasTags(entry, located.names)
       const { storedAt } = entry
       const info: CacheInfo = { cached: true, stale, storedAt, url: request.url, request, entry }
       const given = answered(entryResponse(entry, request.method.toUpperCase()), info, resolved)
@@ -1258,6 +1268,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     shared: family.shared,
 
     subscribe: (listener) => events.subscribe(listener),
+
+    drop,
 
     async report(request, error, init) {
       const resolved = resolve(layers, init)

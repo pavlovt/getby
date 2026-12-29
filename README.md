@@ -299,7 +299,15 @@ export const todos = resource(
 )
 ```
 
-`query()` for rune files in React, Vue and Angular through re-runes is planned.
+`torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()` and `action()`
+for rune files, experimental: a source reads `$state`, and a component renders again with it
+([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
+
+## In the browser
+
+`indexedDBStore()` of `torioki/browser` keeps answers across a reload, and `syncTabs(api)` brings the drops of
+one tab to the others, so signing out in one empties them all
+([In the browser](https://pavlovt.github.io/projects/torioki/docs/browser/)).
 
 ## Size
 
@@ -310,14 +318,18 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `torioki` | 12.4 kB |
-| `torioki/reactive` | 5.5 kB |
-| `torioki/svelte` | 5.3 kB |
-| `torioki/sveltekit` | 12.6 kB |
-| `torioki/react` | 6.2 kB |
-| `torioki/vue` | 6.4 kB |
-| `torioki/angular` | 6.6 kB |
-| `torioki/next` | 12.7 kB |
+| `torioki` | 12.7 kB |
+| `torioki/reactive` | 5.7 kB |
+| `torioki/browser` | 1.4 kB |
+| `torioki/svelte` | 5.4 kB |
+| `torioki/re-runes/react` | 5.5 kB |
+| `torioki/re-runes/vue` | 5.4 kB |
+| `torioki/re-runes/angular` | 5.4 kB |
+| `torioki/sveltekit` | 13 kB |
+| `torioki/react` | 6.4 kB |
+| `torioki/vue` | 6.5 kB |
+| `torioki/angular` | 6.8 kB |
+| `torioki/next` | 13.1 kB |
 | `torioki/nuxt/runtime` | 1.1 kB |
 | `torioki/openapi` | 1.4 kB |
 <!-- /sizes -->
@@ -334,8 +346,7 @@ There are no dependencies.
 - On Cloudflare Workers a client shared between requests keeps its cache, and calls that run together
   share one request, which belongs to the visitor who started it. Make the client in the request where
   that matters.
-- Not there yet: stores that survive a reload, record and replay, checking answers against a schema,
-  infinite queries, devtools, events between tabs.
+- Not there yet: record and replay, checking answers against a schema, infinite queries, devtools.
 
 ## Security and versions
 
