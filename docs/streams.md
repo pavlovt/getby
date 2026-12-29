@@ -90,7 +90,7 @@ $effect(() => followChanges(api, '/changes', { drops: '/todos' })) // Svelte
 useEffect(() => followChanges(api, '/changes', { drops: '/todos' }), []) // React
 ```
 
-[`examples/live`](https://github.com/pavlovt/torioki/tree/v0.24.0/examples/live) is such a page.
+[`examples/live`](https://github.com/pavlovt/torioki/tree/v0.25.0/examples/live) is such a page.
 
 ## A write of your own
 
