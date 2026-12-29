@@ -1572,14 +1572,15 @@ Done:
     did not cover (`uncovered` in `src/cache.ts`: the same name, or a place at or below one that was dropped
     with all below), the store drops all of that, and the `invalidate` event has `except`, the names of the
     first: a query that has one of them does not load again. The store may so lose an answer that the first
-    drop brought. It is asked for at its next first read. The memory of the client forgets it too.
+    drop brought. It is asked for at its next first read. A load that was left to stand for the second drop
+    and then fails is made once more.
   - In doubt all is dropped: an id that is not known (another tab, a reload), a write that failed or ended
     with no drop, a second event of an id (a retry that the server took twice, or somebody who read the id in
     the feed and sent it again), an event more than a minute after its write, more than 100 writes. When the
     first drop fails in the store after the second was cut, the second is dropped in full then.
   - `api.invalidate(target, { writeId })` is public, since the trackers read their feed with Hino's typed
     client and not with `followChanges`.
-  - Not done: `syncTabs` does not carry the ids, so another tab that hears both loads twice.
+  - Not done: `syncTabs` does not carry the ids, so another tab that hears both loads more than once.
 
 - Proposal 3, the status of a failed call is handed over (0.25.0). The choices:
   - Only the status, under `failures` of `dehydrate()`, which stays `v: 1`: an older build does not read the

@@ -13,7 +13,12 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
  */
 function setup(options: ClientOptions = {}) {
   const requests: Request[] = []
-  const server = { status: 204, hold: undefined as Promise<void> | undefined, failGets: false }
+  const server = {
+    status: 204,
+    hold: undefined as Promise<void> | undefined,
+    failGets: false,
+    holdGets: undefined as Promise<void> | undefined,
+  }
   let n = 0
   const api = createClient({
     baseURL: 'http://test/api',
@@ -23,6 +28,7 @@ function setup(options: ClientOptions = {}) {
       requests.push(request)
       const number = ++n
       if (request.method === 'GET') {
+        await server.holdGets
         if (server.failGets) throw new TypeError('offline')
         const url = new URL(request.url)
         return Response.json({ at: url.pathname + url.search, n: number })
@@ -490,6 +496,30 @@ describe('found by the review', () => {
     await vi.waitFor(() => expect(gets()).toBe(before + 1))
     await idle(view)
     expect(view.last).toMatchObject({ error: undefined, current: { at: '/api/todos' } })
+    view.unmount()
+  })
+
+  it('a load that still runs at the second drop and then fails is made again', async () => {
+    const { api, gets, id, server } = setup()
+    const view = plain().mount<Row>(api, () => '/todos')
+    await idle(view)
+    let lose = () => {}
+    server.holdGets = new Promise((_, reject) => {
+      lose = () => reject(new TypeError('offline'))
+    })
+    await api.post('/todos', { title: 'a' })
+    await vi.waitFor(() => expect(gets()).toBe(2))
+    // The event comes while the load after the write runs: it is left out, for now.
+    await api.invalidate('/todos', { writeId: id() })
+    await tick()
+    expect(gets()).toBe(2)
+    // That load fails. The network is back for the one the event asked for.
+    const lost = lose
+    server.holdGets = undefined
+    lost()
+    await vi.waitFor(() => expect(gets()).toBe(3))
+    await idle(view)
+    expect(view.last).toMatchObject({ error: undefined, current: { n: 4 } })
     view.unmount()
   })
 

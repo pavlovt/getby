@@ -378,6 +378,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let controller: AbortController | undefined
     /** A load of this turn runs: it is the one that takes the `set` events of its key. */
     let busy = false
+    /** That load was left to stand for a second drop of one change: if it fails, another is made. */
+    let skipped = false
     let latest: Entry | undefined
     let running: Promise<void> = Promise.resolve()
     let writing = 0
@@ -421,6 +423,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       clearTimeout(timer)
       timer = undefined
       busy = false
+      skipped = false
       latest = undefined
       controller?.abort()
       controller = undefined
@@ -862,6 +865,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             arm()
           }
         }
+        // Once: the load that is made now has nothing left to stand for.
+        if (current() && skipped && error !== undefined) await load(false)
       })()
       return running
     }
@@ -898,6 +903,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           place !== undefined &&
           touches(place.tags, event.except) &&
           (busy || error === undefined)
+        if (asked && busy) skipped = true
         if (id !== undefined && place && !asked && touches(place.tags, event.tags)) {
           old = true
           void load(false)

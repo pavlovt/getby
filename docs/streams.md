@@ -124,7 +124,7 @@ An event with the id of a write of this client leaves out what that write has dr
 - **A write through `api.fetch` has it too**, so one of a library that was given `api.fetch`, such as [Hino's typed client](hino.md).
 - **The order does not matter.** Whichever comes first, the answer of the write or its event, drops all of its own. The other one leaves out what the first has dropped.
 - **An event that speaks of more drops the rest.** A write to `/todos/7` drops that todo and the list, and its event may say that `/projects` changed too: the queries of the todo and of the list are not asked again, and those of the projects are. In the store all that the event names beyond the write's own paths is dropped, by path as ever. That may take an answer that the write's drop has just brought: it is asked for when a page next needs it, not now.
-- **In doubt, all is dropped.** An id that this client does not know, as in another tab of the same visitor or after a reload. A write that failed, ran out of time or was given up, also when the server did it. A write that was answered with `202`. A query whose load after the first of the two drops failed. A second event with the id of one write, such as after a retry that the server took twice. An event that comes more than a minute after the answer of its write. A write that is not among the last 100.
+- **In doubt, all is dropped.** An id that this client does not know, as in another tab of the same visitor or after a reload. A write that failed, ran out of time or was given up, also when the server did it. A write that was answered with `202`. A query whose load after the first of the two drops failed, also when it fails after the second. A second event with the id of one write, such as after a retry that the server took twice. An event that comes more than a minute after the answer of its write. A write that is not among the last 100.
 - **What the server has to keep to.** It answers the write, and sends the event, when the change can be read, not before: the page asks at once at whichever comes first, and not again at the other. A write that is answered with `202` is taken and not done yet, so its id is forgotten and its event drops all. And an event has the id of a write only when it speaks of that write alone, once. An event that joins several changes has none.
 - **A retry sends the same id**, and so does the call that is sent again after [a sign-in](errors.md#signing-in-again).
 - **The id says nothing of the visitor**, and is not a secret: every page that follows the feed reads it in the event.
@@ -140,4 +140,4 @@ socket.onmessage = (message) => {
 }
 ```
 
-`syncTabs` does not carry the ids: a tab that hears the drop of another tab and then the event of the server loads twice.
+`syncTabs` does not carry the ids: a tab that hears the drop of another tab and also the event of the server loads more than once.

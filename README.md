@@ -326,15 +326,15 @@ There are no dependencies.
 | Entry | Minified and gzipped |
 |---|---|
 | `torioki` | 14.7 kB |
-| `torioki/reactive` | 6.5 kB |
+| `torioki/reactive` | 6.6 kB |
 | `torioki/browser` | 2.8 kB |
-| `torioki/svelte` | 6.2 kB |
+| `torioki/svelte` | 6.3 kB |
 | `torioki/re-runes/react` | 6.3 kB |
 | `torioki/re-runes/vue` | 6.3 kB |
 | `torioki/re-runes/angular` | 6.3 kB |
 | `torioki/sveltekit` | 14.4 kB |
-| `torioki/react` | 7.3 kB |
-| `torioki/vue` | 7.4 kB |
+| `torioki/react` | 7.4 kB |
+| `torioki/vue` | 7.5 kB |
 | `torioki/angular` | 7.8 kB |
 | `torioki/next` | 14.6 kB |
 | `torioki/nuxt/runtime` | 1.2 kB |
