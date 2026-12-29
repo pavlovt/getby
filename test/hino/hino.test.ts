@@ -4,6 +4,7 @@ import { createClientManifest } from 'hinojs/client/manifest'
 import { createTestApp } from 'hinojs/testing'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { createClient, type Store } from '../../src/index.js'
+import { createQuery } from '../../src/reactive.js'
 import { TodoController } from './app.js'
 
 /**
@@ -62,6 +63,36 @@ describe('a store of Hino', () => {
     release()
     expect(await first).toBe('old')
     expect(await api.peek('/users')).toBeUndefined()
+  })
+})
+
+describe('a call that Hino gives with `request()`', () => {
+  it('is handed from a server to a browser, which does not ask again', async () => {
+    const app = await createTestApp({ controllers: [TodoController] })
+    const calls = createTypedClient<{ todos: typeof TodoController }>(
+      createClientManifest(app, { todos: TodoController }),
+    )
+    let asked = 0
+    const client = () =>
+      createClient({
+        baseURL: 'http://test',
+        fetch: (request, init) => {
+          asked += 1
+          return app.request(request, init)
+        },
+        cache: { shared: false, staleTime: 60_000 },
+      })
+    // As a query does with its source.
+    const { url, ...call } = calls.todos.list.request()
+    const server = client()
+    await server(url, call)
+
+    const browser = client()
+    browser.hydrate(server.dehydrate())
+    const todos = createQuery(() => () => {})(browser, () => calls.todos.list.request())
+    expect(todos.current).toHaveLength(1)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(asked).toBe(1)
   })
 })
 

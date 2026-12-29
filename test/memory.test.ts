@@ -21,6 +21,18 @@ afterEach(() => {
 })
 
 describe('what a client knows', () => {
+  it('hands over a call whose only header names the format, and no other', async () => {
+    const api = forRequest(async () => Response.json(1))
+    const accept = 'application/json'
+    await api('/a', { headers: { accept } })
+    await api('/b', { headers: { Accept: accept } })
+    await api('/c', { headers: { accept, authorization: 'Bearer t' } })
+    await api('/d', { headers: { 'x-user': 'ann' } })
+    const { answers } = api.dehydrate()
+    expect(answers.map((answer) => answer.url)).toEqual(['/a', '/b'])
+    expect(JSON.stringify(answers)).not.toContain('Bearer')
+  })
+
   it('is the parsed answer of a call that was cached, by the call as it is written', async () => {
     const { api } = setup()
     expect(api.known('/todos')).toBeUndefined()

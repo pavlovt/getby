@@ -245,7 +245,7 @@ const memories = new WeakMap<object, Memory>()
 
 /**
  * What `api` knows of a call and `dehydrate()` gives: as `api.known`, without an answer of a call
- * with headers, a `scope` or a `key` of its own. For the entries that render a page on a server
+ * with headers other than `accept`, a `scope` or a `key` of its own. For the entries that render a page on a server
  * with the client that fetched: the page then shows what the browser is handed, and no more.
  */
 export function handedOver<T = unknown>(

@@ -55,7 +55,7 @@ interface Slot {
   since: number
   /** Of an answer of a call: when the store lets it go. */
   end?: number | undefined
-  /** The call has headers, a scope or a key of its own: it is not handed over. */
+  /** The call has headers other than `accept`, a scope or a key of its own: it is not handed over. */
   own?: boolean
 }
 
@@ -69,12 +69,15 @@ export const HYDRATED_FRESH = 5000
  */
 export const HYDRATED_RECENT = 60_000
 
-/** Whether the options of a call may say whose the answer is in words that must not reach a page. */
+/**
+ * Whether the options of a call may say whose the answer is in words that must not reach a page. A
+ * header may, except `accept`, which names a format: the typed client of Hino adds it to every call.
+ */
 function personal(options: FetchOptions): boolean {
   const { headers, cache } = options
   if (headers !== undefined && headers !== null) {
     const plain = Object.getPrototypeOf(headers) === Object.prototype
-    if (!plain || Object.keys(headers).length > 0) return true
+    if (!plain || Object.keys(headers).some((name) => name.toLowerCase() !== 'accept')) return true
   }
   return typeof cache === 'object' && (cache.scope !== undefined || cache.key !== undefined)
 }
@@ -121,7 +124,7 @@ const isRequest = (value: unknown): value is Request =>
 export interface Memory {
   /**
    * What is known of a call. It never throws. `carried`: only an answer that `dehydrate()` gives,
-   * so not one of a call with headers, a scope or a key of its own.
+   * so not one of a call with headers other than `accept`, a scope or a key of its own.
    */
   known(url: FetchInput, options?: FetchOptions, carried?: boolean): Known | undefined
   /** Remembers the parsed answer of a call. `before` is the count of events when the call began. */
