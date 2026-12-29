@@ -73,10 +73,14 @@ export function toriokiPlugin(given: ToriokiApp): Plugin {
   return defineNuxtPlugin({
     name: 'torioki',
     setup(nuxtApp) {
-      const browser = inBrowser()
+      // What Nuxt says, and not what the globals look like: a server may define `window` and `document`.
+      const onServer =
+        (import.meta as { server?: boolean }).server ?? (nuxtApp.ssrContext !== undefined || !inBrowser())
+      const browser = !onServer
       const torioki = createTorioki({
         client: given.default as Client,
         server: browser ? undefined : ofRequest(given.serverFetch, fetchOf(given.default)),
+        onServer,
       })
       nuxtApp.vueApp.use(torioki)
       const payload = nuxtApp.payload as { torioki?: Dehydrated }

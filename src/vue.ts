@@ -19,6 +19,7 @@ import {
   onServerPrefetch,
   onUnmounted,
   shallowRef,
+  ssrContextKey,
   triggerRef,
 } from 'vue'
 import { inBrowser } from './cache.js'
@@ -63,9 +64,7 @@ type AnyClient = Client | TypedClient<any>
  * and tells what depends on it to read again; if something does, it is followed again, until a
  * change of the query is read by nobody.
  */
-const createSubscriber: CreateSubscriber = (start) => {
-  // A server renders once, and nothing is followed there: `onServerPrefetch` waits for the answers.
-  if (!inBrowser()) return () => {}
+const following: CreateSubscriber = (start) => {
   const version = shallowRef(0)
   const readers = new Set<object>()
   let stop: (() => void) | undefined
@@ -159,11 +158,19 @@ const createSubscriber: CreateSubscriber = (start) => {
   }
 }
 
+/** A server renders once, and nothing is followed there: `onServerPrefetch` waits for the answers. */
+const unfollowed: CreateSubscriber = () => () => {}
+
 /** The client of the app, and for each client that the plugin was given, the one it gives. */
 interface Provided {
   client: AnyClient
   of: Map<AnyClient, AnyClient>
+  /** The app is rendered on a server. */
+  server: boolean
 }
+
+/** The clients that a plugin made for the app of one request. */
+const ours = new WeakSet<AnyClient>()
 
 const KEY: InjectionKey<Provided> = Symbol.for('torioki.client')
 
@@ -182,6 +189,12 @@ export interface ToriokiOptions<C extends AnyClient = Client> {
    * client has none, the visitor's `headers`, or a `fetch` that calls the API in the same process.
    */
   server?: ClientOptions | undefined
+  /**
+   * Whether this app is rendered on a server. Without it: where there is no `window` or no
+   * `document`. Say it where a server defines both, as with jsdom or domino: `import.meta.env.SSR`
+   * in Vite. A server that is taken for a browser would give every visitor the client of the module.
+   */
+  onServer?: boolean | undefined
 }
 
 /** The plugin that `createTorioki` makes. */
@@ -203,18 +216,20 @@ export interface Torioki<C extends AnyClient = Client> {
 export function createTorioki<C extends AnyClient = Client>({
   client,
   server,
+  onServer = !inBrowser(),
 }: ToriokiOptions<C>): Torioki<C> {
   let own = client
-  if (!inBrowser()) {
+  if (onServer) {
     const { baseURL, ...rest } = server ?? {}
     own = forRequest(client, { baseURL: baseURL ?? NOWHERE })
     if (Object.keys(rest).length > 0) own = (own as Client).create(rest) as C
+    ours.add(own)
   }
   return {
     client: own,
     install(app) {
       const above = app.runWithContext(() => inject(KEY, undefined))
-      app.provide(KEY, { client: own, of: new Map(above?.of).set(client, own) })
+      app.provide(KEY, { client: own, of: new Map(above?.of).set(client, own), server: onServer })
     },
   }
 }
@@ -242,23 +257,52 @@ export function useClient(api?: AnyClient): AnyClient {
   return given.client
 }
 
-const makeQuery = createQuery(createSubscriber)
-const makeAction = createAction(createSubscriber)
+const UNSAID =
+  'torioki: this app is rendered on a server that defines `window` and `document`, so it was taken for a browser, ' +
+  'where every visitor would get the client of the module. Say where it runs: ' +
+  '`createTorioki({ client: api, onServer: true })`, or `onServer: import.meta.env.SSR` in Vite.'
+
+/**
+ * Whether what is made here is for a page that a server renders: what the plugin says, or without
+ * one, where there is no `window` or no `document`. Vue itself knows of a render to a string: one
+ * that was taken for a browser is refused, as it would use the client of the module for every visitor.
+ */
+function rendered(given: Provided | undefined): boolean {
+  const server = given?.server ?? !inBrowser()
+  if (!server && hasInjectionContext() && inject(ssrContextKey, undefined) !== undefined)
+    throw new Error(UNSAID)
+  return server
+}
+
+/**
+ * Whether a server may fetch with `client` for one visitor. Not with one that every visitor shares.
+ * Where the server defines `window` and `document`, the core takes every client for a browser's, so
+ * only one that a plugin made is known to be of this request.
+ */
+const ofVisitor = (client: AnyClient) => !sharedBetweenVisitors(client) && (!inBrowser() || ours.has(client))
 
 /**
  * A query: `const todos = query(api, () => '/todos')` gives `current`, `loading` and `error`. The
  * source is a function that reads refs and reactive state. Nothing is fetched until it is read in a
  * template, a `computed` or a watcher of a component or an effect scope. On a server that renders,
- * a query that was made in a `setup` is waited for, and its answer is in the HTML.
+ * a query that was made in a `setup` is waited for, and its answer is in the HTML when it is one
+ * that is handed to the browser: otherwise the HTML has `initial` and `loading`, as the browser has.
  *
  * Read the properties of the query where you use them: a part taken out of it is a copy.
  */
 export const query = ((api: Client, source: never, options: never) => {
-  const client = ownOf(api)
+  const given = provided()
+  const client = (given?.of.get(api) as Client | undefined) ?? api
+  const server = rendered(given)
+  // Not with a client that every visitor shares: nothing of it could be handed to the browser.
+  const fetches = server && ofVisitor(client)
+  // On a server the HTML has what the browser is handed, and no more: see `PageOf`.
+  const make = createQuery(server ? unfollowed : following, () =>
+    server ? (fetches ? 'carried' : 'nothing') : undefined,
+  )
   // A plain object with getters: a `reactive` or a store that holds it must not wrap its data.
-  const made = markRaw(makeQuery(client, source, options))
-  // Not for a client that every visitor shares: nothing of it could be handed to the browser.
-  if (!inBrowser() && getCurrentInstance() && !sharedBetweenVisitors(client)) {
+  const made = markRaw(make(client, source, options))
+  if (fetches && getCurrentInstance()) {
     onServerPrefetch(async () => {
       await made.load()
     })
@@ -267,5 +311,8 @@ export const query = ((api: Client, source: never, options: never) => {
 }) as CreateQuery
 
 /** The state of a write: `action(api, (todo) => api.post('/todos', todo))` gives `run`, `pending` and `error`. */
-export const action = ((api: AnyClient, write: (input: unknown, api: AnyClient) => unknown) =>
-  markRaw(makeAction(ownOf(api), write))) as CreateAction
+export const action = ((api: AnyClient, write: (input: unknown, api: AnyClient) => unknown) => {
+  const given = provided()
+  const make = createAction(rendered(given) ? unfollowed : following)
+  return markRaw(make((given?.of.get(api) as AnyClient | undefined) ?? api, write))
+}) as CreateAction

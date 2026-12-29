@@ -313,4 +313,152 @@ describe('torioki/vue on a server', () => {
     expect(() => useClient()).toThrow(/createTorioki/)
     expect(useClient(api)).toBe(api)
   })
+
+  /** An API with a list, a page that is not there, and an answer that must not be kept. */
+  function varied() {
+    const requests: Request[] = []
+    const fetch: Fetch = async (request) => {
+      requests.push(request)
+      const { pathname } = new URL(request.url)
+      if (pathname === '/api/gone') return Response.json({ message: 'no' }, { status: 404 })
+      if (pathname === '/api/secret') {
+        return Response.json({ name: 'secret' }, { headers: { 'cache-control': 'no-store' } })
+      }
+      return Response.json({ name: pathname.slice(5) })
+    }
+    return { api: createClient({ baseURL: '/api', fetch }), requests }
+  }
+
+  type Named = { name: string }
+  const SOURCES: QuerySource[] = [
+    '/kept',
+    '/gone',
+    '/secret',
+    { url: '/token', headers: { authorization: 'Bearer t' } },
+    { url: '/scoped', cache: { scope: 'ann' } },
+    { url: '/keyed', cache: { key: () => 'k' } },
+    { url: '/uncached', cache: false },
+  ]
+  const textOf = (one: Query<Named>) =>
+    one.loading ? 'loading' : one.error ? 'failed' : (one.current?.name ?? 'none')
+  const Varied = (api: Client) => ({
+    setup() {
+      const all = SOURCES.map((source) => query<Named>(api, () => source))
+      return () => h('p', all.map(textOf).join(' '))
+    },
+  })
+
+  it('renders only what is handed over: no failure, and no answer that `dehydrate()` leaves out', async () => {
+    const { api, requests } = varied()
+    const app = createSSRApp(Varied(api))
+    const torioki = createTorioki({ client: api, server: { baseURL: 'http://site.test' } })
+    app.use(torioki)
+    const html = await renderToString(app)
+    // Each was asked for, and only the one that the browser gets is in the HTML.
+    expect(requests).toHaveLength(SOURCES.length)
+    expect(html).toBe('<p>kept loading loading loading loading loading loading</p>')
+    const answers = torioki.client.dehydrate()
+    expect(answers.answers.map((one) => one.url)).toEqual(['/api/kept'])
+
+    // The browser shows the same at its first read, before it has asked for anything.
+    browser()
+    vi.stubGlobal('location', new URL('http://site.test/'))
+    const page = varied()
+    page.api.hydrate(answers)
+    const scope = effectScope()
+    let first = ''
+    scope.run(() => {
+      const all = SOURCES.map((source) => query<Named>(page.api, () => source))
+      watchEffect(() => {
+        first ||= all.map(textOf).join(' ')
+      })
+    })
+    expect(`<p>${first}</p>`).toBe(html)
+    expect(page.requests).toHaveLength(0)
+    scope.stop()
+  })
+
+  it('says `loading` on a server for a query that it does not wait for, as the browser does', async () => {
+    const { api, requests } = varied()
+    // No plugin: the client of the module serves every visitor.
+    const html = await renderToString(createSSRApp(Varied(api)))
+    expect(html).toBe('<p>loading loading loading loading loading loading loading</p>')
+    expect(requests).toHaveLength(0)
+    const off = createSSRApp({
+      setup() {
+        const none = query<Named>(api, () => null)
+        return () => h('p', textOf(none))
+      },
+    })
+    expect(await renderToString(off)).toBe('<p>none</p>')
+  })
+
+  describe('where the server defines `window` and `document`', () => {
+    const Me = (api: Client) => ({
+      setup() {
+        const me = query<{ cookie: string }>(api, () => '/me')
+        return () => h('p', me.current?.cookie ?? 'nobody')
+      },
+    })
+
+    it('gives each visitor a client of its own with `onServer`', async () => {
+      // As jsdom or domino leave it: the core takes the client of the module for a browser's.
+      browser()
+      const { api } = shared()
+      expect(() => api.dehydrate()).not.toThrow()
+      const serve = async (cookie: string) => {
+        const app = createSSRApp(Me(api))
+        const torioki = createTorioki({
+          client: api,
+          server: { baseURL: 'http://site.test', headers: { cookie } },
+          onServer: true,
+        })
+        app.use(torioki)
+        return { html: await renderToString(app), torioki }
+      }
+      const ann = await serve('ann')
+      const bob = await serve('bob')
+      expect(ann.html).toBe('<p>ann</p>')
+      expect(bob.html).toBe('<p>bob</p>')
+      expect(JSON.stringify(bob.torioki.client.dehydrate())).not.toContain('ann')
+      expect(api.known('/me')).toBeUndefined()
+    })
+
+    it('does not fetch with a client that the plugin did not make', async () => {
+      browser()
+      const { api } = shared()
+      const other = shared()
+      const app = createSSRApp(Me(other.api))
+      app.use(createTorioki({ client: api, onServer: true }))
+      expect(await renderToString(app)).toBe('<p>nobody</p>')
+      expect(other.requests).toHaveLength(0)
+    })
+
+    it('follows a query in a browser that is told so, whatever the globals', async () => {
+      const { api, requests } = shared()
+      const torioki = createTorioki({ client: api, onServer: false })
+      expect(torioki.client).toBe(api)
+      browser()
+      vi.stubGlobal('location', new URL('http://site.test/'))
+      const scope = effectScope()
+      const me = query<{ cookie: string | null }>(api, () => '/me')
+      scope.run(() => watchEffect(() => me.current))
+      await tick()
+      expect(requests).toHaveLength(1)
+      scope.stop()
+    })
+
+    // Last: a `setup` that throws leaves its component as the current one of Vue.
+    it('refuses to render with the client of the module when it was taken for a browser', async () => {
+      browser()
+      const { api, requests } = shared()
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const app = createSSRApp(Me(api))
+      app.use(createTorioki({ client: api }))
+      await expect(renderToString(app)).rejects.toThrow(/onServer/)
+      await expect(renderToString(createSSRApp(Me(api)))).rejects.toThrow(/onServer/)
+      expect(requests).toHaveLength(0)
+      vi.restoreAllMocks()
+    })
+  })
 })

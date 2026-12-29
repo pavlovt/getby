@@ -119,8 +119,11 @@ const isRequest = (value: unknown): value is Request =>
   typeof Request !== 'undefined' && value instanceof Request
 
 export interface Memory {
-  /** What is known of a call. It never throws. */
-  known(url: FetchInput, options?: FetchOptions): Known | undefined
+  /**
+   * What is known of a call. It never throws. `carried`: only an answer that `dehydrate()` gives,
+   * so not one of a call with headers, a scope or a key of its own.
+   */
+  known(url: FetchInput, options?: FetchOptions, carried?: boolean): Known | undefined
   /** Remembers the parsed answer of a call. `before` is the count of events when the call began. */
   take(
     url: FetchInput,
@@ -208,7 +211,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
   }
 
   return {
-    known(url, options) {
+    known(url, options, carried = false) {
       const cache = options?.cache
       const mode = typeof cache === 'object' ? cache.mode : cache
       // Such a call does not read the cache, and what is remembered is a copy of it.
@@ -217,7 +220,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       if (name === undefined) return undefined
       catchUp()
       const slot = slots.get(name)
-      if (!slot) return undefined
+      if (!slot || (carried && slot.own)) return undefined
       const now = Date.now()
       if ((slot.end !== undefined && now >= slot.end) || now >= slot.since + fetcher.lifetime(options)) {
         // The store has let it go, or would have for this call: what is remembered is a copy of it.

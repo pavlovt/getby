@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",

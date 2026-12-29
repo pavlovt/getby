@@ -16,6 +16,7 @@ import {
   makeEnvironmentProviders,
   makeStateKey,
   PendingTasks,
+  PLATFORM_ID,
   provideEnvironmentInitializer,
   REQUEST,
   signal,
@@ -121,6 +122,26 @@ const COUNT = new InjectionToken<{ next: number }>('torioki.count', {
  */
 const NOWHERE = 'http://torioki.invalid'
 
+/**
+ * Whether the app of `injector` is rendered on a server: what Angular says of its platform, and not
+ * what the globals look like, as a server may define `window` and `document`. Where Angular says
+ * neither, as in an injector made by hand, a server is where one of the two is not there.
+ */
+function onServerOf(injector: Injector): boolean {
+  const platform: unknown = injector.get(PLATFORM_ID, null)
+  return platform === 'server' || (platform !== 'browser' && !inBrowser())
+}
+
+/** The clients that the providers made for one request. */
+const ours = new WeakSet<AnyClient>()
+
+/**
+ * Whether a server may fetch with `client` for one visitor. Not with one that every visitor shares.
+ * Where the server defines `window` and `document`, the core takes every client for a browser's, so
+ * only one that the providers made is known to be of this request.
+ */
+const ofVisitor = (client: AnyClient) => !sharedBetweenVisitors(client) && (!inBrowser() || ours.has(client))
+
 /** The origin of an address with `http` or `https`. */
 function originOf(address: string | URL): string {
   const url = new URL(address)
@@ -161,7 +182,7 @@ function provided(): Provided {
   const above = inject(PROVIDED, { optional: true, skipSelf: true })
   const count = inject(COUNT)
   const transfer = inject(TransferState)
-  const server = !inBrowser()
+  const server = onServerOf(inject(Injector))
   const request = server ? inject(REQUEST, { optional: true }) : null
   // By the client: given again, the later options count, and the client keeps its place.
   const given = new Map(inject(GIVEN, { self: true }).map((one) => [one.client as AnyClient, one]))
@@ -172,6 +193,7 @@ function provided(): Provided {
     let own = client
     if (server) {
       const made = ofRequest(client, options.server, request)
+      ours.add(made)
       own = made
       // Asked for when the page is written out, when every query that was waited for has its answer.
       transfer.onSerialize(key, () => made.dehydrate())
@@ -230,7 +252,7 @@ export function injectClient(api?: AnyClient): AnyClient {
  * followed from its first read until `owner` is destroyed. Who reads it, a template, a `computed`
  * of a module or an effect, is told by the signal.
  */
-function followedBy(owner: DestroyRef) {
+function followedBy(owner: DestroyRef, server: boolean) {
   const version = signal(0)
   const changed = () => version.update((n) => n + 1)
   const createSubscriber: CreateSubscriber = (start) => {
@@ -244,7 +266,7 @@ function followedBy(owner: DestroyRef) {
     return () => {
       version()
       // A server renders once, and nothing is followed there: `onServer` waits for the answers.
-      if (!stop && !gone && inBrowser()) stop = start(changed)
+      if (!stop && !gone && !server) stop = start(changed)
     }
   }
   return { createSubscriber, changed }
@@ -292,7 +314,8 @@ function onServer(
  * is a function that reads signals. It is made in an injection context, or with `injector`, and
  * lives as long as that: nothing is fetched until it is read, and it stops, with its request
  * aborted, when what made it is destroyed. On a server it is loaded without a read, and the HTML
- * waits for its answer.
+ * waits for its answer. It has the answer when that is one that is handed to the browser: otherwise
+ * the HTML has `initial` and `loading`, as the browser has.
  *
  * Read the properties of the query where you use them: a part taken out of it is a copy.
  * Experimental.
@@ -302,10 +325,14 @@ export const query = ((api: Client, source: () => QuerySource, options?: Injecto
   if (!named) assertInInjectionContext(query)
   const injector = named ?? inject(Injector)
   const client = ownOf(injector, api)
-  const { createSubscriber, changed } = followedBy(injector.get(DestroyRef))
-  const made = createQuery(createSubscriber)(client, source, rest)
-  // Not for a client that every visitor shares: nothing of it could be handed to the browser.
-  if (!inBrowser() && !sharedBetweenVisitors(client)) onServer(injector, source, () => made.load(), changed)
+  const server = onServerOf(injector)
+  // Not with a client that every visitor shares: nothing of it could be handed to the browser.
+  const fetches = server && ofVisitor(client)
+  const { createSubscriber, changed } = followedBy(injector.get(DestroyRef), server)
+  // On a server the HTML has what the browser is handed, and no more: see `PageOf`.
+  const page = () => (server ? (fetches ? 'carried' : 'nothing') : undefined)
+  const made = createQuery(createSubscriber, page)(client, source, rest)
+  if (fetches) onServer(injector, source, () => made.load(), changed)
   return made
 }) as CreateQuery
 
@@ -320,6 +347,6 @@ export const action = ((
 ) => {
   if (!options?.injector) assertInInjectionContext(action)
   const injector = options?.injector ?? inject(Injector)
-  const { createSubscriber } = followedBy(injector.get(DestroyRef))
+  const { createSubscriber } = followedBy(injector.get(DestroyRef), onServerOf(injector))
   return createAction(createSubscriber)(ownOf(injector, api), write)
 }) as CreateAction

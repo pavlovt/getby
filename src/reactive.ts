@@ -1,5 +1,12 @@
 import { type CacheOptions, type CacheSetting, cacheInfo, type Entry, joinNames } from './cache.js'
-import { type Client, type ClientOptions, dropsBegun, lifetimeOf, type TypedClient } from './client.js'
+import {
+  type Client,
+  type ClientOptions,
+  dropsBegun,
+  handedOver,
+  lifetimeOf,
+  type TypedClient,
+} from './client.js'
 import type { ClientEvent } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
@@ -254,11 +261,25 @@ function watchReturn(again: () => void): () => void {
  * Makes `query` for a framework. Nothing of the framework is used but `createSubscriber`: what a
  * query knows is in plain variables, and the readers are told to read again.
  */
-export function createQuery(createSubscriber: CreateSubscriber): CreateQuery {
+export function createQuery(createSubscriber: CreateSubscriber, page?: PageOf): CreateQuery {
   // The types of a client that knows its API are checked where it is called: it runs as any other.
   return ((api: Client, source: () => QuerySource, options?: Loose<unknown>) =>
-    builder(createSubscriber)(api, source, options).query) as CreateQuery
+    builder(createSubscriber, false, page)(api, source, options).query) as CreateQuery
 }
+
+/**
+ * For an entry of this package that renders a page on a server with the client that fetched, as
+ * Vue and Angular do. It says what a query may show there, so that the HTML has what the browser
+ * will have at its first read, and no more:
+ *
+ * - `'carried'`: only an answer that `dehydrate()` gives. A failure, an answer that is not cached
+ *   and one of a call with headers, a `scope` or a `key` of its own are not shown.
+ * - `'nothing'`: no answer, as with a client whose answers are not handed over.
+ *
+ * In both, `loading` is true while the source is on and no answer is shown, as it is in the browser
+ * that has to ask. Nothing, as in a browser, leaves the query as it is.
+ */
+export type PageOf = () => 'carried' | 'nothing' | undefined
 
 /** The options of a query as the code reads them, whatever `select` makes of the types. */
 type Loose<T> = Omit<QueryOptions<T>, 'select' | 'initial'> & {
@@ -289,7 +310,7 @@ const shapeOf = (name: string) => name.replace(/#\d+/g, '#')
  * Makes a query, and for a hook what is beside it. `hook`: the source is a value that is set with
  * `go`, and the options may be others at each render.
  */
-function builder(createSubscriber: CreateSubscriber, hook = false) {
+function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf) {
   return <T>(api: Client, source: () => QuerySource, options: Loose<T> = {}) => {
     let { initial, keepPrevious = false, refetchOnFocus = false, max = 50, refetchInterval, select } = options
     let shared = sharedOf(options as Loose<never>)
@@ -480,11 +501,16 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
     const known = () => {
       if (!call) return undefined
       const { url, base } = baseOf(call)
-      return api.known<T>(url, base)
+      const where = page?.()
+      if (where === 'nothing') return undefined
+      // Of a page that a server renders: only what the browser is handed.
+      return where ? handedOver<T>(api, url, base) : api.known<T>(url, base)
     }
 
     /** What the query itself remembers of a source, unless it is older than its call keeps an answer. */
     const mine = (name: string, options: ClientOptions) => {
+      // Of a page that a server renders: what the query has is not handed over.
+      if (page?.()) return undefined
       const own = remembered.get(name)
       return own && Date.now() < (own.at ?? 0) + lifetimeOf(api, options) ? own : undefined
     }
@@ -511,6 +537,19 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       }
       if (own) remember(name, own.data, own, own.at)
       return true
+    }
+
+    /**
+     * Of a page that a server renders, after a load: the query shows what the browser is handed, and
+     * no more. A failure, and an answer that `dehydrate()` leaves out, would be in the HTML alone.
+     */
+    const carry = (name: string) => {
+      error = undefined
+      has = false
+      data = undefined
+      owner = undefined
+      remembered.delete(name)
+      recall(name)
     }
 
     /** A source without what it asks for, with the options of the cache of a hook behind it. */
@@ -574,7 +613,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       frame = to && frameOf(to, tail)
       if (name !== undefined && recall(name)) {
         // Shown at once.
-      } else if (name === undefined || !keepPrevious || owner?.frame !== frame) {
+      } else if (name === undefined || !keepPrevious || owner?.frame !== frame || page?.()) {
         // A source that is off shows nothing, also with `keepPrevious`: it may be a user who left.
         // So does one that differs in more than what it asks for: it may be another user's.
         has = false
@@ -742,6 +781,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
             controller = undefined
             loading = false
             ended = true
+            if (page?.()) carry(name)
             // Nobody is told of an answer of the server, so nobody reads it: it counts as read.
             if (silent) restless = 0
             if (!silent) update()
@@ -965,7 +1005,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false) {
       },
       get loading() {
         read()
-        return loading || (active && due && !settled())
+        if (loading) return true
+        // On a server that renders: what the browser says at its first read, where it has to ask.
+        if (page?.()) return id !== undefined && !(has && owner?.id === id)
+        return active && due && !settled()
       },
       get error() {
         read()

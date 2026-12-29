@@ -56,7 +56,7 @@ const page = (api: Client, url = '/me') => ({
 })
 
 /** Renders a page as the server of Nuxt does: the plugin, the render, and the hook after it. */
-async function serve(given: ToriokiApp, cookie: string, event?: unknown, url?: string) {
+async function serve(given: ToriokiApp, cookie: string, event?: unknown, url?: string, ssrContext?: object) {
   current.url = new URL('http://site.test/')
   current.cookie = cookie
   current.event = event
@@ -64,7 +64,12 @@ async function serve(given: ToriokiApp, cookie: string, event?: unknown, url?: s
   const hooks: Record<string, () => void> = {}
   const payload: { torioki?: unknown } = {}
   const plugin = toriokiPlugin(given) as unknown as { setup(nuxtApp: unknown): void }
-  plugin.setup({ vueApp: app, payload, hook: (name: string, run: () => void) => (hooks[name] = run) })
+  plugin.setup({
+    vueApp: app,
+    payload,
+    hook: (name: string, run: () => void) => (hooks[name] = run),
+    ...(ssrContext && { ssrContext }),
+  })
   const html = await renderToString(app)
   hooks['app:rendered']?.()
   return { html, payload }
@@ -157,6 +162,44 @@ describe('torioki/nuxt on a server', () => {
     const api = createClient({ baseURL: '/api', headers: { cookie: 'service' } })
     const { html } = await serve({ default: api, serverFetch: own.fetch }, 'ann')
     expect(html).toBe('<p>service</p>')
+  })
+
+  it('goes by what Nuxt says where the server defines `window` and `document`', async () => {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('document', { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} })
+    // As jsdom or domino leave it: the core takes the client of the module for a browser's.
+    const api = createClient({ baseURL: '/api' })
+    expect(() => api.dehydrate()).not.toThrow()
+    const own = answering()
+    const given = { default: api, serverFetch: own.fetch }
+    const ann = await serve(given, 'ann', undefined, undefined, {})
+    const bob = await serve(given, 'bob', undefined, undefined, {})
+    expect(ann.html).toBe('<p>ann</p>')
+    expect(bob.html).toBe('<p>bob</p>')
+    expect(JSON.stringify(bob.payload)).not.toContain('ann')
+    expect(api.known('/me')).toBeUndefined()
+  })
+
+  it('renders a failure as the browser shows it at first: no answer, and nothing handed over', async () => {
+    const given = {
+      default: createClient({ baseURL: '/api' }),
+      serverFetch: (async () => Response.json({ message: 'no' }, { status: 404 })) as Fetch,
+    }
+    current.url = new URL('http://site.test/')
+    current.cookie = 'ann'
+    const app = createSSRApp({
+      setup() {
+        const me = query<Me>(given.default, () => '/me')
+        return () => h('p', me.loading ? 'Loading' : me.error ? 'Not found' : 'There')
+      },
+    })
+    const hooks: Record<string, () => void> = {}
+    const payload: { torioki?: { answers: unknown[] } } = {}
+    const plugin = toriokiPlugin(given) as unknown as { setup(nuxtApp: unknown): void }
+    plugin.setup({ vueApp: app, payload, hook: (name: string, run: () => void) => (hooks[name] = run) })
+    expect(await renderToString(app)).toBe('<p>Loading</p>')
+    hooks['app:rendered']?.()
+    expect(payload.torioki?.answers).toEqual([])
   })
 })
 

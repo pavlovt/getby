@@ -1648,3 +1648,45 @@ Built on 2026-12-29 by a Sonnet agent, released as 0.20.0 with step 23.
 - **Not tried:** `AngularNodeAppEngine` with the router, `ng serve`, prerendering, `zone.js` apps (a
   `refetchInterval` may keep one from becoming stable).
 
+### Found in step 26
+
+The review left two problems of design. Decided on 2026-12-29 by Opus, with tests that failed first
+(`test/vue.test.ts`, `test/nuxt.test.ts`, `test/angular-server.test.ts`). Released as 0.21.0.
+
+- **Vue, Nuxt and Angular render only what is handed over.** These three render with the client that
+  fetched, so a query showed in the HTML what the browser is not given: a failure, an answer that is not
+  cached, one of a call with headers, a `scope` or a `key` of its own. On a server such a query now shows
+  what the browser has before it has asked: `initial`, no `error`, `loading` true. After a load the query
+  keeps only what `dehydrate()` gives (`handedOver` in `src/client.ts`, `PageOf` in `src/reactive.ts`).
+  - Handing over more was not taken: an answer with `no-store`, or of a call that says whose it is, would
+    be in the page, which is what step 21 kept out. A failure has a body that is as personal as an answer,
+    and it is never cached.
+  - Writing it down only was not taken: a mismatch that every `404` page has is no edge.
+  - The price: on a server the `error` of a query is nothing, so the status of a page is not read from it.
+    The docs say to make that call with `useClient()` or `injectClient()`. A failure that is handed over as
+    a status alone, with no body, is possible later, and was left: `error.data` would differ.
+  - `loading` is true on a server for every query of these entries with a source and nothing to show, also
+    one that is not waited for. It was false there and true in the browser, the same mismatch.
+  - A second client for the render, filled with `hydrate()` as in React, was left: the query would be made
+    with one client and fetched with another, and the rules of `hydrate()` for times do not fit one render.
+- **Where it runs: what the framework says, where there is one.** Angular: `PLATFORM_ID`, with the globals
+  only where it names neither platform (an injector made by hand). Nuxt: `import.meta.server`, then the
+  `ssrContext` of the app, then the globals. Vue has no such word before the render, so `createTorioki`
+  takes `onServer`; in a `setup` Vue does know (`ssrContextKey`), and a render to a string that was taken
+  for a browser throws instead of using the client of the module.
+  - Where the globals say browser on a server, the core takes every client for one visitor's. So there Vue
+    and Angular fetch only with a client that they made for the request; another renders `initial`.
+  - **The core is not decided, and stays open.** `inBrowser()` is still `window` and `document`, for
+    `shared` and for the entries of SvelteKit, React and Next.js. A server with jsdom or domino cannot be
+    told from a test in jsdom, which `docs/server.md` tells an app to use, and from Electron only by
+    guessing. Taking Node for a server unless the client says `shared: false` would close it and break
+    those tests: a breaking change, to decide before 1.0. Until then the docs say to make the client of
+    the module with `cache: { shared: true }` on such a server, where `hydrate()` and `<Hydrate>` then
+    throw. SvelteKit could go by `$app/environment`, and React by a prop: not done, not tried.
+- **The version:** `onServer` and the second argument of `createQuery` are new options, and what a server
+  renders for a failure changed, so by the rules this is a minor version, 0.21.0, though the entries are
+  experimental.
+- **The small findings** of the review went into 0.20.0: no cookie for a call with `credentials: 'omit'`,
+  no network call from Nuxt without `event.fetch`, `params` for a route parameter, the cookie of the
+  hand-made setups in a `fetch` for the own origin, and docs that lagged behind.
+

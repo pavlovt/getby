@@ -2,7 +2,7 @@
 // has to be there before that of a browser.
 // First: the libraries of Angular are compiled when they are loaded.
 import '@angular/compiler'
-import { Component, type EnvironmentProviders, Input, input, REQUEST } from '@angular/core'
+import { Component, createComponent, type EnvironmentProviders, Input, input, REQUEST } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
 import { provideServerRendering, renderApplication } from '@angular/platform-server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -175,7 +175,8 @@ describe('torioki/angular on a server', () => {
       { selector: 'x-root' },
     )
     const html = await render(Page, api, { origin: 'http://inside.test:4000', fetch: answer })
-    expect(html).toContain('>ann mine none<')
+    // The answer of a call with a header of its own is not handed over, so it is not in the HTML.
+    expect(html).toContain('>ann  none<')
     expect(requests.map((request) => request.url).sort()).toEqual([
       'http://inside.test:4000/api/me',
       'http://inside.test:4000/api/set',
@@ -261,6 +262,114 @@ describe('torioki/angular on a server', () => {
     expect(await render(root(api), undefined)).toContain('<p>nobody</p>')
     await tick()
     expect(requests).toHaveLength(0)
+  })
+
+  describe('what the HTML has', () => {
+    interface Named {
+      name: string
+    }
+    const varied: Fetch = async (request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === '/api/gone') return Response.json({ message: 'no' }, { status: 404 })
+      if (pathname === '/api/secret') {
+        return Response.json({ name: 'secret' }, { headers: { 'cache-control': 'no-store' } })
+      }
+      return Response.json({ name: pathname.slice(5) })
+    }
+    const SOURCES = [
+      '/kept',
+      '/gone',
+      '/secret',
+      { url: '/token', headers: { authorization: 'Bearer t' } },
+      { url: '/scoped', cache: { scope: 'ann' } },
+      { url: '/keyed', cache: { key: () => 'k' } },
+      { url: '/uncached', cache: false },
+    ] as const
+    const textOf = (one: Query<Named>) =>
+      one.loading ? 'loading' : one.error ? 'failed' : (one.current?.name ?? 'none')
+    const Varied = (api: Client, selector?: string) =>
+      component(
+        () => {
+          const all = SOURCES.map((source) => query<Named>(api, () => source))
+          return { text: () => all.map(textOf).join(' ') }
+        },
+        '<p>{{ text() }}</p>',
+        selector ? { selector } : {},
+      )
+
+    it('is only what is handed over: no failure, and no answer that `dehydrate()` leaves out', async () => {
+      const { api } = shared()
+      const asked: string[] = []
+      const html = await render(Varied(api, 'x-root'), api, {
+        fetch: (request) => {
+          asked.push(new URL(request.url).pathname)
+          return varied(request, undefined)
+        },
+      })
+      expect(asked).toHaveLength(SOURCES.length)
+      const shown = '<p>kept loading loading loading loading loading loading</p>'
+      expect(html).toContain(shown)
+      const answers = stateOf(html)['torioki:0'] as { answers: { url: string }[] }
+      expect(answers.answers.map((one) => one.url)).toEqual(['/api/kept'])
+
+      // The browser shows the same at its first read, before it has asked for anything.
+      browser()
+      vi.stubGlobal('location', new URL('http://site.test/'))
+      const requests: Request[] = []
+      const mine = createClient({
+        baseURL: '/api',
+        fetch: (request) => {
+          requests.push(request)
+          return new Promise(() => {})
+        },
+      })
+      const own = await application([provideTorioki({ client: mine })], page(html))
+      const type = Varied(mine)
+      const ref = createComponent(type, { environmentInjector: own.injector })
+      ref.changeDetectorRef.detectChanges()
+      expect(`<p>${(ref.location.nativeElement as Element).textContent}</p>`).toBe(shown)
+      expect(requests).toHaveLength(0)
+      ref.destroy()
+      own.destroy()
+    })
+
+    it('says `loading` for a query that the server does not wait for, as the browser does', async () => {
+      const { api, requests } = shared()
+      // No providers: the client of the module serves every visitor.
+      const html = await render(Varied(api, 'x-root'), undefined)
+      expect(html).toContain('<p>loading loading loading loading loading loading loading</p>')
+      expect(requests).toHaveLength(0)
+    })
+  })
+
+  describe('where the server defines `window` and `document`', () => {
+    it('goes by the platform of Angular: each visitor has a client of its own', async () => {
+      // As domino or jsdom leave it: the core takes the client of the module for a browser's.
+      browser()
+      const { api, answer } = shared()
+      expect(() => api.dehydrate()).not.toThrow()
+      const Page = root(api)
+      const ann = await render(Page, api, { fetch: answer }, 'ann')
+      const bob = await render(Page, api, { fetch: answer }, 'bob')
+      expect(ann).toContain('<p>ann</p>')
+      expect(bob).toContain('<p>bob</p>')
+      expect(JSON.stringify(stateOf(bob))).not.toContain('ann')
+      expect(api.known('/me')).toBeUndefined()
+    })
+
+    it('does not fetch with a client that the providers did not make', async () => {
+      browser()
+      const { api } = shared()
+      const asked: Request[] = []
+      vi.stubGlobal('fetch', async (request: Request) => {
+        asked.push(request)
+        return Response.json({ cookie: 'ann' })
+      })
+      vi.stubGlobal('location', new URL('http://site.test/'))
+      expect(await render(root(api), undefined)).toContain('<p>nobody</p>')
+      await tick()
+      expect(asked).toHaveLength(0)
+    })
   })
 
   it('gives `injectClient()` the client of the request', async () => {

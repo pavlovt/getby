@@ -310,15 +310,15 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `torioki` | 12.3 kB |
-| `torioki/reactive` | 5.4 kB |
-| `torioki/svelte` | 5.2 kB |
+| `torioki` | 12.4 kB |
+| `torioki/reactive` | 5.5 kB |
+| `torioki/svelte` | 5.3 kB |
 | `torioki/sveltekit` | 12.6 kB |
-| `torioki/react` | 6.1 kB |
-| `torioki/vue` | 6 kB |
-| `torioki/angular` | 6.4 kB |
+| `torioki/react` | 6.2 kB |
+| `torioki/vue` | 6.4 kB |
+| `torioki/angular` | 6.6 kB |
 | `torioki/next` | 12.7 kB |
-| `torioki/nuxt/runtime` | 6.2 kB |
+| `torioki/nuxt/runtime` | 1.1 kB |
 | `torioki/openapi` | 1.4 kB |
 <!-- /sizes -->
 

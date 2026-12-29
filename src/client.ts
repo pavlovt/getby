@@ -3,7 +3,7 @@ import { cacheInfo, type Entry, type Invalidation } from './cache.js'
 import { ToriokiError } from './errors.js'
 import type { Listener } from './events.js'
 import { createFetcher, type Fetcher, type FetchInput, type FetchOptions, type Place } from './fetch.js'
-import { createMemory, type Dehydrated, type Known } from './memory.js'
+import { createMemory, type Dehydrated, type Known, type Memory } from './memory.js'
 import { finished } from './network.js'
 import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } from './typed.js'
 
@@ -230,6 +230,22 @@ export function lifetimeOf(api: Client, options?: ClientOptions): number {
   return fetchers.get(api)?.lifetime(options) ?? 0
 }
 
+/** The memory of each client that has one. */
+const memories = new WeakMap<object, Memory>()
+
+/**
+ * What `api` knows of a call and `dehydrate()` gives: as `api.known`, without an answer of a call
+ * with headers, a `scope` or a `key` of its own. For the entries that render a page on a server
+ * with the client that fetched: the page then shows what the browser is handed, and no more.
+ */
+export function handedOver<T = unknown>(
+  api: object,
+  url: FetchInput,
+  options?: ClientOptions,
+): Known<T> | undefined {
+  return memories.get(api)?.known(url, options, true) as Known<T> | undefined
+}
+
 /** The clients whose cache is shared between visitors: they remember nothing. */
 const sharing = new WeakSet<object>()
 
@@ -450,6 +466,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       : made
   })
   if (fetcher.shared) sharing.add(members)
+  if (memory) memories.set(members, memory)
   fetchers.set(members, fetcher)
   given.set(
     members,
