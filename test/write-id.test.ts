@@ -13,7 +13,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
  */
 function setup(options: ClientOptions = {}) {
   const requests: Request[] = []
-  const server = { status: 204, hold: undefined as Promise<void> | undefined }
+  const server = { status: 204, hold: undefined as Promise<void> | undefined, failGets: false }
   let n = 0
   const api = createClient({
     baseURL: 'http://test/api',
@@ -23,6 +23,7 @@ function setup(options: ClientOptions = {}) {
       requests.push(request)
       const number = ++n
       if (request.method === 'GET') {
+        if (server.failGets) throw new TypeError('offline')
         const url = new URL(request.url)
         return Response.json({ at: url.pathname + url.search, n: number })
       }
@@ -243,7 +244,7 @@ describe('an event of a write of the client itself', () => {
       },
       {
         type: 'invalidate',
-        tags: ['torioki:under:http://test/api/projects'],
+        tags: ['torioki:under:http://test/api/todos/1', 'torioki:under:http://test/api/projects'],
         except: ['torioki:under:http://test/api/todos/1', 'torioki:exact:http://test/api/todos'],
       },
     ])
@@ -439,11 +440,12 @@ describe('nothing stays old', () => {
     const written = api.post('/todos', { title: 'a' })
     await vi.waitFor(() => expect(fail).toBeDefined())
     // The event comes while the drop of the write runs: it is left out, for now.
-    await api.invalidate('/todos', { writeId: id() })
+    const heard = api.invalidate('/todos', { writeId: id() })
     await tick()
     expect(gets()).toBe(1)
     fail!()
     await written
+    await heard
     await vi.waitFor(() => expect(gets()).toBe(2))
     expect(failures).toHaveLength(1)
 
@@ -456,6 +458,76 @@ describe('nothing stays old', () => {
     await api.invalidate('/todos', { writeId: id() })
     await vi.waitFor(() => expect(gets()).toBe(3))
     view.unmount()
+  })
+})
+
+describe('found by the review', () => {
+  it('a `202` is no word that the change can be read: its event drops all', async () => {
+    const { api, gets, id, server } = setup()
+    const view = plain().mount<Row>(api, () => '/todos')
+    await idle(view)
+    server.status = 202
+    await api.post('/todos', { title: 'a' })
+    await vi.waitFor(() => expect(gets()).toBe(2))
+    await idle(view)
+    await api.invalidate('/todos', { writeId: id() })
+    await vi.waitFor(() => expect(gets()).toBe(3))
+    await idle(view)
+    view.unmount()
+  })
+
+  it('a query whose load after the first drop failed loads at the second', async () => {
+    const { api, gets, id, server } = setup()
+    const view = plain().mount<Row>(api, () => '/todos')
+    await idle(view)
+    server.failGets = true
+    await api.post('/todos', { title: 'a' })
+    await vi.waitFor(() => expect(view.last.error).toBeDefined())
+    await idle(view)
+    server.failGets = false
+    const before = gets()
+    await api.invalidate('/todos', { writeId: id() })
+    await vi.waitFor(() => expect(gets()).toBe(before + 1))
+    await idle(view)
+    expect(view.last).toMatchObject({ error: undefined, current: { at: '/api/todos' } })
+    view.unmount()
+  })
+
+  it('with a store that takes time, a write does not end before its paths are dropped', async () => {
+    const inner = memoryStore()
+    const store = {
+      ...inner,
+      get: (key: string) => inner.get(key),
+      set: (...given: Parameters<Store['set']>) => inner.set(...given),
+      delete: (key: string) => inner.delete(key),
+      claim: (...given: Parameters<NonNullable<Store['claim']>>) => inner.claim!(...given),
+      deleteTags: async (tags: readonly string[]) => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await inner.deleteTags(tags)
+      },
+    } as unknown as Store
+    const { api, id, hold, writes } = setup({ cache: { shared: false, staleTime: 60_000, store } })
+    await api('/todos')
+    expect(await api.peek('/todos')).toBeDefined()
+    const open = hold()
+    const written = api.post('/todos', { title: 'a' })
+    await vi.waitFor(() => expect(writes()).toHaveLength(1))
+    // The event comes first, and its drop still runs when the write is answered.
+    // It speaks of all, so the write has nothing left to drop itself.
+    const heard = api.invalidate('/', { writeId: id() })
+    open()
+    await written
+    expect(await api.peek('/todos')).toBeUndefined()
+    await heard
+
+    // And the other way round: the event does not end before the drop of the write has.
+    await api('/todos')
+    const again = api.post('/todos', { title: 'b' })
+    await vi.waitFor(() => expect(writes()).toHaveLength(2), { interval: 1 })
+    await tick()
+    await api.invalidate('/todos', { writeId: id() })
+    expect(await api.peek('/todos')).toBeUndefined()
+    await again
   })
 })
 

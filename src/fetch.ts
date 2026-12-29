@@ -351,10 +351,11 @@ interface Family {
  * for it: the one that comes second leaves out what the first has dropped.
  */
 interface Write {
-  /** The drop that came first, and when. */
-  first?: { by: 'write' | 'event'; tags: readonly string[]; at: number }
-  /** What the second left out while the drop of the first still ran: dropped if that one fails. */
-  owed?: readonly string[]
+  /**
+   * The drop that came first, and when. `done` ends when the store has dropped it, with false when
+   * it failed: the second waits for it, and drops all of its own then.
+   */
+  first?: { by: 'write' | 'event'; tags: readonly string[]; at: number; done: Promise<boolean> }
 }
 
 /** The header of the id of a write, unless `writeId` names another. */
@@ -838,13 +839,20 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
   }
 
-  /** `except`: what another drop has dropped after the same change. The store drops all of `tags`. */
-  async function drop(tags: readonly string[], except?: readonly string[]): Promise<void> {
-    if (tags.length === 0) return
+  /**
+   * `except`: what another drop has dropped after the same change. The store drops all of `tags`.
+   * `said` is what the event names, when the other drop took a part of it from the store already.
+   */
+  async function drop(tags: readonly string[], except?: readonly string[], said = tags): Promise<void> {
+    if (said.length === 0) return
     events.begin()
-    detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)))
-    await store.deleteTags(tags)
-    events.emit(except?.length ? { type: 'invalidate', tags, except } : { type: 'invalidate', tags })
+    if (tags.length > 0) {
+      detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)))
+      await store.deleteTags(tags)
+    }
+    events.emit(
+      except?.length ? { type: 'invalidate', tags: said, except } : { type: 'invalidate', tags: said },
+    )
   }
 
   /**
@@ -860,16 +868,24 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     if (first) {
       writes.delete(id)
       if (first.by === by || (by === 'event' && Date.now() - first.at > WRITE_HEARD)) return drop(tags)
-      write.owed = tags
-      return drop(uncovered(namespace, tags, first.tags), first.tags)
+      // The event names all of it: what the first could not ask for again is asked for now.
+      await drop(uncovered(namespace, tags, first.tags), first.tags, tags)
+      // Not done before the first is: a call made after this one must not read what that still drops.
+      // And when the first failed, what was left out for it is dropped after all.
+      if (!(await first.done)) await drop(tags)
+      return
     }
-    write.first = { by, tags, at: Date.now() }
+    let settle!: (dropped: boolean) => void
+    const done = new Promise<boolean>((resolve) => {
+      settle = resolve
+    })
+    write.first = { by, tags, at: Date.now(), done }
     try {
       await drop(tags)
+      settle(true)
     } catch (error) {
       if (writes.get(id) === write) writes.delete(id)
-      // The other one left out what this one did not drop after all.
-      if (write.owed) await drop(write.owed)
+      settle(false)
       throw error
     }
   }
@@ -1269,8 +1285,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       if (!answer.kept && answer.response.ok && drops !== false) {
         try {
           const url = new URL(request.url)
+          // `202`: the server has taken the write and not done it yet. What is asked for now may
+          // be as it was, so the id is forgotten, and the event of the write drops all.
+          const accepted = answer.response.status === 202
+          if (accepted && write !== undefined) writes.delete(write)
           await dropOnce(
-            write,
+            accepted ? undefined : write,
             'write',
             drops === 'auto'
               ? writeTags(namespace, url)

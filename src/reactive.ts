@@ -879,7 +879,12 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         }
         // The old data stays while the new is fetched. Not for what a write of this client and its
         // event both speak of: it was asked for again at the first of the two.
-        const asked = event.except !== undefined && place !== undefined && touches(place.tags, event.except)
+        // Only while that load runs, or when it brought an answer: one that failed is asked for now.
+        const asked =
+          event.except !== undefined &&
+          place !== undefined &&
+          touches(place.tags, event.except) &&
+          (busy || error === undefined)
         if (id !== undefined && place && !asked && touches(place.tags, event.tags)) {
           old = true
           void load(false)

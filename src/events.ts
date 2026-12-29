@@ -27,7 +27,7 @@ export type ClientEvent =
       /**
        * Of a drop that a write of this client or its event left for the other: the names that the
        * other one dropped, after the same change. What has one of them was asked for again then,
-       * and need not be now. The store has dropped all of `tags`.
+       * and need not be now, unless that failed. The store has dropped all of `tags`.
        */
       except?: readonly string[]
     }
@@ -37,7 +37,7 @@ export type ClientEvent =
  * URL of an answer that was stored. The entry is held weakly: it is there to be compared.
  */
 export type Change =
-  | { tags: readonly string[]; key?: undefined }
+  | { tags: readonly string[]; except?: readonly string[] | undefined; key?: undefined }
   | { key: string; url: string; entry: WeakRef<Entry>; tags?: undefined }
 
 /** The events since `from`. No `list`: it was too long ago, and what happened is not known. */
@@ -101,7 +101,7 @@ export function createEvents(): Events {
       count++
       log.push(
         event.type === 'invalidate'
-          ? { tags: event.tags }
+          ? { tags: event.tags, except: event.except }
           : { key: event.key, url: event.url, entry: new WeakRef(event.entry) },
       )
       if (log.length > LOG) log.shift()

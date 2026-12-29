@@ -91,4 +91,4 @@ stop()
 
 Events are heard by a client and by those made from it with `create()`, in one process. They do not go to other tabs or servers.
 
-An `invalidate` event may have `except`: the names that [a write of the client](streams.md#a-write-of-your-own) or its event has dropped just before, after the same change. What has one of them was asked for again then, and the queries do not ask for it a second time. A listener that looks only at `tags` drops more than it has to, and never too little.
+An `invalidate` event may have `except`: the names that [a write of the client](streams.md#a-write-of-your-own) or its event has dropped just before, after the same change. What has one of them was asked for again then, and a query does not ask for it a second time, unless that load failed. `tags` has all that the second drop names, also what the first took from the store already. A listener that looks only at `tags` drops more than it has to, and never too little.

@@ -131,6 +131,12 @@ const APART = new Set([
 const touches = (tags: readonly string[], dropped: readonly string[]) =>
   dropped.some((tag) => tags.includes(tag))
 
+/** Whether a drop made old what has `tags`: not what the other drop of the same change has dropped before. */
+const dropped = (
+  tags: readonly string[],
+  change: { tags: readonly string[]; except?: readonly string[] | undefined },
+) => touches(tags, change.tags) && !(change.except && touches(tags, change.except))
+
 /** The path and the query of a URL, with or without its origin. */
 function pathOf(url: string): string {
   if (url.startsWith('/')) return url
@@ -232,7 +238,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       let path: string | undefined
       for (const [name, slot] of slots) {
         let old: boolean
-        if (change.key === undefined) old = slot.key === undefined || touches(slot.tags, change.tags)
+        if (change.key === undefined) old = slot.key === undefined || dropped(slot.tags, change)
         else if (slot.key !== undefined) {
           // Two entries that are both gone say nothing of each other: the slot goes.
           const mine = slot.entry?.deref()
@@ -302,7 +308,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       // Something was written or dropped there since the call began: the refusal may be older.
       const { list } = fetcher.changes(before)
       const since = (change: Change) =>
-        change.key === undefined ? touches(place.tags, change.tags) : change.key === place.key
+        change.key === undefined ? dropped(place.tags, change) : change.key === place.key
       if (!list || list.some(since)) return
       const now = Date.now()
       put(name, {
@@ -329,7 +335,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       if (!list) return
       let newest = true
       for (const change of list) {
-        if (change.key === undefined) newest &&= !touches(origin.tags, change.tags)
+        if (change.key === undefined) newest &&= !dropped(origin.tags, change)
         else if (change.key === origin.key) newest = change.entry.deref() === origin.entry
       }
       if (!newest) return void slots.delete(name)
