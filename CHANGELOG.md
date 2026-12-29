@@ -5,6 +5,9 @@
 What an audit of the apps that use torioki asked for.
 
 - `api.send(call, options?)`: sends a call that another typed client made, such as `request()` of Hino's client, and gives the parsed body, typed by the call. `api.known`, `api.peek`, `api.set` and `api.forget` take such a call in place of the URL. The options are over those of the call; their headers and their query are joined with it. The type is `ReadyCall`.
+- `followChanges` shares its stream: calls with the same client, URL and `request` use one, and one event is one drop. The last one that is stopped closes it.
+- `linger` of `followChanges` keeps the stream for a while after it is stopped, for the next page, and `dropAtEnd` drops what it speaks of when nobody follows it any more, so that those answers can have a long `staleTime`.
+- **Changed:** a stream of `followChanges` is opened again after `api.invalidate()` of everything, as at signing in or out: it was opened as the visitor before. And a call that comes while the stream is lost opens it at once.
 
 ## 0.25.0 (2026-12-29)
 

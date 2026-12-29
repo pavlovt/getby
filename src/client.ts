@@ -274,6 +274,13 @@ export async function dropTagged(api: object, tags: readonly string[]): Promise<
   return fetcher.drop(tags)
 }
 
+/** The namespace of `api`, which is also the name of a drop of everything. */
+export function namespaceOf(api: object): string {
+  const fetcher = fetchers.get(api)
+  if (!fetcher) throw new TypeError('torioki: this is not a client of torioki.')
+  return fetcher.namespace
+}
+
 /** The memory of each client that has one. */
 const memories = new WeakMap<object, Memory>()
 

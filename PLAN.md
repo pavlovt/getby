@@ -1912,3 +1912,21 @@ brackets are the audit's.
   text already would lose its `content-type`.
 - **Left out:** the form for `raw`, `keyOf` and `where`, which no app asked for, and for the readers of a
   client that knows its API: its paths give the types already. `send` is there for it too.
+
+### One stream for several pages (6)
+
+- **`followChanges` can take the place of `watchProject`** and of the 46 and 49 lines around it in the Next.js
+  and the Nuxt tracker, so there is no sharing for a stream of the app's own. What they do more: `watchProject`
+  waits 100 ms and joins several events into one reload, while here each event drops, and a load that runs is
+  ended by the next. And the page's own `changed()` is `api.subscribe`, or a `change` that calls it.
+- **The stream belongs to the client, the URL and `request`;** what is dropped belongs to each call. An
+  event is given to each, and what they name is one `invalidate`: with one for each, the second would take the id
+  of a write that the first has used up, and drop all.
+- **`linger` and the end are of each call, not of the stream:** a page that leaves while another, narrower one
+  stays would else leave answers that nobody speaks of. One with the same `drops` takes over, and what the
+  one before owes at the end with it.
+- **A drop of everything opens the stream again.** It is what the docs say to do at signing in and out, and
+  the stream was opened with the cookie of the one before. All of `drops` is dropped again when it opens, as after
+  any gap, which is one load more at a sign-in; without it an app that uses `invalidate()` to refresh would
+  miss what changed in between.
+- **`linger` is 0 by default**, so a stop still closes at once.

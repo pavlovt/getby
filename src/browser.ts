@@ -3,8 +3,9 @@
  * what a feed of the server says has changed.
  */
 import { type Invalidation, inBrowser, MAX_TTL } from './cache.js'
-import { type Client, type ClientOptions, dropTagged, type TypedClient } from './client.js'
+import { type Client, type ClientOptions, dropTagged, namespaceOf, type TypedClient } from './client.js'
 import { ToriokiError } from './errors.js'
+import { identityOf } from './identity.js'
 import type { Store, StoreFill } from './store.js'
 import { eventsOf, type Said, type ServerEvent } from './stream.js'
 
@@ -236,6 +237,61 @@ export interface FollowOptions {
   writeId?: (event: ServerEvent) => string | null | undefined
   /** The options of the request of the feed: headers, a query. */
   request?: ClientOptions
+  /**
+   * How many milliseconds the feed is still followed after it is stopped, 0 by default: `1000` for
+   * a page that leads to another one that follows the same feed. Until then `change` and `writeId` run.
+   */
+  linger?: number
+  /**
+   * When nobody follows the feed any more, drops all of `drops`: nobody says from then on when it
+   * changes. With it, what the feed speaks of can be kept for long (`staleTime`).
+   */
+  dropAtEnd?: boolean
+}
+
+/** One call of `followChanges`. */
+interface Follower {
+  drops: readonly Invalidation[]
+  change: FollowOptions['change']
+  writeId: FollowOptions['writeId']
+  dropAtEnd: boolean
+  /** It was stopped, and is heard until this ends. */
+  leaving?: ReturnType<typeof setTimeout>
+}
+
+/** One stream, with all who follow it. */
+interface Feed {
+  join(follower: Follower): void
+  leave(follower: Follower, linger: number): void
+}
+
+/** The feeds that are open, by the client and by what is asked for. */
+const feeds = new WeakMap<object, Map<string, Feed>>()
+
+/** A function has no text that says what it does: it is the same only as itself. */
+const functions = new WeakMap<object, number>()
+let numbered = 0
+function nameOf(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(nameOf).join(',')}]`
+  if (typeof value !== 'function') return identityOf(value)
+  if (!functions.has(value)) functions.set(value, ++numbered)
+  return `f${functions.get(value)}`
+}
+
+/** The same feed: the same address, asked for with the same options. */
+const feedName = (url: string | URL, request: ClientOptions) =>
+  Object.entries(request)
+    .filter(([, value]) => value !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .reduce((name, [option, value]) => `${name} ${option}=${nameOf(value)}`, JSON.stringify(String(url)))
+
+const listOf = (target: Invalidation | readonly Invalidation[]): readonly Invalidation[] =>
+  Array.isArray(target) ? (target as readonly Invalidation[]) : [target as Invalidation]
+
+/** Whether `one` follows all that `other` does. */
+function covers(one: Follower, other: Follower): boolean {
+  const names = one.drops.map(identityOf)
+  return other.drops.every((drop) => names.includes(identityOf(drop)))
 }
 
 /** A connection that lasted this long was a good one: the next wait begins small again. */
@@ -247,40 +303,76 @@ const GOOD = 10_000
  * `Last-Event-ID`, after a wait that grows up to 30 seconds, and all of `drops` is dropped, as a
  * change may have been missed. An answer of `204` ends it. Gives the function that stops it. Where
  * there is no page, as on a server, it does nothing.
+ *
+ * Calls with the same client, `url` and `request` share one stream, whatever their other options
+ * are, and one event is one drop. The last one to be stopped closes it.
  */
 export function followChanges(
   api: Client | TypedClient<any>,
   url: string | URL,
-  { drops, change, writeId, request = {} }: FollowOptions,
+  { drops, change, writeId, request = {}, linger = 0, dropAtEnd = false }: FollowOptions,
 ): () => void {
   if (!inBrowser()) return () => {}
-  const client = api as Client
-  const stopped = new AbortController()
-  const drop = (target: Invalidation | readonly Invalidation[], write?: string) => {
+  const open = feeds.get(api) ?? new Map<string, Feed>()
+  feeds.set(api, open)
+  const name = feedName(url, request)
+  const feed =
+    open.get(name) ??
+    openFeed(api as Client, url, request, () => {
+      if (open.get(name) === feed) open.delete(name)
+    })
+  open.set(name, feed)
+  const follower: Follower = { drops: listOf(drops), change, writeId, dropAtEnd }
+  feed.join(follower)
+  return () => feed.leave(follower, linger)
+}
+
+/** Opens the stream when the first one joins. `closed` runs when it is over, for good. */
+function openFeed(client: Client, url: string | URL, request: ClientOptions, closed: () => void): Feed {
+  const followers = new Set<Follower>()
+  let connection: AbortController | undefined
+  /** Ends the wait for the next connection. */
+  let hurry: (() => void) | undefined
+
+  const drop = (targets: readonly Invalidation[], write?: string) => {
+    // What several pages name is named once.
+    const named = new Map(targets.map((one) => [identityOf(one), one]))
+    if (named.size === 0) return
+    const target = named.size === 1 ? targets[0]! : [...named.values()]
     const dropped =
       write === undefined ? client.invalidate(target) : client.invalidate(target, { writeId: write })
     dropped.catch((error) => console.error(error))
   }
+  const all = () => [...followers].flatMap(({ drops }) => drops)
+
+  /** One drop for all who follow: two of one event would ask for everything twice. */
   const heard = (event: ServerEvent) => {
-    let target: ReturnType<NonNullable<typeof change>> = drops
-    let write: string | undefined
-    try {
-      if (change) target = change(event)
-      const id = writeId?.(event)
-      if (typeof id === 'string' && id !== '') write = id
-    } catch (error) {
-      // An event that cannot be read: all of it goes.
-      console.error(error)
-      return drop(drops)
+    const targets: Invalidation[] = []
+    const writes = new Set<string>()
+    let unread = false
+    for (const { drops, change, writeId } of [...followers]) {
+      try {
+        const target = change ? change(event) : drops
+        const id = writeId?.(event)
+        if (typeof id === 'string' && id !== '') writes.add(id)
+        if (target) targets.push(...listOf(target))
+      } catch (error) {
+        // An event that cannot be read: all of it goes.
+        console.error(error)
+        unread = true
+        targets.push(...drops)
+      }
     }
-    // Not `invalidate(undefined)`, which drops everything.
-    if (target) drop(target, write)
+    // Two ids for one event, or one that could not be read: nothing is left out.
+    drop(targets, !unread && writes.size === 1 ? [...writes][0] : undefined)
   }
 
-  const follow = async () => {
+  const follow = async (signal: AbortSignal, again: boolean) => {
     const said: Said = {}
     let failures = 0
-    for (let first = true; !stopped.signal.aborted; first = false) {
+    /** A stream was open before: a change may have been missed since. */
+    let gap = again
+    while (!signal.aborted) {
       let opened: number | undefined
       try {
         const headers = new Headers(request.headers as HeadersInit | undefined)
@@ -294,10 +386,14 @@ export function followChanges(
           cache: 'no-store',
           retry: 0,
           responseType: 'stream',
-          signal: stopped.signal,
+          signal,
         })
-        // `204`: the server says there is nothing to follow.
-        if (answer.status === 204) return
+        // `204`: the server says there is nothing to follow, so nobody speaks of it from now on.
+        if (answer.status === 204) {
+          const owed = [...followers].flatMap(({ drops, dropAtEnd }) => (dropAtEnd ? drops : []))
+          close()
+          return gap ? drop(owed) : undefined
+        }
         const body = answer.data
         const type = answer.headers.get('content-type') ?? ''
         // Such as the page of an app at a wrong path: not a feed, and nothing is dropped for it.
@@ -306,26 +402,90 @@ export function followChanges(
           throw new TypeError(`torioki: ${url} is not an event stream: \`${type}\``)
         }
         opened = Date.now()
-        if (!first) drop(drops)
-        for await (const event of eventsOf(body, said)) heard(event)
+        if (gap) drop(all())
+        for await (const event of eventsOf(body, said)) {
+          // What is still read of a stream that was closed may be for the visitor before.
+          if (signal.aborted) return
+          heard(event)
+        }
       } catch (error) {
         // A lost connection is the life of a feed, also when the page is left or loaded again, and
         // nothing is said of it. A refusal is said, once for a row of failures.
         const lost = error instanceof ToriokiError && error.kind !== 'http'
-        if (!lost && !stopped.signal.aborted && failures === 0) console.error(error)
+        if (!lost && !signal.aborted && failures === 0) console.error(error)
       }
+      gap = true
       if (opened !== undefined && Date.now() - opened >= GOOD) failures = 0
       const grown = Math.min(1000 * 2 ** failures++, 30_000) * (0.5 + Math.random() / 2)
       // A timer cannot wait for longer than `MAX_TTL`: a larger number would fire it at once.
-      await wait(Math.min(Math.max(said.retry ?? 0, grown), MAX_TTL), stopped.signal)
+      await wait(Math.min(Math.max(said.retry ?? 0, grown), MAX_TTL), signal, (end) => {
+        hurry = end
+      })
+      if (!signal.aborted) hurry = undefined
     }
   }
-  void follow()
-  return () => stopped.abort()
+
+  const connect = (again: boolean) => {
+    connection?.abort()
+    connection = new AbortController()
+    hurry = undefined
+    void follow(connection.signal, again)
+  }
+
+  const close = () => {
+    off()
+    connection?.abort()
+    for (const { leaving } of followers) clearTimeout(leaving)
+    followers.clear()
+    closed()
+  }
+
+  const remove = (gone: Follower) => {
+    clearTimeout(gone.leaving)
+    if (!followers.delete(gone)) return
+    const heir = [...followers].find((one) => covers(one, gone))
+    if (heir) heir.dropAtEnd ||= gone.dropAtEnd
+    // First closed, so that who hears the drop and follows again opens another.
+    if (followers.size === 0) close()
+    if (!heir && gone.dropAtEnd) drop(gone.drops)
+  }
+
+  /**
+   * Everything was dropped, as when a visitor signs in or out: the stream was opened as the one who
+   * was there before, so another takes its place. Who was leaving is of the visitor before.
+   */
+  const off = client.subscribe((event) => {
+    if (event.type !== 'invalidate' || !event.tags.includes(namespaceOf(client))) return
+    for (const one of [...followers]) {
+      if (one.leaving === undefined) continue
+      clearTimeout(one.leaving)
+      followers.delete(one)
+    }
+    if (followers.size === 0) close()
+    else connect(true)
+  })
+
+  return {
+    join(follower) {
+      followers.add(follower)
+      // It takes over from the page before, whose own functions are not asked any more.
+      for (const one of [...followers]) {
+        if (one.leaving !== undefined && covers(follower, one)) remove(one)
+      }
+      if (!connection) connect(false)
+      // Not after up to 30 seconds: a page that opens asks, as with a stream of its own.
+      else hurry?.()
+    },
+    leave(follower, linger) {
+      if (!followers.has(follower) || follower.leaving !== undefined) return
+      if (linger > 0) follower.leaving = setTimeout(remove, Math.min(linger, MAX_TTL), follower)
+      else remove(follower)
+    },
+  }
 }
 
-/** Waits, or ends at once when `signal` aborts. */
-const wait = (ms: number, signal: AbortSignal) =>
+/** Waits, or ends at once when `signal` aborts. `given` gets the function that ends it before. */
+const wait = (ms: number, signal: AbortSignal, given: (end: () => void) => void) =>
   new Promise<void>((done) => {
     if (signal.aborted) return done()
     const end = () => {
@@ -335,6 +495,7 @@ const wait = (ms: number, signal: AbortSignal) =>
     }
     const timer = setTimeout(end, ms)
     signal.addEventListener('abort', end)
+    given(end)
   })
 
 /** The options of `syncTabs(api, { channel: 'shop' })`. */

@@ -155,7 +155,7 @@ The types are `ToriokiOptions`, `ToriokiServerOptions`, `InjectorOption`, `Creat
 |---|---|
 | `indexedDBStore({ name, max })` | A [store](stores.md) in IndexedDB, which survives a reload. It has `clear()`. |
 | `syncTabs(api, { channel })` | Brings the drops of one tab to the others. Gives the function that stops it. |
-| `followChanges(api, url, { drops, change, writeId, request })` | Drops what an event stream says has changed, and opens it again when it is lost. `writeId` reads the id of a write from an event, so that [a write of the page](streams.md#a-write-of-your-own) loads once. See [Streams](streams.md#follow-changes). |
+| `followChanges(api, url, { drops, change, writeId, request, linger, dropAtEnd })` | Drops what an event stream says has changed, and opens it again when it is lost. Calls for one stream [share it](streams.md#several-pages-on-one-feed). `writeId` reads the id of a write from an event, so that [a write of the page](streams.md#a-write-of-your-own) loads once. See [Streams](streams.md#follow-changes). |
 
 See [In the browser](browser.md). The types are `IndexedDBStoreOptions`, `BrowserStore`, `SyncTabsOptions` and `FollowOptions`.
 

@@ -274,6 +274,8 @@ export interface Fetcher {
    * its `gcTime`. At once, as `address`: no hook runs.
    */
   lifetime(init?: FetchOptions): number
+  /** What every key and every name of a drop begins with. */
+  readonly namespace: string
   /** The store may hold the answers of many visitors: not a browser, and no `shared: false`. */
   readonly shared: boolean
   /** `set` and `invalidate` events of this client and of those made with `create()`. */
@@ -1478,6 +1480,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       return ttlOf(staleTime, gcTime)
     },
 
+    namespace,
     shared: family.shared,
 
     subscribe: (listener) => events.subscribe(listener),

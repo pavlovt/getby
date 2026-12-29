@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { followChanges } from '../src/browser.js'
+import { type FollowOptions, followChanges } from '../src/browser.js'
 import {
   createClient,
   memoryStore,
@@ -318,6 +318,216 @@ describe('followChanges', () => {
     other()
     await later(60_000)
     expect(asked).toHaveLength(2)
+  })
+
+  describe('shared', () => {
+    const project = { drops: '/projects/1' }
+    const stops: (() => void)[] = []
+    const follow = (options: FollowOptions, url = '/changes', client = api) => {
+      const off = followChanges(client, url, options)
+      stops.push(off)
+      return off
+    }
+    afterEach(() => {
+      for (const off of stops.splice(0)) off()
+    })
+
+    it('is one stream for the calls of one client and URL, and one drop for an event', async () => {
+      const first = follow(project)
+      const second = follow(project)
+      await later()
+      expect(asked).toHaveLength(1)
+      feeds[0]!.send('data: 1\n\n')
+      await later()
+      expect(dropped.mock.calls).toEqual([['/projects/1']])
+      first()
+      // Stopped twice, it does not stop for the other one.
+      first()
+      feeds[0]!.send('data: 2\n\n')
+      await later()
+      expect(dropped).toHaveBeenCalledTimes(2)
+      second()
+      follow(project)
+      await later()
+      expect(asked).toHaveLength(2)
+    })
+
+    it('is another stream for another URL, client or request', async () => {
+      const header = () => ({ 'x-a': '1' })
+      follow(project)
+      follow(project, '/other')
+      follow(project, '/changes', api.create())
+      follow({ ...project, request: { query: { a: 1 } } })
+      follow({ ...project, request: { query: { a: 1 } } })
+      follow({ ...project, request: { onRequest: () => {} } })
+      follow({ ...project, request: { onRequest: () => {} } })
+      follow({ ...project, request: { onRequest: header as never } })
+      follow({ ...project, request: { onRequest: header as never } })
+      await later()
+      expect(asked).toHaveLength(7)
+    })
+
+    it('joins what calls with other options drop, with the id of the event for all', async () => {
+      follow({ drops: '/projects', change: ({ data }) => `/projects/${JSON.parse(data).id}` })
+      follow({ drops: ['/tasks'], writeId: ({ data }) => JSON.parse(data).write })
+      follow({ drops: '/none', change: () => undefined })
+      await later()
+      feeds[0]!.send('data: {"id":4,"write":"abc"}\n\n')
+      await later()
+      expect(dropped.mock.calls).toEqual([[['/projects/4', '/tasks'], { writeId: 'abc' }]])
+      // One that cannot read an event: its own goes whole, and nothing is left out.
+      dropped.mockClear()
+      follow({
+        drops: '/last',
+        change: () => {
+          throw new Error('mine')
+        },
+      })
+      feeds[0]!.send('data: {"id":4,"write":"abd"}\n\n')
+      await later()
+      expect(dropped.mock.calls).toEqual([[['/projects/4', '/tasks', '/last']]])
+    })
+
+    it('stays for `linger`, and a page that starts meanwhile takes it over', async () => {
+      const change = vi.fn(() => '/projects/1')
+      const leave = follow({ ...project, change, linger: 1000, dropAtEnd: true })
+      await later()
+      leave()
+      await later(500)
+      // Still heard: nobody else is there.
+      feeds[0]!.send('data: 1\n\n')
+      await later()
+      expect(change).toHaveBeenCalledTimes(1)
+      const next = follow({ ...project, linger: 1000 })
+      feeds[0]!.send('data: 2\n\n')
+      await later()
+      // The page that has gone is not asked any more.
+      expect(change).toHaveBeenCalledTimes(1)
+      expect(dropped).toHaveBeenCalledTimes(2)
+      await later(5000)
+      expect(asked).toHaveLength(1)
+      expect(dropped).toHaveBeenCalledTimes(2)
+      // What the first asked for is owed at the end, whoever ends it.
+      next()
+      await later(999)
+      expect(dropped).toHaveBeenCalledTimes(2)
+      await later(1)
+      expect(dropped).toHaveBeenCalledTimes(3)
+      follow(project)
+      await later()
+      expect(asked).toHaveLength(2)
+    })
+
+    it('drops at the end what nobody follows any more, also while others follow', async () => {
+      const one = follow({ drops: '/projects', dropAtEnd: true })
+      const two = follow({ drops: ['/tasks', '/projects'], dropAtEnd: true })
+      const three = follow({ drops: '/people' })
+      await later()
+      one()
+      expect(dropped).not.toHaveBeenCalled()
+      two()
+      expect(dropped.mock.calls).toEqual([[['/tasks', '/projects']]])
+      three()
+      expect(dropped).toHaveBeenCalledTimes(1)
+    })
+
+    it('opens at once for a page that comes while it waits after a failure', async () => {
+      status = 503
+      follow(project)
+      await later(7000)
+      expect(asked).toHaveLength(4)
+      status = 200
+      follow({ drops: '/tasks' })
+      await later()
+      expect(asked).toHaveLength(5)
+      // It was away, for both.
+      expect(dropped.mock.calls).toEqual([[['/projects/1', '/tasks']]])
+      await later(60_000)
+      expect(asked).toHaveLength(5)
+    })
+
+    it('ends for all at a 204, drops what is owed, and a later call asks again', async () => {
+      const first = follow({ ...project, dropAtEnd: true })
+      follow({ drops: '/people' })
+      await later()
+      status = 204
+      feeds[0]!.end()
+      await later(1000)
+      expect(asked).toHaveLength(2)
+      expect(dropped.mock.calls).toEqual([['/projects/1']])
+      status = 200
+      follow(project)
+      await later()
+      expect(asked).toHaveLength(3)
+      // The end of one that is over already ends nothing of the new one.
+      first()
+      feeds[1]!.send('data: 1\n\n')
+      await later()
+      expect(dropped).toHaveBeenCalledTimes(2)
+    })
+
+    it('is opened again as the next visitor when everything is dropped, and hears nothing of the one before', async () => {
+      let visitor = 'ada'
+      const seen: string[] = []
+      const change = ({ data }: ServerEvent) => {
+        seen.push(data)
+        return '/projects/1'
+      }
+      const gone = vi.fn(() => '/projects/1')
+      const client = api.create({ headers: () => ({ 'x-visitor': visitor }) })
+      const leave = follow(
+        { drops: '/before', change: gone, linger: 1000, dropAtEnd: true },
+        '/changes',
+        client,
+      )
+      follow({ ...project, change }, '/changes', client)
+      await later()
+      feeds[0]!.send('id: 9\ndata: of ada\n\n')
+      await later()
+      leave()
+      visitor = 'bob'
+      feeds[0]!.send('data: late, of ada\n\n')
+      await client.invalidate()
+      await later()
+      expect(asked.map((headers) => headers.get('x-visitor'))).toEqual(['ada', 'bob'])
+      expect(asked[1]!.get('last-event-id')).toBeNull()
+      feeds[1]!.send('data: of bob\n\n')
+      await later(5000)
+      expect(seen.at(-1)).toBe('of bob')
+      expect(seen.filter((data) => data.startsWith('late')).length).toBeLessThanOrEqual(1)
+      expect(gone.mock.calls.length).toBeLessThanOrEqual(2)
+      expect(asked).toHaveLength(2)
+    })
+
+    it('closes at once when everything is dropped and only a page that left was heard', async () => {
+      const leave = follow({ ...project, linger: 1000, dropAtEnd: true })
+      await later()
+      leave()
+      await api.invalidate()
+      dropped.mockClear()
+      await later(5000)
+      expect(asked).toHaveLength(1)
+      expect(dropped).not.toHaveBeenCalled()
+      follow(project)
+      await later()
+      expect(asked).toHaveLength(2)
+    })
+
+    it('follows again from within what its own end or its own event sets off', async () => {
+      const off = api.subscribe((event) => {
+        if (event.type !== 'invalidate') return
+        off()
+        follow(project)
+      })
+      const leave = follow({ ...project, dropAtEnd: true })
+      await later()
+      leave()
+      await later()
+      expect(asked).toHaveLength(2)
+      feeds.at(-1)!.send('data: 1\n\n')
+      await later()
+      expect(dropped).toHaveBeenCalledTimes(2)
+    })
   })
 
   it('does nothing where there is no page', async () => {
