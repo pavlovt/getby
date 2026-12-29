@@ -170,8 +170,12 @@ export function AddForm() {
 
 The [example](https://github.com/pavlovt/torioki/tree/main/examples/next/app/actions) has both kinds of action.
 
+## With `cacheComponents`
+
+Tried with Next.js 16.5.3, in a build and with two visitors at once: a component in `<Suspense>` that awaits `serverApi()('/api/me')`, the same through `serverApi().create({ headers: { authorization }, credentials: 'omit' })`, or a call with those options. The page around it is made ahead, and the component is rendered for each request.
+
 ## Not tried
 
-- `<Suspense>` and streaming, and `cacheComponents`.
+- `<Suspense>` and streaming, other than that.
 - Route Handlers. In them, as in Server Actions, where React's `cache()` keeps nothing, each call of the function gives a new client, so nothing is shared, and nothing is joined either.
 - The Pages Router, which has no Server Components: carry [`dehydrate()` and `hydrate()`](server-rendering.md) in the props of `getServerSideProps`.

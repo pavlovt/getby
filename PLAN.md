@@ -1991,17 +1991,23 @@ shared one with a fixed `scope`.
 
 Asked for by an independent review of what was built after 0.25.0; until then the docs said that such a client shares.
 
-- **An id for each client that is made,** at random, and in the key only where the credentials after its layer are not those
-  before it. A hash of the credential would be another key with every renewed token, and a name that is the same in each
-  process cannot be made here. A `scope` is that name.
+- **A hash of the credential, as for a call,** and only where the credentials after its layer are not those before it. The first form
+  had an id for each client, made at random, so that a renewed token kept its key. A second review took it apart: a client that a
+  module makes with `headers: () => ({ cookie: visitor() })` had one id for all visitors, and one in a browser whose token changes the person
+  gave one the answer of the other. The id also broke `next build` with `cacheComponents` (a random value while
+  prerendering), and left entries that nobody could read again in Redis and IndexedDB. The hash has none of that, and it is one rule for
+  calls and clients. A renewed token is another key now; a `scope` is the way out.
 - **The last layer that changed the credentials counts,** so a client that is made from such a one and changes nothing
   has the id of the one above it, and not the key of the first.
-- **A `scope` counts when it is said by that layer or a later one.** One of the first client is of its account. A function and a
-  `key` see the request, and count wherever they are said: `api.create({ headers })` for each request, with a
-  `scope` that reads the header, is how a server uses a store of many.
-- **The id is made when it is first needed:** a worker has no random numbers while a module is loaded.
-- **What it costs** is in the changelog: two such clients of one account do not share, and a store that outlives the process
-  misses after a restart.
+- **A `scope` or a `key` counts when it is said by that layer or a later one,** or when it is a function that takes the request:
+  `api.create({ headers })` for each request, with a `scope` that reads the header, is how a server uses a store of many. One of the
+  first client that takes nothing, such as `() => session.userId`, is of its account. The parameters are counted, and a wrong
+  count can only miss.
+- **A `fetch` of a later layer,** on a shared client, needs one from that layer or a later one: no function can read what it adds.
+- **The first client's own calls have nothing in their key.** Not shared, it is one person's, and `invalidate()` ends that. A hash there would
+  throw away the cache of every app at each renewed token, and could not see a cookie anyway.
+- **All cases are a table in `docs/server.md`,** which `test/accounts.test.ts` reads: each combination has one row, and is tried with
+  two people, in turn and at once. Two rounds had each left a door open that a table would have shown.
 
 ### A session that is renewed while a page is rendered
 
@@ -2057,6 +2063,7 @@ React's provider and `useQuery` more than 20,900. That is 3% over what they had 
 | 0.25.0 | 14,173 | 19,523 |
 | What the audit of the apps asked for | 14,781 | 20,159 |
 | The fixes after the review of it | 14,869 | 20,273 |
+| Those after the second review | 14,943 | 20,329 |
 
 What was turned down, only what an app can do without and that saves 0.4 kB or more:
 

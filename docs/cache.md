@@ -77,7 +77,7 @@ await api('/news', { cache: { vary: ['accept'], tags: ['news'] } })
 
 ## A call as somebody else
 
-A call that sends another credential than its client does (a `cookie`, an `authorization`, an API key in one of the usual headers), leaves out one of the client's, or has other `credentials`, such as `'omit'`, is a call of another account. Its answer is kept under a key of its own, for the same credentials: the client's own calls never get it. Nor is it handed over by a server, if the credential is in a header or comes from a hook. An answer of a call with other `credentials` alone is handed over, under the name of just that call: a query in the page with the same option finds it.
+A call that sends another credential than its client does (a `cookie`, an `authorization`, an API key, in one of [these headers](server.md#the-rule)), leaves out one of the client's, or has other `credentials`, such as `'omit'`, is a call of another account. Its answer is kept under a key of its own, for the same credentials: the client's own calls never get it. Nor is it handed over by a server, if the credential is in a header or comes from a hook. An answer of a call with other `credentials` alone is handed over, under the name of just that call: a query in the page with the same option finds it.
 
 ```ts
 declare const other: string
@@ -87,7 +87,8 @@ await api('/me', { headers: { cookie: other } }) // another answer, kept apart
 ```
 
 - The key has a hash of the credentials, not the credentials. Where the platform has no SHA-256, as on a page that is not served securely, such a call is not cached.
-- A `scope` of the call, a `scope` that is a function and a `key` say whose the answer is, so the key has no hash then. An empty `scope`, or a function that gives none, says nothing: the hash stays.
+- A `scope` or a `key` of the call says whose the answer is, so the key has no hash then. One of the client does so only if it is a function that takes the request, such as `(request) => userOf(request.headers)`: a text, or `() => session.userId`, is of the client's own account, and the hash is there beside it. An empty `scope`, or a function that gives none, says nothing.
+- A `key` that takes the request and leaves the account out, such as `(request) => new URL(request.url).pathname`, gives the answer of one account to another. Say the account in it, or give a `scope` with it.
 - A drop is by path, and finds the answers of all of them.
 - A `fetch` given to one call, or to `create()`, does not make it another account: SvelteKit's `event.fetch` is given that way, and it is the same visitor. If yours adds a credential of somebody else, say so with a `scope`: `{ fetch: asService, cache: { scope: 'service' } }`.
 
@@ -100,11 +101,13 @@ const service = api.create({ headers: { authorization: `Bearer ${serviceKey}` } 
 await service('/me') // its own answer: `api` never gives it, and `service` never gives that of `api`
 ```
 
-- Its answers have an id of that client in their key, made at random. So a token that is renewed changes no key, and two clients made for one account do not share.
-- In a [store](stores.md) that lives longer than the process, what it kept is not found after a restart. Give it a `scope` where that matters: `api.create({ headers, cache: { scope: 'service' } })`. A `scope` of the client it was made from is not enough.
+- Its answers have the same hash in their key. So another client for the same account finds them, also after a restart in a [store](stores.md) that lives longer than the process.
+- **A token that is renewed is another credential:** the answers are asked for again, and a query on screen begins anew when it loads. What was kept with the old token stays in the store until its time is over, and in one with a limit, such as `indexedDBStore`, it pushes others out. Give such a client a `scope` of its own: `api.create({ headers, cache: { scope: 'service' } })`, or `scope: () => userId` where the person changes. A `scope` of the client it was made from is not enough.
 - A client made from it in turn shares its answers, unless that one is another account again.
 - A client that differs in other things, such as `timeout` or an `accept` header, shares the answers of the first.
 - A write through one of them, and `invalidate()`, drops the answers of all.
+
+All cases, with a client on a server, are in [Who gets which answer](server.md#who-gets-which-answer).
 
 ## Turning it off
 

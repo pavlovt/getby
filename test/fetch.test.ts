@@ -369,6 +369,10 @@ describe('step 3: can this request be cached', () => {
       'x-auth-token',
       'x-access-token',
       'x-session-token',
+      'x-session-id',
+      'x-user-token',
+      'x-token',
+      'apikey',
     ]
 
     it.each(credentials)('shared: a request with %s is cached with a scope', async (name) => {

@@ -442,17 +442,17 @@ export function keyOf(parts: {
   vary?: readonly string[] | undefined
   headers: Headers
   hash?: string | undefined
-  /** As whom the call was sent, where that is not as the client: a hash. */
+  /** As whom the call was sent, where that is not as the first client: a hash. */
   account?: string | undefined
   /** What the caller's `key` function gave, in place of the URL, the headers and the body. */
   custom?: string | undefined
 }): string {
   const { namespace, scope = '', method, url, vary = [], headers, hash = '', account, custom } = parts
-  if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, method, custom])}`
+  const rest = account === undefined ? [] : [account]
+  if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, method, custom, ...rest])}`
   const varied = [...new Set(vary.map((name) => name.toLowerCase()))]
     .sort()
     .map((name) => [name, headers.get(name)])
-  const rest = account === undefined ? [] : [account]
   return `${namespace}:${JSON.stringify([scope, method, keyUrl(url), varied, hash, ...rest])}`
 }
 
@@ -467,6 +467,10 @@ const CREDENTIALS = [
   'x-auth-token',
   'x-access-token',
   'x-session-token',
+  'x-session-id',
+  'x-user-token',
+  'x-token',
+  'apikey',
 ]
 
 /** Whether the request says who is asking: its answer may be for that one alone. */

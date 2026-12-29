@@ -420,8 +420,8 @@ interface Resolved {
   hooks: { onRequest: RequestHook[]; onResponse: ResponseHook[]; onError: ErrorHook[] }
   /** For each layer, those of the client first: how many `onRequest` hooks there are up to it, and the `credentials`. */
   layers: { hooks: number; credentials: RequestCredentials | undefined }[]
-  /** The layer that says whose the answer is, with its `scope`. */
-  scoped: number
+  /** The layer that says whose the answer is, with its `scope` or its `key`, and the one that gave the `fetch`. */
+  said: { scope: number; key: number; fetch: number }
   cache: { on: boolean; mode: RequestCache | undefined; options: CacheOptions; explicit: boolean }
 }
 
@@ -474,7 +474,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     headers: [],
     hooks: { onRequest: [], onResponse: [], onError: [] },
     layers: [],
-    scoped: 0,
+    said: { scope: 0, key: 0, fetch: 0 },
     cache: { on: true, mode: undefined, options: {}, explicit: false },
   }
   let query: Query | undefined
@@ -490,13 +490,17 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
       hooks: resolved.hooks.onRequest.length,
       credentials: resolved.options.credentials,
     })
+    if (layer.fetch) resolved.said.fetch = at
     const { cache } = resolved
     const setting = layer.cache
     if (setting === undefined) return
     if (typeof setting === 'string') cache.mode = setting === 'default' ? undefined : setting
     // Also where the cache stays off: a call that asks for it says that it reads.
     if (call) cache.explicit = setting === true || typeof setting === 'object'
-    if (typeof setting === 'object' && setting.scope !== undefined) resolved.scoped = at
+    if (typeof setting === 'object') {
+      if (setting.scope !== undefined) resolved.said.scope = at
+      if (setting.key !== undefined) resolved.said.key = at
+    }
     // A client with `cache: false` stays off whatever a call says.
     if (call && !cache.on) return
     cache.on = setting !== false
@@ -784,11 +788,10 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     renewals: new WeakMap(),
     writes: new Map(),
   }
-  return make(family, [options], [() => ''])
+  return make(family, [options])
 }
 
-/** `ids`: for each layer, what stands in a key for the account of the client that ends with it. */
-function make(family: Family, layers: readonly FetchOptions[], ids: readonly (() => string)[]): Fetcher {
+function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   const { store, namespace, events, flights, writes } = family
 
   const stageOn = (resolved: Resolved) =>
@@ -818,15 +821,20 @@ function make(family: Family, layers: readonly FetchOptions[], ids: readonly (()
     if (!read && (!explicit || (body.text === undefined && request.body !== null))) return undefined
 
     const scope = (typeof cache.scope === 'function' ? await cache.scope(request) : cache.scope) || undefined
-    if ((family.shared || cache.shared === true) && scope === undefined && !cache.key) {
+    const { said } = resolved
+    /** Whether a `scope` or a `key` is said by this layer or a later one: one from before is of the account before. */
+    const since = (layer: number) =>
+      (scope !== undefined && said.scope >= layer) || (cache.key !== undefined && said.key >= layer)
+    if (family.shared || cache.shared === true) {
+      const named = scope !== undefined || cache.key !== undefined
       // The safety rule: one user's answer must never reach another.
-      if (hasCredentials(request.headers)) return undefined
+      if (!named && hasCredentials(request.headers)) return undefined
       // A `fetch` that was given, such as SvelteKit's `event.fetch`, may add a visitor's cookies unseen.
       // The first client's is trusted only with a store of its own: a store that was given may be
       // that of a client made for each request, and then it is read for the next visitor.
-      if (resolved.options.fetch !== family.fetch || (family.fetch !== undefined && !family.own)) {
-        return undefined
-      }
+      // A `scope` from before such a `fetch` is of the account before, and none can read what it adds.
+      const trusted = resolved.options.fetch === family.fetch && (family.fetch === undefined || family.own)
+      if (!trusted && !since(said.fetch)) return undefined
     }
 
     let hash: string | undefined
@@ -834,17 +842,18 @@ function make(family: Family, layers: readonly FetchOptions[], ids: readonly (()
       hash = await hashBody(`${request.headers.get('content-type') ?? ''}\n${body.text}`)
       if (hash === undefined) return undefined
     }
-    // The answer to another account, or to nobody, is not the client's: it is kept under a key of its
-    // own. For a call that is for the same credentials alone, and for a client of `create()` its own
-    // id, as its credential may be renewed. A `scope` that is said with the credential or after it, or
-    // one or a `key` that sees the request, says whose it is.
-    const apart = as >= layers.length
+    // The answer to another account than the first client's, or to nobody, is kept under a key of its
+    // own, for the same credentials alone: of a call, and of a client of `create()`, whose function or
+    // hook may give each visitor's. A `scope` or a `key` that is said with the credential or after it
+    // says whose it is, and so does one that takes the request, where it can read the credential.
+    const reads =
+      (scope !== undefined && typeof cache.scope === 'function' && cache.scope.length > 0) ||
+      (cache.key !== undefined && cache.key.length > 0)
     let account: string | undefined
-    const said = scope !== undefined && (typeof cache.scope === 'function' || resolved.scoped >= as)
-    if (as > 0 && !said && !cache.key) {
-      account = apart
-        ? await hashBody(`${request.credentials}\n${credentialsOf(request.headers, cache.vary)}`)
-        : ids[as]!()
+    if (as > 0 && !reads && !since(as)) {
+      // The names of `vary` are in the built-in key already, and not in one of the app's own.
+      const known = credentialsOf(request.headers, cache.key ? [] : cache.vary)
+      account = await hashBody(`${request.credentials}\n${known}`)
       if (account === undefined) return undefined
     }
     const url = new URL(request.url)
@@ -865,7 +874,7 @@ function make(family: Family, layers: readonly FetchOptions[], ids: readonly (()
       url: request.url,
       ttl: ttlOf(cache.staleTime, cache.gcTime),
       scope,
-      apart,
+      apart: as >= layers.length,
       names: [...new Set(cache.tags)],
     }
   }
@@ -1561,15 +1570,7 @@ function make(family: Family, layers: readonly FetchOptions[], ids: readonly (()
 
     cache: family.switch,
 
-    create(defaults = {}) {
-      let id: string | undefined
-      // Not before it is asked for: some servers have no random numbers while a module is loaded.
-      const own = () => {
-        id ??= newId()
-        return id
-      }
-      return make(family, [...layers, defaults], [...ids, own])
-    },
+    create: (defaults = {}) => make(family, [...layers, defaults]),
   }
 }
 

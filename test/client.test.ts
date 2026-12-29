@@ -572,7 +572,7 @@ describe('a call that is sent as another account', () => {
 
       expect(JSON.stringify(api.dehydrate())).not.toMatch(/bob|nobody|theirs/)
       const { key } = (await other.keyOf('/me'))!
-      const [, id] = /"([0-9a-f]{24})"\]$/.exec(key)!
+      const [, id] = /"([0-9a-f]{64})"\]$/.exec(key)!
       expect(key).not.toContain('bob')
       for (const one of [api, other]) expect(JSON.stringify(one.dehydrate())).not.toContain(id)
 
@@ -613,7 +613,7 @@ describe('a call that is sent as another account', () => {
       expect((await bob.keyOf('/me', as))!.key).toBe((await api.keyOf('/me', as))!.key)
     })
 
-    it('keeps its key while its token is renewed, and has the first one\u2019s without a token', async () => {
+    it('has another key when its token is another, which may be of another person, unless it has a `scope`', async () => {
       const { api } = setup()
       let token: string | undefined
       const other = api.create({ headers: () => ({ authorization: token }) })
@@ -622,8 +622,15 @@ describe('a call that is sent as another account', () => {
       token = 'one'
       const before = await keyOf(other)
       expect(before).not.toBe(await keyOf(api))
+      const scoped = api.create({
+        headers: () => ({ authorization: token }),
+        cache: { scope: () => 'service' },
+      })
+      const named = await keyOf(scoped)
       token = 'two'
-      expect(await keyOf(other)).toBe(before)
+      expect(await keyOf(other)).not.toBe(before)
+      expect(await keyOf(scoped)).toBe(named)
+      // The first client is one person\u2019s: a token that is renewed changes nothing there.
       const first = setup({}, () => ({ authorization: token })).api
       const plain = await keyOf(first)
       token = 'three'
@@ -658,14 +665,14 @@ describe('a call that is sent as another account', () => {
       // The safety rule: a store for many keeps nothing of a request with a credential and no `scope`.
       expect(await one.empty.keyOf('/me')).toBeUndefined()
 
-      // Another process: what the first client and one with a `scope` keep is found, and the rest asked for.
+      // Another process finds all of it: the same credential has the same key.
       asked.length = 0
       await one.named('/me')
       const two = process('tenant')
       expect([await two.first('/me'), await two.named('/me')]).toEqual(['service', 'bob'])
       expect(asked).toEqual(['bob'])
       expect(await two.bob('/me')).toBe('bob')
-      expect(asked).toHaveLength(2)
+      expect(asked).toHaveLength(1)
 
       // A `scope` that sees the request says it for every client.
       const seen = process((request) => request.headers.get('cookie') ?? undefined)

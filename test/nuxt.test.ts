@@ -174,8 +174,12 @@ describe('torioki/nuxt on a server', () => {
       ][] = [
         [createClient({ baseURL: '/api', headers: { cookie: 'service' } }), 'ann'],
         // The visitor's cookie goes along, but the session may be of the account that the other one names.
-        [createClient({ baseURL: '/api', headers: { authorization: 'Bearer service' } }), 'ann'],
-        [createClient({ baseURL: '/api', headers: { 'x-api-key': 'service' } }), 'ann'],
+        ...['authorization', 'x-api-key', 'apikey', 'x-token', 'x-user-token', 'x-session-id'].map(
+          (name): [ToriokiApp['default'], string] => [
+            createClient({ baseURL: '/api', headers: { [name]: 'service' } }),
+            'ann',
+          ],
+        ),
         [createClient({ baseURL: '/api', credentials: 'omit' }), 'ann'],
         [plain, ''],
         [plain, 'ann', { cookies: false }],
