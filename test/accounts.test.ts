@@ -86,8 +86,10 @@ const careless: Record<Case['scope'], CacheOptions[]> = {
 
 /** Who asks at present: a server, or a page where one person leaves and another comes. */
 const visitor = new AsyncLocalStorage<string>()
+/** The platform adds the cookie of who is there, as a browser does. */
 const personOf = (request: Request) =>
-  request.credentials === 'omit' ? 'nobody' : (request.headers.get('cookie') ?? 'the client')
+  request.headers.get('cookie') ??
+  (request.credentials === 'omit' ? 'nobody' : (visitor.getStore() ?? 'the client'))
 
 const answer: Fetch = async (request) => {
   await new Promise((resolve) => setTimeout(resolve, 1))
@@ -109,10 +111,8 @@ function peopleOf(from: Case['from']): [name: string, options: ClientOptions][] 
     case 'hook':
       return same({ onRequest: ({ request }) => request.headers.set('cookie', current()) })
     case 'credentials':
-      return [
-        ['the client', { credentials: 'include' }],
-        ['nobody', { credentials: 'omit' }],
-      ]
+      // It says that a cookie goes along, and not whose.
+      return same({ credentials: 'include' })
     case 'fetch':
       return same({
         fetch: (request) => {
@@ -172,6 +172,7 @@ async function crosses(people: Ask[]): Promise<boolean> {
 const HELD: Record<string, (key: string | undefined) => void> = {
   'not cached': (key) => expect(key).toBeUndefined(),
   'a hash': (key) => expect(key).toMatch(/"[0-9a-f]{64}"\]$/),
+  'the option': (key) => expect(key).toMatch(/"include"\]$/),
   nothing: (key) => expect(key).toBe('torioki:["","GET","http://test/key",[],""]'),
   'what the app says': (key) => {
     expect(key).toContain('all')
@@ -192,19 +193,13 @@ describe('who gets which answer', () => {
   it.each(cases.map((one) => [`${one.who}, ${one.from}, ${one.scope}, shared: ${one.shared}`, one] as const))(
     '%s',
     async (_, one) => {
-      const real = globalThis.fetch
-      globalThis.fetch = answer as typeof fetch
-      try {
-        const [row] = rowsOf(one)
-        for (const said of careless[one.scope]) {
-          const label = Object.entries(said).map(String).join()
-          expect([label, await crosses(setup(one, said))]).toEqual([label, row!.crosses !== 'no'])
-          for (const { name, client, call } of setup(one, said)) {
-            HELD[row!.key!]!((await visitor.run(name, () => client.keyOf('/key', call)))?.key)
-          }
+      const [row] = rowsOf(one)
+      for (const said of careless[one.scope]) {
+        const label = Object.entries(said).map(String).join()
+        expect([label, await crosses(setup(one, said))]).toEqual([label, row!.crosses !== 'no'])
+        for (const { name, client, call } of setup(one, said)) {
+          HELD[row!.key!]!((await visitor.run(name, () => client.keyOf('/key', call)))?.key)
         }
-      } finally {
-        globalThis.fetch = real
       }
     },
   )
@@ -227,14 +222,39 @@ describe('who gets which answer', () => {
     }
   })
 
+  it('`credentials` keeps the answer without a cookie from that with one, also without SHA-256', async () => {
+    vi.stubGlobal('crypto', {})
+    for (const shared of [true, false]) {
+      const api = createClient({ baseURL: 'http://test', cache: { shared, staleTime: 60_000 } })
+      const people: Ask[] = [
+        { name: 'ann', client: api, call: undefined },
+        { name: 'nobody', client: api, call: { credentials: 'omit' } },
+        { name: 'nobody', client: api.create({ credentials: 'omit' }), call: undefined },
+      ]
+      expect(await crosses(people)).toBe(false)
+      for (const { client, call } of people) expect(await client.keyOf('/me', call)).toBeDefined()
+      expect(await api.keyOf('/me', { headers: { cookie: 'bob' } })).toBeUndefined()
+    }
+  })
+
+  it('a shared client with a `fetch` and a `store` keeps nothing without a `scope`', async () => {
+    const options = { baseURL: 'http://test', fetch: answer }
+    const cache = { store: memoryStore(), shared: true }
+    expect(await createClient({ ...options, cache }).keyOf('/me')).toBeUndefined()
+    expect(await createClient({ ...options, cache: { ...cache, scope: 'all' } }).keyOf('/me')).toBeDefined()
+  })
+
   it('a client that is not shared is one person\u2019s, until `invalidate()`', async () => {
-    const [ann, bob] = setup({ who: 'the client', from: 'function', scope: 'none', shared: 'no' }, {}) as [
-      Ask,
-      Ask,
-    ]
-    expect(await ask(ann, '/me')).toBe('ann')
-    await ann.client.invalidate()
-    expect(ann.client.known('/me')).toBeUndefined()
-    expect(await ask(bob, '/me')).toBe('bob')
+    for (const who of WHO) {
+      for (const from of ['function', 'credentials'] as const) {
+        const [ann, bob] = setup({ who, from, scope: 'none', shared: 'no' }, {}) as [Ask, Ask]
+        expect(await ask(ann, '/me')).toBe('ann')
+        // What the client shows goes by the call alone, also where the key says who.
+        if (who !== 'a call') expect(bob.client.known('/me')?.data).toBe('ann')
+        await ann.client.invalidate()
+        expect(bob.client.known('/me', bob.call)).toBeUndefined()
+        expect(await ask(bob, '/me')).toBe('bob')
+      }
+    }
   })
 })

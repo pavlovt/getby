@@ -384,6 +384,18 @@ describe('step 3: can this request be cached', () => {
       expect(calls()).toBe(2)
     })
 
+    it('shared: `null` for a `key` is no `key`', async () => {
+      const api = createFetcher({
+        baseURL: 'http://test',
+        cache: { shared: true, key: null as never },
+        fetch: async () => new Response('a'),
+      })
+      expect((await api.keyOf('/a'))!.key).toBe('torioki:["","GET","http://test/a",[],""]')
+      expect(await api.keyOf('/a', { headers: { cookie: 'ann' } })).toBeUndefined()
+      const own = api.create({ credentials: 'omit' })
+      expect((await own.keyOf('/a', { cache: { key: null as never } }))!.key).toContain('omit')
+    })
+
     it.each(credentials)('shared: a request with %s is not cached', async (name) => {
       const { api, calls, kept } = client()
       await api.fetch('/me', { headers: { [name]: 'ada' } })

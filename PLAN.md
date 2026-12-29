@@ -1997,6 +1997,8 @@ Asked for by an independent review of what was built after 0.25.0; until then th
   gave one the answer of the other. The id also broke `next build` with `cacheComponents` (a random value while
   prerendering), and left entries that nobody could read again in Redis and IndexedDB. The hash has none of that, and it is one rule for
   calls and clients. A renewed token is another key now; a `scope` is the way out.
+- **`credentials` alone is in the key as the word it is:** it is no secret, so it needs no SHA-256. It says whether a cookie goes along and
+  not whose, so two people with one browser are kept apart by `invalidate()` alone.
 - **The last layer that changed the credentials counts,** so a client that is made from such a one and changes nothing
   has the id of the one above it, and not the key of the first.
 - **A `scope` or a `key` counts when it is said by that layer or a later one,** or when it is a function that takes the request:
@@ -2063,7 +2065,7 @@ React's provider and `useQuery` more than 20,900. That is 3% over what they had 
 | 0.25.0 | 14,173 | 19,523 |
 | What the audit of the apps asked for | 14,781 | 20,159 |
 | The fixes after the review of it | 14,869 | 20,273 |
-| Those after the second review | 14,943 | 20,329 |
+| Those after the second and the third review | 14,963 | 20,347 |
 
 What was turned down, only what an app can do without and that saves 0.4 kB or more:
 

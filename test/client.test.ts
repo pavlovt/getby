@@ -572,7 +572,7 @@ describe('a call that is sent as another account', () => {
 
       expect(JSON.stringify(api.dehydrate())).not.toMatch(/bob|nobody|theirs/)
       const { key } = (await other.keyOf('/me'))!
-      const [, id] = /"([0-9a-f]{64})"\]$/.exec(key)!
+      const [, id] = /"([0-9a-f]{64}|omit)"\]$/.exec(key)!
       expect(key).not.toContain('bob')
       for (const one of [api, other]) expect(JSON.stringify(one.dehydrate())).not.toContain(id)
 

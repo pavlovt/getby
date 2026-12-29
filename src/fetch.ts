@@ -824,9 +824,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const { said } = resolved
     /** Whether a `scope` or a `key` is said by this layer or a later one: one from before is of the account before. */
     const since = (layer: number) =>
-      (scope !== undefined && said.scope >= layer) || (cache.key !== undefined && said.key >= layer)
+      (scope !== undefined && said.scope >= layer) || (Boolean(cache.key) && said.key >= layer)
     if (family.shared || cache.shared === true) {
-      const named = scope !== undefined || cache.key !== undefined
+      const named = scope !== undefined || cache.key
       // The safety rule: one user's answer must never reach another.
       if (!named && hasCredentials(request.headers)) return undefined
       // A `fetch` that was given, such as SvelteKit's `event.fetch`, may add a visitor's cookies unseen.
@@ -848,12 +848,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     // says whose it is, and so does one that takes the request, where it can read the credential.
     const reads =
       (scope !== undefined && typeof cache.scope === 'function' && cache.scope.length > 0) ||
-      (cache.key !== undefined && cache.key.length > 0)
+      (cache.key?.length ?? 0) > 0
     let account: string | undefined
     if (as > 0 && !reads && !since(as)) {
       // The names of `vary` are in the built-in key already, and not in one of the app's own.
       const known = credentialsOf(request.headers, cache.key ? [] : cache.vary)
-      account = await hashBody(`${request.credentials}\n${known}`)
+      const mode = String(request.credentials)
+      // `credentials` alone is no secret, and needs no hash.
+      account = known === '' ? mode : await hashBody(`${mode}\n${known}`)
       if (account === undefined) return undefined
     }
     const url = new URL(request.url)

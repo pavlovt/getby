@@ -813,19 +813,25 @@ export function contract(name: string, make: () => Entry): void {
       expect(first.seen.some((seen) => seen.current?.at.startsWith('service'))).toBe(false)
       first.unmount()
 
-      // One whose token is that of another person now: nothing of the one before is kept or shown.
+      // One whose token is that of another person now: a call gives nothing of the one before, and a query
+      // that loads again shows nothing of it from then on, not even with `keepPrevious`.
       const page = setupOf()
       let token = 'bob'
       const person = page.api.create({ headers: () => ({ authorization: token }) })
-      const third = make().mount<Row>(person, () => '/me')
+      const third = make().mount<Row>(person, () => '/me', { keepPrevious: true })
       expect((await idle(third)).current?.at).toBe('bob')
       token = 'carol'
       expect(await person.peek('/me')).toBeUndefined()
-      const [ofCarol] = await Promise.all([person<Row>('/me'), third.query.refetch()])
+      let answered = () => {}
+      hold = new Promise((resolve) => {
+        answered = resolve
+      })
+      const both = Promise.all([person<Row>('/me'), third.query.refetch()])
+      await vi.waitFor(() => expect(third.last.current).toBeUndefined())
+      answered()
+      const [ofCarol] = await both
       expect(ofCarol.at).toBe('carol')
       expect((await idle(third)).current?.at).toBe('carol')
-      const since = third.seen.findIndex((seen) => seen.current?.at === 'carol')
-      expect(third.seen.slice(since).some((seen) => seen.current?.at === 'bob')).toBe(false)
       expect(person.known<Row>('/me')?.data.at).toBe('carol')
       third.unmount()
 

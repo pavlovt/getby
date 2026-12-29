@@ -442,7 +442,7 @@ export function keyOf(parts: {
   vary?: readonly string[] | undefined
   headers: Headers
   hash?: string | undefined
-  /** As whom the call was sent, where that is not as the first client: a hash. */
+  /** As whom the call was sent, where that is not as the first client: a hash, or its `credentials` alone. */
   account?: string | undefined
   /** What the caller's `key` function gave, in place of the URL, the headers and the body. */
   custom?: string | undefined

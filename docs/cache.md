@@ -86,7 +86,7 @@ await api('/me') // as the client: on a server, the visitor
 await api('/me', { headers: { cookie: other } }) // another answer, kept apart
 ```
 
-- The key has a hash of the credentials, not the credentials. Where the platform has no SHA-256, as on a page that is not served securely, such a call is not cached.
+- The key has a hash of the credentials, not the credentials. Where the platform has no SHA-256, as on a page that is not served securely, such a call is not cached, unless it differs by `credentials` alone, where there is nothing to hide.
 - A `scope` or a `key` of the call says whose the answer is, so the key has no hash then. One of the client does so only if it is a function that takes the request, such as `(request) => userOf(request.headers)`: a text, or `() => session.userId`, is of the client's own account, and the hash is there beside it. An empty `scope`, or a function that gives none, says nothing.
 - A `key` that takes the request and leaves the account out, such as `(request) => new URL(request.url).pathname`, gives the answer of one account to another. Say the account in it, or give a `scope` with it.
 - A drop is by path, and finds the answers of all of them.
@@ -102,7 +102,8 @@ await service('/me') // its own answer: `api` never gives it, and `service` neve
 ```
 
 - Its answers have the same hash in their key. So another client for the same account finds them, also after a restart in a [store](stores.md) that lives longer than the process.
-- **A token that is renewed is another credential:** the answers are asked for again, and a query on screen begins anew when it loads. What was kept with the old token stays in the store until its time is over, and in one with a limit, such as `indexedDBStore`, it pushes others out. Give such a client a `scope` of its own: `api.create({ headers, cache: { scope: 'service' } })`, or `scope: () => userId` where the person changes. A `scope` of the client it was made from is not enough.
+- **Give the token of the person who is signed in to `createClient`, not to `create()`.** Or give the client of `create()` a `scope` of its own: `api.create({ headers, cache: { scope: () => userId } })`, and `scope: 'service'` for a service. A `scope` of the client it was made from is not enough.
+- Without that, **a token that is renewed is another credential.** Each query on screen is empty from its next load until the new answer comes, also with `keepPrevious`, as it may be another person's. What was kept with the old token stays in the store until its time is over, and in one with a limit, such as `indexedDBStore`, it pushes others out.
 - A client made from it in turn shares its answers, unless that one is another account again.
 - A client that differs in other things, such as `timeout` or an `accept` header, shares the answers of the first.
 - A write through one of them, and `invalidate()`, drops the answers of all.
