@@ -143,6 +143,7 @@ describe('readLines', () => {
 describe('followChanges', () => {
   const feeds: ReturnType<typeof body>[] = []
   const asked: Headers[] = []
+  const modes: RequestCache[] = []
   let status = 200
 
   const api = createClient({
@@ -150,6 +151,7 @@ describe('followChanges', () => {
     fetch: async (input, init) => {
       const request = new Request(input as Request, init)
       asked.push(request.headers)
+      modes.push(request.cache)
       if (status !== 200) return new Response(null, { status })
       const feed = body()
       feeds.push(feed)
@@ -188,6 +190,7 @@ describe('followChanges', () => {
     await later()
     expect(dropped.mock.calls).toEqual([['/todos']])
     expect(asked[0]!.get('accept')).toBe('text/event-stream')
+    expect(modes[0]).toBe('no-store')
     expect(asked[0]!.get('last-event-id')).toBeNull()
   })
 

@@ -8,6 +8,8 @@ const body = await api<ReadableStream<Uint8Array>>('/feed')
 
 The time limit of a call ends with its headers. To end a stream, give the call a `signal` and abort it.
 
+In a browser, give a feed that may be open twice, such as in two tabs, `cache: 'no-store'`: Firefox holds a second request for a URL back while the first one still streams. `followChanges` does it by itself.
+
 ## Events
 
 `readEvents` reads an event stream, also the answer to a `POST`, which an `EventSource` cannot send:

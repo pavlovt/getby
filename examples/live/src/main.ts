@@ -60,7 +60,8 @@ watch.onclick = async () => {
   try {
     const feed = await api<ReadableStream<Uint8Array>>('/api/changes', {
       responseType: 'stream',
-      cache: false,
+      // The same URL is followed already: see the page of Streams.
+      cache: 'no-store',
       signal: watching.signal,
     })
     for await (const { id, data } of readEvents(feed)) {

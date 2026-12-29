@@ -277,7 +277,9 @@ export function followChanges(
         const body = await client<ReadableStream<Uint8Array> | undefined>(url, {
           ...request,
           headers,
-          cache: false,
+          // Not only torioki's cache: Firefox holds a second request for a URL back while the first
+          // one streams into its own, so the feed of a second tab would wait for that of the first.
+          cache: 'no-store',
           retry: 0,
           responseType: 'stream',
           signal: stopped.signal,
