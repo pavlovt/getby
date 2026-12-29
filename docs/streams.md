@@ -33,7 +33,7 @@ for await (const { event, data } of readEvents(body)) {
 
 - Comments and events with no `data` are skipped.
 - Leaving the loop closes the connection.
-- An abort is thrown as it is. A connection that is lost on the way throws a `ToriokiError` of kind `'network'`.
+- An abort is thrown as it is, at the next read: events that had already arrived are still given first, so check your signal where that matters. A connection that is lost on the way throws a `ToriokiError` of kind `'network'`.
 - It also takes a `Response`, as `api.fetch` gives. A `Response` of `api.fetch` is not checked for an error status.
 
 ## Lines of JSON

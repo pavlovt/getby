@@ -14,11 +14,11 @@ const anthropic = new Anthropic({
   apiKey: 'test',
   baseURL: 'https://model.test',
   maxRetries: 0,
-  fetch: (input, init) =>
-    api.fetch(input, {
-      ...init,
-      cache: { staleTime: 3_600_000, scope: 'service', vary: ['anthropic-version'] },
-    }),
+  fetch: (input, init) => {
+    const kept = { staleTime: 3_600_000, scope: 'service', vary: ['anthropic-version'] }
+    // Only what depends on the body alone is kept: under an SDK every call of it goes through here.
+    return api.fetch(input, { ...init, cache: /\/messages$/.test(String(input)) ? kept : false })
+  },
 })
 
 const ask = (content: string) =>

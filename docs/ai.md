@@ -27,22 +27,31 @@ Asking again for a new answer is `cache: { ...options, mode: 'reload' }`, which 
 
 ## Under an SDK
 
-The SDKs of OpenAI, Anthropic and the AI SDK take a `fetch`. Give them a wrapper of one line:
+The SDKs of OpenAI, Anthropic and the AI SDK take a `fetch`. Give them a small wrapper:
 
 ```ts no-check
 import OpenAI from 'openai'
 import { createClient } from 'torioki'
 
-const api = createClient({ invalidates: false })
+const api = createClient({
+  invalidates: false,
+  retry: { attempts: 3, methods: ['POST'], statuses: [429, 500, 502, 503, 504, 529] },
+})
+
+// Only the calls whose answer depends on their body alone. Under an SDK every call goes through
+// here: a kept list of files would get old, and a kept upload would upload nothing.
+const kept = { staleTime: 3_600_000, scope: 'service' }
 
 const openai = new OpenAI({
   maxRetries: 0, // one side retries, not both
-  fetch: (input, init) =>
-    api.fetch(input, { ...init, cache: { staleTime: 3_600_000, scope: 'service' } }),
+  fetch: (input, init) => {
+    const keep = /\/(completions|embeddings|messages)$/.test(String(input))
+    return api.fetch(input, { ...init, cache: keep ? kept : false })
+  },
 })
 ```
 
-A header that changes the answer and is not a key, such as `anthropic-version` or `OpenAI-Organization`, goes in `vary`: `cache: { scope: 'service', vary: ['anthropic-version'] }`. A streamed answer passes through untouched and is never kept: see [Streams](#streams).
+A header that changes the answer and is not a key, such as `anthropic-version` or `OpenAI-Organization`, goes in `vary`: `cache: { scope: 'service', vary: ['anthropic-version'] }`. A streamed answer passes through untouched and is never kept: see [Streams](#streams). With cache options, a streamed call made while an equal one waits for its headers waits for those too, and then asks for itself.
 
 ## Streams
 
@@ -156,7 +165,22 @@ const model = createClient({
 
 ## The tools of an agent
 
-A tool that calls your API through torioki asks once however often the model wants the same list, and a write drops it by itself. Make one client for each user, with their credential and their id as the `scope`. Give the model the words of a failure, not a stack:
+A tool that calls your API through torioki asks once however often the model wants the same list, and a write drops it by itself. Make a client for each run of the agent, with the user's credential and `cache: { shared: false }`, and let it go with the run:
+
+```ts
+import { createClient } from 'torioki'
+
+const toolsClient = (userToken: string) =>
+  createClient({
+    baseURL: 'https://api.example.com',
+    headers: { authorization: `Bearer ${userToken}` },
+    cache: { shared: false, staleTime: 60_000 },
+  })
+```
+
+It has no `store`, so what it keeps is its own. That is also what keeps an answer with `Cache-Control: private`, as APIs send for a user's data: a client that [may be shared](server.md) does not keep it, with a `scope` or without. Never let such a client serve a second user.
+
+Give the model the words of a failure, not a stack, and check a path or URL that the model wrote as one [from a visitor](server.md#a-url-from-a-visitor):
 
 ```ts
 import { ToriokiError } from 'torioki'
@@ -165,7 +189,7 @@ async function tool(url: string): Promise<string> {
   try {
     return JSON.stringify(await api(url))
   } catch (error) {
-    if (!(error instanceof ToriokiError) || !error.status) throw error
+    if (!(error instanceof ToriokiError) || error.kind !== 'http') throw error
     return `Error ${error.status}: ${error.statusText}`
   }
 }

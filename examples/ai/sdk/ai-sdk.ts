@@ -10,7 +10,10 @@ const api = createClient({ fetch: model.request, invalidates: false })
 const openai = createOpenAI({
   apiKey: 'test',
   baseURL: 'https://model.test/v1',
-  fetch: (input, init) => api.fetch(input, { ...init, cache: { staleTime: 3_600_000, scope: 'service' } }),
+  fetch: (input, init) => {
+    const keep = /\/(completions|embeddings)$/.test(String(input))
+    return api.fetch(input, { ...init, cache: keep ? { staleTime: 3_600_000, scope: 'service' } : false })
+  },
 })
 
 const ask = (prompt: string) => generateText({ model: openai.chat('fake'), prompt, maxRetries: 0 })

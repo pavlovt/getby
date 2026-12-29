@@ -15,7 +15,11 @@ const openai = new OpenAI({
   baseURL: 'https://model.test/v1',
   // One side retries, not both: torioki does.
   maxRetries: 0,
-  fetch: (input, init) => api.fetch(input, { ...init, cache: { staleTime: 3_600_000, scope: 'service' } }),
+  // Only what depends on the body alone is kept: under an SDK every call of it goes through here.
+  fetch: (input, init) => {
+    const keep = /\/(completions|embeddings)$/.test(String(input))
+    return api.fetch(input, { ...init, cache: keep ? { staleTime: 3_600_000, scope: 'service' } : false })
+  },
 })
 
 const ask = (content: string) =>
