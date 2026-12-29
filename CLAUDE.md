@@ -34,8 +34,7 @@ section named below before you change that part, and do not copy it here.
   is by tag, never by a search of keys, and a pattern is a path, not a glob.
 - **Every framework entry passes `test/contract.ts`.** A new entry is added there first.
 - **What 1.0 will freeze** is in `docs/versions.md`: the exports and their defaults, the rules of the cache,
-  and the format of an entry and of `dehydrate()` (both `v: 1`). Vue, Nuxt, Angular and re-runes are
-  experimental and outside that promise.
+  and the format of an entry and of `dehydrate()` (both `v: 1`). Every framework entry is part of it.
 - Before 1.0 a change that breaks a call is a minor version, with a changelog line that begins with
   **Breaking:** or **Changed:**. Ask the user before one. The release of 1.0.0 is the user's to call.
 
