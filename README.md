@@ -330,7 +330,7 @@ There are no dependencies.
 | `torioki/browser` | 3.8 kB |
 | `torioki/svelte` | 6.3 kB |
 | `torioki/re-runes/react` | 6.4 kB |
-| `torioki/re-runes/vue` | 6.3 kB |
+| `torioki/re-runes/vue` | 6.4 kB |
 | `torioki/re-runes/angular` | 6.4 kB |
 | `torioki/sveltekit` | 15 kB |
 | `torioki/react` | 7.4 kB |

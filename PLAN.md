@@ -1984,3 +1984,64 @@ shared one with a fixed `scope`.
 - **Left out:** sending the new cookie with the next calls of the same render. A browser does so, but which
   cookie a `Set-Cookie` replaces needs its `Path` and `Domain`. An API that refuses the old session at once is
   the only one that would need it.
+
+### What a bundler could leave out (12)
+
+Measured on 2026-12-29 by taking each part out of a copy of the source, and bundling an app that makes one
+client (`createClient({ baseURL: '/api' })`) with Vite 8 and Webpack 5. Minified and gzipped; the two bundlers agree to 0.1 kB. The
+user allows breaking changes for this: only their own repositories use the package.
+
+| Part | Saves |
+|---|---|
+| Retries | 0.63 kB |
+| Hand-over: `dehydrate`, `hydrate`, refusals | 0.63 kB |
+| Ids of writes | 0.46 kB |
+| Time limits | 0.40 kB |
+| Signing in again (`onUnauthorized`) | 0.26 kB |
+| Path parameters | 0.26 kB |
+| Forms with files | 0.13 kB |
+| `staleWhileRevalidate`, `staleIfError` | 0.11 kB |
+| **All of these: 13.9 to 11.0 kB** | **2.9 kB** |
+| Of a query: the guard for a source that never stays | 0.40 kB |
+| `change` | 0.35 kB |
+| `refetchInterval` and `refetchOnFocus` | 0.28 kB |
+| `select` | 0.05 kB |
+| **All of both, with React's provider and `useQuery`: 18.6 to 14.7 kB** | **3.9 kB** |
+
+By module, of the client alone (14.8 kB with esbuild): `fetch` 6.6, `cache` 2.1, `memory` 1.7, `client` 1.6, `network` 1.3,
+`body`, `store`, `path`, `identity`, `events` and `errors` 1.5 together. A query adds `reactive` 4.6 and `react` 0.3.
+
+**What it says.** No part is large. The 11 kB that stay are the key, the safety rule, the shared requests, the conditional
+request, the drops, and the events that a query lives on. Separate imports save at most a fifth, for an app that uses
+none of it, before what joins the parts again is counted (each needs a name to be registered under, and a check with an
+error for an option whose part is not there). The clients of Hino's three trackers name none of these options; their pages use
+the hand-over.
+
+**The design, for the user to decide; nothing of it is built.** Only what an app can do without and that saves 0.4 kB or more:
+
+```ts no-check
+import { createClient } from 'torioki'
+import { retries, timeLimits, signIn } from 'torioki/network'
+
+const api = createClient({ baseURL: '/api', with: [retries, timeLimits] })
+api('/todos', { retry: 2, timeout: 5000 }) // without `retries`, `retry` is an error of the compiler
+```
+
+- **`with`** is a list of parts, and the options of a call are those of the client and of its parts, by a type
+  parameter of `Client`. A call in plain JavaScript that names an option whose part is missing throws at once.
+- **What moves:** retries, time limits and signing in again, into `torioki/network`: 1.3 kB. They are one layer below the
+  cache, so the part is a function around `send` and one around a `401`.
+- **What stays, though it could go:** the hand-over (every entry that renders on a server needs it, and an app without one saves
+  0.63 kB), the ids of writes (it decides what is dropped), path parameters (the typed client is built on them), forms, stale answers,
+  and all of a query. Each saves less than its import costs to explain.
+- **What it breaks:** every client that names `retry`, `timeout` or `onUnauthorized`; `Client` and `ClientOptions` get a type parameter, which every
+  entry, `TypedClient` and the types of a query pass on; `requestClient`, `eventClient`, `provideTorioki` and the Nuxt module make their
+  client from the options of another, and have to carry its parts.
+- **Advice:** 1.3 of 18.6 kB (7%) for a second import, a type parameter through all entries, and an error that an app meets at the
+  first `retry`. It is not worth it. `torioki/reactive` is where a saving would show, and it is one state machine: a split of it would
+  be a rewrite.
+- **Done now:** doubled helpers are one (`touches`, `isPlain`, bytes as text).
+
+**A package for each framework** changes none of these numbers: the package has `sideEffects: false` and an entry for each framework, so
+an app's bundle has only what it imports already. It would make the download from npm smaller, and end the several copies of
+`torioki` in a pnpm lockfile.

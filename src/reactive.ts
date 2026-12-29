@@ -10,7 +10,7 @@ import {
   sharedBetweenVisitors,
   type TypedClient,
 } from './client.js'
-import type { ClientEvent } from './events.js'
+import { type ClientEvent, touches } from './events.js'
 import type { Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
 import type { Held, InitialOf, SourceOf } from './query-types.js'
@@ -255,9 +255,6 @@ function cacheOf(
 
 /** What a timer of the platform holds, in milliseconds. */
 const LONGEST_WAIT = 2 ** 31 - 1
-
-const touches = (tags: readonly string[], dropped: readonly string[]) =>
-  dropped.some((tag) => tags.includes(tag))
 
 /** A `change` that wrote: what it found, what it showed, and how many drops had begun when it was called. */
 interface Changed<T> {

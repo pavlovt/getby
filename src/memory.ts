@@ -1,5 +1,5 @@
 import type { Entry } from './cache.js'
-import type { Change } from './events.js'
+import { type Change, touches } from './events.js'
 import type { Fetcher, FetchInput, FetchOptions } from './fetch.js'
 import { identityOf } from './identity.js'
 
@@ -131,9 +131,6 @@ const APART = new Set([
   'keepalive',
   'priority',
 ])
-
-const touches = (tags: readonly string[], dropped: readonly string[]) =>
-  dropped.some((tag) => tags.includes(tag))
 
 /** Whether a drop made old what has `tags`: not what the other drop of the same change has dropped before. */
 const dropped = (

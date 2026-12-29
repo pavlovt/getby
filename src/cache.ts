@@ -417,6 +417,10 @@ export function keyUrl(url: URL): string {
   return sorted.href
 }
 
+/** Bytes as text, two characters for each. */
+export const hexOf = (bytes: Uint8Array) =>
+  Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+
 /**
  * A hash of a request body, for the key. Nothing where the platform has no SHA-256 (a page that is
  * not served securely): a weaker hash could give one body the answer of another, so such a
@@ -426,9 +430,7 @@ export async function hashBody(text: string): Promise<string | undefined> {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) return undefined
   const digest = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  let hex = ''
-  for (const byte of digest) hex += byte.toString(16).padStart(2, '0')
-  return hex
+  return hexOf(digest)
 }
 
 /** The key of a request. Written as JSON, so that no two lists of parts give the same text. */

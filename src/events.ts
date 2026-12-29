@@ -47,6 +47,10 @@ export interface Changes {
   list: readonly Change[] | undefined
 }
 
+/** Whether one of the names of an answer is among those that were dropped. */
+export const touches = (tags: readonly string[], dropped: readonly string[]) =>
+  dropped.some((tag) => tags.includes(tag))
+
 /** How many events the log holds. */
 const LOG = 256
 

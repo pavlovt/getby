@@ -30,7 +30,8 @@ export function identityOf(value: unknown): string {
   return `#${numbers.get(value)}`
 }
 
-function isPlain(value: object): boolean {
+/** An object that is written as `{}`, and no instance of a class. */
+export function isPlain(value: object): boolean {
   const prototype = Object.getPrototypeOf(value)
   return prototype === Object.prototype || prototype === null
 }

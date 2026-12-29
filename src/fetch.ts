@@ -12,6 +12,7 @@ import {
   hasCredentials,
   hashBody,
   hasTags,
+  hexOf,
   type Invalidation,
   inBrowser,
   isFresh,
@@ -31,6 +32,7 @@ import {
   writeTags,
 } from './cache.js'
 import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
+import { isPlain } from './identity.js'
 import { checkTimeout, copyOf, type Fetch, finished, letGo, passOn, type Retry, send } from './network.js'
 import { fillPath, type Params } from './path.js'
 import { memoryStore, type Store, type StoreFill } from './store.js'
@@ -374,9 +376,7 @@ function newId(): string {
   const bytes = new Uint8Array(12)
   if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes)
   else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256)
-  let id = ''
-  for (const byte of bytes) id += byte.toString(16).padStart(2, '0')
-  return id
+  return hexOf(bytes)
 }
 
 interface Renewal {
@@ -457,11 +457,8 @@ const list = <T>(value: OneOrMore<T> | undefined): T[] =>
 
 const isRead = (method: string) => method === 'GET' || method === 'HEAD'
 
-function isPlain(value: object): boolean {
-  if (Array.isArray(value)) return true
-  const prototype = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
+/** What is sent as JSON. */
+const isJson = (value: object) => Array.isArray(value) || isPlain(value)
 
 /**
  * The options of a call: each layer over the one before. Headers, hooks and the query are merged,
@@ -543,7 +540,7 @@ export function joinHeaders(
 ): HeadersSource | undefined {
   if (!first || !second) return second ?? first
   const plain = (value: HeadersSource) =>
-    typeof value === 'object' && !(value instanceof Headers) && isPlain(value) && !Array.isArray(value)
+    typeof value === 'object' && !(value instanceof Headers) && isPlain(value)
   if (plain(first) && plain(second)) return { ...(first as object), ...(second as object) }
   return async () => {
     const headers = new Headers()
@@ -665,7 +662,7 @@ async function build(input: FetchInput, resolved: Resolved): Promise<Built> {
   } else if (given !== undefined && given !== null) {
     if (typeof given === 'string') body.text = given
     else if (given instanceof URLSearchParams) body.text = given.toString()
-    else if (isPlain(given) || typeof (given as { toJSON?: unknown }).toJSON === 'function') {
+    else if (isJson(given) || typeof (given as { toJSON?: unknown }).toJSON === 'function') {
       body.text = JSON.stringify(given)
       if (!headers.has('content-type')) headers.set('content-type', 'application/json')
     } else if (given instanceof ReadableStream) {
