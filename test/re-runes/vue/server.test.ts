@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createClient } from '../../../src/index.js'
-import { action, query } from '../../../src/re-runes/vue.js'
+import { action, bind, query } from '../../../src/re-runes/vue.js'
 import { onServer } from '../server.js'
 import { makeShared, shared } from './state.rune.js'
 
-onServer('torioki/re-runes/vue', { query, action })
+onServer('torioki/re-runes/vue', { query, action, bind })
 
 describe('torioki/re-runes/vue on a server', () => {
   it('renders what the browser has at its first read, and asks nothing', async () => {

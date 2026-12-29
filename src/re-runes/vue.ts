@@ -2,7 +2,7 @@
  * torioki for the rune files of Vue, through `@re-runes/vue`: `query`, `action` and `stream`, made with its
  * `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
-import { createSubscriber } from '@re-runes/vue/reactivity'
+import { type BoundResource, bindResource, createSubscriber } from '@re-runes/vue/reactivity'
 import { getCurrentScope, onScopeDispose } from 'vue'
 import {
   type CreateStream,
@@ -10,8 +10,10 @@ import {
   createBind,
   createQuery,
   createStream,
+  type ResourceCall,
   type Stream,
 } from '../reactive.js'
+import { createResource } from './resource.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -36,6 +38,7 @@ export type {
   QueryCall,
   QueryOptions,
   QuerySource,
+  ResourceCall,
   SelectOptions,
   Stream,
   StreamOptions,
@@ -71,4 +74,9 @@ export const stream = ((...given: unknown[]) => {
  * The three above for one client, named once: `export const { query, action, stream } = bind(api)` in a
  * file of the app, and a rune file writes `query(() => '/todos')`.
  */
-export const bind = createBind(query, action, stream)
+export const bind = createBind(
+  query,
+  action,
+  stream,
+  createResource<BoundResource<ResourceCall>>(bindResource, SERVER),
+)

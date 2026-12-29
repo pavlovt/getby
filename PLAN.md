@@ -2185,6 +2185,47 @@ The order, over both repositories: 41, then M64 of re-runes (released as 0.17.0)
 re-runes released its 0.16.0 and torioki its 0.26.0 for other work on 2026-12-29, after this was written, so
 the versions above are the next ones: 0.17.0 of re-runes and 0.27.0 here.
 
+### Choices made in step 42
+
+Built on 2026-12-30, on re-runes 0.17.0, in one session by Fable at the user's word.
+
+- **An answer that is stored is heard, for the call that is shown.** A `set` event whose key is that of the
+  shown call is read (`api.read`) and written into the resource with `set(value, { for: call })`, so `api.set`,
+  a query and another call reach it with no request. The resource's own requests store too: a key that it is
+  asking for now is left out, so nothing goes round. A `set` for a call that is kept and not shown is not
+  heard: it is asked for when it is shown, and torioki answers from its cache.
+- **A drop is heard for every call that the resource has sent**, not only for the one that is shown: the tags
+  of each (`api.where`) are kept, up to 200, and past that any drop counts. `old()` of re-runes marks all
+  kept answers old and asks for the shown one again. So a resource with a `staleTime` of its own is right
+  too. `except` is read as the memory reads it, and not while the resource shows an error.
+- **Which options go where.** The call is the source value, so what belongs to the call is in it, as a query
+  takes it (`query`, `headers`, `cache: { staleTime }`, `retry`). The second argument is `ResourceOptions`
+  of re-runes, whole. Its `staleTime` is not refused: the docs say to leave it at `0`.
+- **A drop that nobody heard.** `api.drops()` is kept when the last reader goes, and compared when the next
+  comes. This found a bug in `follow` of re-runes, fixed there before 0.17.0 went out: an `invalidate()`
+  as `follow` starts fetched nothing.
+- **A call that cannot be a key is refused, not rewritten.** A `URL`, a `Headers` object or a function in
+  a call throws where the source gives it, with re-runes' message. `for` takes the call as the source gives
+  it, and a call that `bind` had rewritten would not match it. It is in `docs/re-runes.md`.
+- **On a server, with a client that visitors share, nothing that the resource keeps is shown.** What
+  `bind` gives there is a view of the resource: `current` is `initial`, `error` is nothing, `dehydrate()`
+  gives nothing, and `load()` sends the call for the one who asked. The first build replaced `load()`
+  alone, and the review (step 44) found that `set()` and `refetch()` of one visitor were then shown to the
+  next: the view hides what is kept in place of stopping each way to write it. A credential of the visitor
+  is in the headers of the call, so two visitors at once are two calls with two keys (0.26.0).
+- **A typed client does not type a resource by its path.** The type is named, or carried by `'~data'`.
+  `query` is the one for a client of OpenAPI.
+- **The glue is `src/re-runes/resource.ts`**, not `src/reactive.ts`: `torioki/reactive` stays 6.7 kB, and
+  the three entries are 6.9 kB.
+
+### Built in steps 42 to 44
+
+`resource` of `bind(api)` in the three entries, released as 0.28.0. Tests: `test/re-runes/resource.ts`, a
+contract of 12 cases that each entry runs with its own state and effect; a component of React, plain and in
+`StrictMode`; `test/re-runes/server.ts`, with two visitors at once. `examples/re-runes` binds the client in
+an `api.ts` for each framework, with a bound resource and a query that hear one write. Not done: a resource
+that knows who asked in a browser (two accounts in one tab), which `query` has by the key of the cache.
+
 ### Built in step 41
 
 Built on 2026-12-29 by Fable, as the user asked for every step; 0.27.0.

@@ -3,11 +3,11 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createClient } from '../../../src/index.js'
-import { action, query } from '../../../src/re-runes/react.js'
+import { action, bind, query } from '../../../src/re-runes/react.js'
 import { onServer } from '../server.js'
 import { makeShared, shared } from './state.rune.js'
 
-onServer('torioki/re-runes/react', { query, action })
+onServer('torioki/re-runes/react', { query, action, bind })
 
 // Imports the query of a rune file, as a component of an app does.
 function User() {

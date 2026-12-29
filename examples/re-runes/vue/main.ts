@@ -1,5 +1,5 @@
 import { createApp, defineComponent, h } from 'vue'
-import { add, answer, filter, todos } from './todos.rune.ts'
+import { add, answer, filter, open, todos } from './todos.rune.ts'
 
 const Todos = defineComponent({
   render: () => [
@@ -8,9 +8,10 @@ const Todos = defineComponent({
     h('button', { id: 'ask', onClick: () => answer.run('Count') }, 'Ask'),
     h('button', { id: 'stop', onClick: () => answer.stop() }, 'Stop'),
     h('output', answer.current),
+    h('p', { id: 'open' }, `${open.current?.length ?? 0} to do`),
     h(
       'ul',
-      todos.current?.map((todo) => h('li', { key: todo.title }, todo.title)),
+      todos.current.map((todo) => h('li', { key: todo.title }, todo.title)),
     ),
   ],
 })

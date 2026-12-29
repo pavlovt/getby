@@ -23,6 +23,7 @@ import {
 } from '../../contract.js'
 import { application, component, mount } from '../../support/angular.js'
 import { either } from '../bound.js'
+import { resourceContract } from '../resource.js'
 import { chosen, makeShared, shared, state } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
@@ -152,4 +153,33 @@ describe('stream of torioki/re-runes/angular', () => {
     sent.end()
     expect(await run).toEqual({ end: 'done', value: 'whole' })
   })
+})
+
+resourceContract('torioki/re-runes/angular', own.bind, {
+  forEver: true,
+  state<V>(value: V) {
+    const held = state(value)
+    return {
+      get: held.get,
+      set(next: V) {
+        held.set(next)
+        app.tick()
+      },
+    }
+  },
+  watch(read) {
+    const injector = createEnvironmentInjector([], app.injector)
+    runInInjectionContext(injector, () => effect(read))
+    app.tick()
+    return () => {
+      injector.destroy()
+      app.tick()
+    }
+  },
+  async settle() {
+    for (let turn = 0; turn < 3; turn++) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 8))
+      app.tick()
+    }
+  },
 })

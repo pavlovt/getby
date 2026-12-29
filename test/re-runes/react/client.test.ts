@@ -1,7 +1,7 @@
 import '../page.js'
 import { useFactory } from '@re-runes/react'
 import { createElement, type FunctionComponent, StrictMode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
 import * as own from '../../../src/re-runes/react.js'
 import type {
@@ -24,7 +24,8 @@ import {
 } from '../../contract.js'
 import { complaints, render } from '../../support/react.js'
 import { either } from '../bound.js'
-import { chosen, makeShared, shared, state, watch } from './state.rune.js'
+import { resourceContract } from '../resource.js'
+import { chosen, follow, kept, makeKept, makeShared, shared, state, watch } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
 
@@ -50,6 +51,12 @@ function Streams({ make, note }: { make: () => Stream<any, any>; note: (stream: 
 // Imports the query of a rune file, and reads nothing but what it shows.
 function User({ rendered }: { rendered: (at: string | undefined) => void }) {
   rendered(shared.user!.current?.at)
+  return null
+}
+
+// Imports the bound resource of a rune file.
+function Kept({ rendered }: { rendered: (n: number | undefined) => void }) {
+  rendered(kept.todos!.current?.n)
   return null
 }
 
@@ -206,4 +213,66 @@ describe('torioki/re-runes/react', () => {
     expect(gets()).toBe(1)
     for (const view of views) view.unmount()
   })
+})
+
+describe.each([
+  ['a component', undefined],
+  ['a component in StrictMode', StrictMode],
+] as const)('resource of bind(api), of torioki/re-runes/react, in %s', (_, Around) => {
+  it('shows a write through the client, listens once, and leaves no listener behind', async () => {
+    const { api, gets } = setup()
+    let listeners = 0
+    const subscribe = api.subscribe
+    Object.defineProperty(api, 'subscribe', {
+      value: (listener: Parameters<Client['subscribe']>[0]) => {
+        listeners++
+        const off = subscribe(listener)
+        return () => {
+          listeners--
+          off()
+        }
+      },
+    })
+    makeKept(api)
+    const before = complaints.length
+    const rendered: (number | undefined)[] = []
+    const element = createElement(Kept as FunctionComponent<{ rendered: (n?: number) => void }>, {
+      rendered: (n) => rendered.push(n),
+    })
+    const view = render(Around ? createElement(Around, null, element) : element)
+    await vi.waitFor(() => expect(rendered.at(-1)).toBeGreaterThan(0))
+    const first = rendered.at(-1)!
+    await vi.waitFor(() => expect(listeners).toBe(1))
+
+    await api.post('/todos', { title: 'new' })
+    await vi.waitFor(() => expect(gets()).toBe(2))
+    await vi.waitFor(() => expect(rendered.at(-1)).toBeGreaterThan(first))
+    expect(listeners).toBe(1)
+
+    view.unmount()
+    await vi.waitFor(() => expect(listeners).toBe(0))
+    expect(complaints.slice(before)).toEqual([])
+  })
+})
+
+describe('resource of bind(api), of torioki/re-runes/react', () => {
+  it('is typed by the name, by `initial`, or by the call', () => {
+    const { resource } = own.bind(setup().api)
+    expectTypeOf(resource<Row[]>(() => '/todos').current).toEqualTypeOf<Row[] | undefined>()
+    expectTypeOf(resource<Row[]>(() => '/todos', { initial: [] }).current).toEqualTypeOf<Row[]>()
+    expectTypeOf(resource(() => '/todos').current).toEqualTypeOf<unknown>()
+    // A call that a typed client made, as the `request()` of Hino's client, carries the type of its answer.
+    const ready = (): { url: string; method: string; '~data'?: Row } => ({ url: '/todos', method: 'GET' })
+    expectTypeOf(resource(() => ready()).current).toEqualTypeOf<Row | undefined>()
+    // The options of a call are those of the client.
+    resource<Row>(() => ({ url: '/todos', query: { done: false }, cache: { staleTime: 1000 }, retry: 2 }))
+    // @ts-expect-error: not a call
+    resource(() => 7)
+  })
+})
+
+resourceContract('torioki/re-runes/react', own.bind, {
+  state,
+  watch: follow,
+  settle: () => new Promise<void>((resolve) => setTimeout(resolve, 15)),
 })

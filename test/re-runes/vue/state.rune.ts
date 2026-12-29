@@ -1,4 +1,4 @@
-import { $state } from '@re-runes/vue'
+import { $effect, $state } from '@re-runes/vue'
 import type { Client } from '../../../src/index.js'
 import { type Query, query } from '../../../src/re-runes/vue.js'
 import type { Row } from '../../contract.js'
@@ -28,4 +28,11 @@ export const shared: { user?: Query<Row> } = {}
 
 export function makeShared(api: Client) {
   shared.user = query<Row>(api, () => `/users/${id}`)
+}
+
+/** Reads in an effect, with no component, until what it gives is called. */
+export function follow(read: () => void) {
+  return $effect.root(() => {
+    $effect(read)
+  })
 }

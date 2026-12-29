@@ -286,19 +286,18 @@ export default async function Page() {
 
 ## With re-runes
 
-torioki works as the fetcher of [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md):
+`torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()`, `action()` and
+`stream()` for rune files: a source reads `$state`, and a component renders again with it. `bind(api)` gives
+them for one client, so that a rune file names none, and a `resource`: the
+[`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md) of re-runes with no fetcher,
+which shows a write through the client with no `refetch()`
+([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
 
 ```ts no-check
-export const todos = resource(
-  () => filter.status,
-  (status, { signal }) => api<Todo[]>('/todos', { query: { status }, signal }),
-)
-```
+export const { query, action, stream, resource } = bind(api)
 
-`torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()` and `action()`
-for rune files: a source reads `$state`, and a component renders again with it. `bind(api)` gives them for one
-client, so that a rune file names none
-([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
+export const todos = resource<Todo[]>(() => ({ url: '/todos', query: { done: filter.done } }))
+```
 
 ## Streams
 
@@ -326,9 +325,9 @@ There are no dependencies.
 | `torioki/reactive` | 6.7 kB |
 | `torioki/browser` | 3.8 kB |
 | `torioki/svelte` | 6.3 kB |
-| `torioki/re-runes/react` | 6.5 kB |
-| `torioki/re-runes/vue` | 6.4 kB |
-| `torioki/re-runes/angular` | 6.4 kB |
+| `torioki/re-runes/react` | 6.9 kB |
+| `torioki/re-runes/vue` | 6.9 kB |
+| `torioki/re-runes/angular` | 6.9 kB |
 | `torioki/sveltekit` | 15.2 kB |
 | `torioki/react` | 7.4 kB |
 | `torioki/vue` | 7.5 kB |

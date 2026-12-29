@@ -1,4 +1,4 @@
-import { add, answer, filter, todos } from './todos.rune.ts'
+import { add, answer, filter, open, todos } from './todos.rune.ts'
 
 export function Todos() {
   return (
@@ -16,8 +16,9 @@ export function Todos() {
         Stop
       </button>
       <output>{answer.current}</output>
+      <p id="open">{open.current?.length ?? 0} to do</p>
       <ul>
-        {todos.current?.map((todo) => (
+        {todos.current.map((todo) => (
           <li key={todo.title}>{todo.title}</li>
         ))}
       </ul>

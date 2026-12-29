@@ -10,12 +10,17 @@ it(`shows the todos in ${framework}`, async () => {
   const shown = () => [...element.querySelectorAll('li')].map((li) => li.textContent?.trim())
   const click = (id: string) => element.querySelector<HTMLButtonElement>(`#${id}`)!.click()
 
+  const left = () => element.querySelector('#open')?.textContent?.trim()
+
   await vi.waitFor(() => expect(shown()).toEqual(['Read it from a component']))
+  await vi.waitFor(() => expect(left()).toBe('1 to do'))
   click('done')
   await vi.waitFor(() => expect(shown()).toEqual(['Write the rune file']))
   click('done')
   click('add')
+  // One write, and both hear it: the resource of re-runes and the query of torioki.
   await vi.waitFor(() => expect(shown()).toEqual(['Read it from a component', 'Ship it']))
+  await vi.waitFor(() => expect(left()).toBe('2 to do'))
   stop()
 })
 

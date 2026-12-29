@@ -14,7 +14,8 @@ import type {
 import { type AnyStream, chat, type Options, type Seen, type SeenStream, setup } from '../../contract.js'
 import { component, mount } from '../../support/vue.js'
 import { either } from '../bound.js'
-import { chosen, makeShared, shared, state } from './state.rune.js'
+import { resourceContract } from '../resource.js'
+import { chosen, follow, makeShared, shared, state } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
 
@@ -105,4 +106,11 @@ describe('stream of torioki/re-runes/vue', () => {
     expect((await run).end).toBe('stopped')
     expect(sent.closed).toBe(true)
   })
+})
+
+resourceContract('torioki/re-runes/vue', own.bind, {
+  forEver: true,
+  state,
+  watch: follow,
+  settle: () => new Promise<void>((resolve) => setTimeout(resolve, 15)),
 })

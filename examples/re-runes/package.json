@@ -11,9 +11,9 @@
     "@angular/compiler": "^22.3.4",
     "@angular/core": "^22.3.4",
     "@angular/platform-browser": "^22.3.4",
-    "@re-runes/angular": "^0.14.0",
-    "@re-runes/react": "^0.14.0",
-    "@re-runes/vue": "^0.14.0",
+    "@re-runes/angular": "^0.17.0",
+    "@re-runes/react": "^0.17.0",
+    "@re-runes/vue": "^0.17.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rxjs": "^7.8.2",
@@ -21,7 +21,7 @@
     "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@re-runes/transform": "^0.14.0",
+    "@re-runes/transform": "^0.17.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
