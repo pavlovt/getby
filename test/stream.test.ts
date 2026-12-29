@@ -236,6 +236,15 @@ describe('followChanges', () => {
     expect(console.error).toHaveBeenCalledTimes(1)
   })
 
+  it('says nothing of a connection that is lost', async () => {
+    stop = followChanges(api, '/changes', { drops: '/todos' })
+    await later()
+    feeds[0]!.fail(new TypeError('cut'))
+    await later(1000)
+    expect(feeds).toHaveLength(2)
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
   it('begins small again after a connection that lasted', async () => {
     status = 503
     stop = followChanges(api, '/changes', { drops: '/todos' })

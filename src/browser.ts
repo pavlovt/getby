@@ -4,6 +4,7 @@
  */
 import { type Invalidation, inBrowser, MAX_TTL } from './cache.js'
 import { type Client, type ClientOptions, dropTagged, type TypedClient } from './client.js'
+import { ToriokiError } from './errors.js'
 import type { Store, StoreFill } from './store.js'
 import { eventsOf, type Said, type ServerEvent } from './stream.js'
 
@@ -290,8 +291,10 @@ export function followChanges(
         if (!first) drop(drops)
         for await (const event of eventsOf(body, said)) heard(event)
       } catch (error) {
-        // Once for a row of failures.
-        if (!stopped.signal.aborted && failures === 0) console.error(error)
+        // A lost connection is the life of a feed, also when the page is left or loaded again, and
+        // nothing is said of it. A refusal is said, once for a row of failures.
+        const lost = error instanceof ToriokiError && error.kind !== 'http'
+        if (!lost && !stopped.signal.aborted && failures === 0) console.error(error)
       }
       if (opened !== undefined && Date.now() - opened >= GOOD) failures = 0
       const grown = Math.min(1000 * 2 ** failures++, 30_000) * (0.5 + Math.random() / 2)
