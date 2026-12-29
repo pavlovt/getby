@@ -1601,7 +1601,12 @@ Done:
     the page's, also of a call that is not handed over; a 401 leaves the page alone; any other failure,
     also one with no answer, is 503 (the page is not whole, the browser asks again), and a status of the list
     counts before it. `status: true` in Angular (through `RESPONSE_INIT`) and in the Nuxt module
-    (`setResponseStatus` at `app:rendered`), `torioki.status` in Vue. SvelteKit and Next.js got nothing: a
+    (`setResponseStatus` at `app:rendered`), `torioki.status` in Vue. One chooser for each answer of a
+    server, also with several clients. The status of a load reaches the entry by the signal of that load, not
+    by the error, which `mapError` may make one object for all, or no object.
+  - Found by the review: `no-store` is read from the server's answer in the caching fetch, before the
+    hooks; `hydrate()` reads a status only from `failures`; and what was handed over is fresh until a
+    time, not as a flag, which also mended the answers of a server (`owner.fresh`). SvelteKit and Next.js got nothing: a
     `load` and a Server Component make the call themselves and have `error()` and `notFound()`.
 
 Open, proposals of the audit that the user has not decided (its section 2 has each with its cost):

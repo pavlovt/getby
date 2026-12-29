@@ -31,7 +31,9 @@ import {
   fetchOf,
   forRequest,
   onRefused,
+  type Refused,
   sharedBetweenVisitors,
+  statusOfPage,
   type TypedClient,
 } from './client.js'
 import { identityOf } from './identity.js'
@@ -120,6 +122,9 @@ export interface ToriokiOptions<C extends Client | TypedClient<any> = Client> {
    */
   status?: boolean | undefined
 }
+
+/** For each answer of the server, what chooses its status: one, also where the app has several clients. */
+const choosers = new WeakMap<object, Refused>()
 
 /** What the providers give: the default client, and for each client that was given, its own. */
 interface Provided {
@@ -217,9 +222,14 @@ function provided(): Provided {
       own = made
       // While the app renders: Angular makes the answer when the app is stable, before it writes the page.
       if (options.status && response) {
-        onRefused(made, (status) => {
-          response.status = status
-        })
+        let choose = choosers.get(response)
+        if (!choose) {
+          choose = statusOfPage((status) => {
+            response.status = status
+          })
+          choosers.set(response, choose)
+        }
+        onRefused(made, choose)
       }
       // Asked for when the page is written out, when every query that was waited for has its answer.
       transfer.onSerialize(key, () => made.dehydrate())

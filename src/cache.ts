@@ -83,7 +83,8 @@ export interface CacheInfo {
   place?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
   /**
    * Where the answer would be kept, when the call is one that is cached and this answer was not
-   * stored: a failure, or an answer that may not be kept.
+   * stored, such as a failure. Not there when the server said that it is not to be kept
+   * (`no-store`): that is decided from the server's answer, before any `onResponse` hook.
    */
   unkept?: { key: string; tags: readonly string[]; scope?: string | undefined } | undefined
 }

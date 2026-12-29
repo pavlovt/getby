@@ -396,6 +396,31 @@ describe('torioki/angular on a server', () => {
       expect(await statusOf(['/kept'], true, async () => new Response(null, { status: 401 }))).toBeUndefined()
     })
 
+    it('with `status` of two clients, keeps a status that stays when the other client fails later', async () => {
+      const one = shared().api
+      const two = shared().api
+      const slow: Fetch = async (request) => {
+        await new Promise((resolve) => setTimeout(resolve, 10))
+        return varied(request, undefined)
+      }
+      const Page = component(
+        () => {
+          const gone = query<Named>(one, () => '/gone')
+          const broken = query<Named>(two, () => '/broken')
+          return { text: () => `${textOf(gone)} ${textOf(broken)}` }
+        },
+        '<p>{{ text() }}</p>',
+        { selector: 'x-root' },
+      )
+      const init: ResponseInit = {}
+      await render(Page, undefined, {}, 'ann', [
+        provideTorioki({ client: one, server: { fetch: varied }, status: true }),
+        provideTorioki({ client: two, server: { fetch: slow }, status: true }),
+        makeEnvironmentProviders([{ provide: RESPONSE_INIT, useValue: init }]),
+      ])
+      expect(init.status).toBe(404)
+    })
+
     it('says `loading` for a query that the server does not wait for, as the browser does', async () => {
       const { api, requests } = shared()
       // No providers: the client of the module serves every visitor.

@@ -29,6 +29,7 @@ import {
   forRequest,
   onRefused,
   sharedBetweenVisitors,
+  statusOfPage,
   type TypedClient,
 } from './client.js'
 import {
@@ -241,9 +242,12 @@ export function createTorioki<C extends AnyClient = Client>({
     own = forRequest(client, { baseURL: baseURL ?? NOWHERE })
     if (Object.keys(rest).length > 0) own = (own as Client).create(rest) as C
     ours.add(own)
-    onRefused(own, (refused) => {
-      status = refused
-    })
+    onRefused(
+      own,
+      statusOfPage((refused) => {
+        status = refused
+      }),
+    )
   }
   return {
     client: own,

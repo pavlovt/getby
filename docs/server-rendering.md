@@ -67,7 +67,7 @@ A call that the server was refused, such as one for a todo that is not there, is
 - **The query has `error` at its first read**, on the server and in the browser: a `ToriokiError` of kind `'http'` with that `status`, no `data`, and a `response` that is empty. The [`mapError`](errors.md#an-error-of-your-own) of the call or of the client gets it, as it gets the failure of a call. `current` is `initial`, and `loading` is false.
 - **The browser does not ask again**, for as long as it would not for an answer: five seconds, when the server asked in the last minute. After that a drop asks, and so does `refetch()`. The failure of a page that was built long ago is shown, and asked for.
 - **Only a status that says the same when it is asked again:** `400`, `403`, `404`, `405`, `406`, `410`, `414`, `422` and `451`. Not `401`: the browser asks, so that [`onUnauthorized`](errors.md#signing-in-again) can sign in again. Not `408`, `429`, or `500` and above, not a failure of the network and not a time limit: those may pass, so the browser asks, and nothing is stuck on the page.
-- **Under the rules of an answer.** The call has to be one that is cached, without headers other than `accept`, a `cache.scope` or a `cache.key` of its own, and the failure must not say `Cache-Control: no-store`. Otherwise nothing is handed over, and the browser asks.
+- **Under the rules of an answer.** The call has to be one that is cached, without headers other than `accept`, a `cache.scope` or a `cache.key` of its own, and the failure must not say `Cache-Control: no-store`. That is read from the answer of the server, before an `onResponse` hook can give another. Otherwise nothing is handed over, and the browser asks.
 - **`hydrate()` takes no other status**, whatever the page says.
 
 ```ts
@@ -98,7 +98,7 @@ So on a server the `error` of a query has only [a status that stays](#a-failure-
 
 ## An answer of the server is fresh for a moment
 
-An answer that `hydrate()` brought counts as fresh for five seconds, whatever the `staleTime`, when the server fetched it in the last minute. A query that reads it in that time shows it, is not `loading`, and makes no request. After that the usual rules hold: a drop fetches it again, and so does `refetch()`.
+An answer that `hydrate()` brought counts as fresh for five seconds, whatever the `staleTime`, when the server fetched it in the last minute. A query that reads it in that time shows it, is not `loading`, and makes no request. The five seconds count from the hand-over, also for a query that read the answer where nothing followed it: when it is first followed later than that, it asks. After that the usual rules hold: a drop fetches it again, and so does `refetch()`.
 
 `hydrate()` does not take every answer, and does not count every one as fresh:
 

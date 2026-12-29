@@ -1315,7 +1315,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       // With the names the entry has: a drop of one of them makes the answer old.
       const { key, tags, scope } = joined(located, entry)
       info.place = { key, tags, scope }
-    } else if (located) {
+    } else if (
+      located &&
+      keepable(result.response.headers, family.shared || resolved.cache.options.shared === true)
+    ) {
       const { key, tags, scope } = located
       info.unkept = { key, tags, scope }
     }

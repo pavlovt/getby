@@ -17,6 +17,8 @@ export interface Known<T = unknown> {
   hydrated: boolean
   /** It came with `hydrate()` a moment ago: the server has just fetched it. */
   fresh: boolean
+  /** Until when it counts as `fresh`, in milliseconds since 1970. Only of an answer that `hydrate()` brought. */
+  freshUntil?: number | undefined
   /** When the answer was stored, in milliseconds since 1970. */
   storedAt?: number | undefined
 }
@@ -44,6 +46,8 @@ export interface Refused {
   status: number
   /** It came with `hydrate()` a moment ago: the server has just asked. */
   fresh: boolean
+  /** Until when it counts as `fresh`, in milliseconds since 1970. 0 when it never did. */
+  until: number
 }
 
 /**
@@ -287,7 +291,16 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       if (!found || (carried && found.slot.own)) return undefined
       put(found.name, found.slot)
       const { data, key, tags, scope, at } = found.slot
-      return { data, key, tags, scope, hydrated: key === undefined, fresh: found.fresh, storedAt: at }
+      return {
+        data,
+        key,
+        tags,
+        scope,
+        hydrated: key === undefined,
+        fresh: found.fresh,
+        freshUntil: found.slot.fresh,
+        storedAt: at,
+      }
     },
 
     refused(url, options, page) {
@@ -295,7 +308,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       if (!found) return undefined
       const { slot } = found
       if (page ? slot.own : slot.key !== undefined) return undefined
-      return { status: slot.failed!, fresh: found.fresh }
+      return { status: slot.failed!, fresh: found.fresh, until: slot.fresh ?? 0 }
     },
 
     fail(url, options, status, place, before) {
@@ -379,10 +392,12 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
     hydrate(data) {
       if (data?.v !== 1 || !Array.isArray(data.answers)) return false
       const failures = Array.isArray(data.failures) ? data.failures : []
-      const all: { name?: unknown; url?: unknown; data?: unknown; status?: unknown; at?: unknown }[] = [
-        ...data.answers,
-        // It comes from the page: only a status that a server hands over is taken.
-        ...failures.filter((one) => REFUSALS.includes(one?.status)),
+      // It comes from the page: a status is read only from `failures`, and only one that a server hands over.
+      const all: { name?: unknown; url?: unknown; data?: unknown; failed?: number; at?: unknown }[] = [
+        ...data.answers.map((one) => ({ name: one?.name, url: one?.url, data: one?.data, at: one?.at })),
+        ...failures
+          .filter((one) => REFUSALS.includes(one?.status))
+          .map((one) => ({ name: one.name, url: one.url, failed: one.status, at: one.at })),
       ]
       if (all.length === 0) return false
       // First what happened before: it says nothing of answers that come now.
@@ -416,9 +431,8 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         const recent = here === undefined || now - here <= HYDRATED_RECENT
         const fresh = recent ? now + HYDRATED_FRESH : undefined
         // Its age counts from now: a page that was built ahead is shown, however old its answers are.
-        const failed = typeof one.status === 'number' ? one.status : undefined
-        const kept = failed === undefined ? one.data : undefined
-        put(one.name, { failed, data: kept, url: one.url, tags: [], fresh, at: at ?? now, since: now })
+        const { failed, url } = one
+        put(one.name, { failed, data: one.data, url, tags: [], fresh, at: at ?? now, since: now })
         took = true
       }
       return took

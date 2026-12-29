@@ -207,9 +207,15 @@ interface Owner {
   frame: string | undefined
   /** An answer of the server: where it is kept is not known until a load has asked. */
   adopt: boolean
-  /** An answer of the server that came a moment ago: the first load asks for nothing. */
-  fresh: boolean
+  /**
+   * Of an answer of the server that came a moment ago: until when the first load asks for nothing,
+   * in milliseconds since 1970. 0 for any other answer.
+   */
+  fresh: number
 }
+
+/** Whether what a server handed over still counts as just fetched. */
+const still = (until: number | undefined) => until !== undefined && Date.now() < until
 
 const callOf = (value: QuerySource): QueryCall | undefined =>
   value ? (typeof value === 'string' || value instanceof URL ? { url: value } : value) : undefined
@@ -364,8 +370,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let owner: Owner | undefined
     let loading = false
     let error: unknown
-    /** `error` is a failure that a server handed over, for this source. `fresh`: nothing is asked yet. */
-    let refused: { id: string; fresh: boolean } | undefined
+    /** `error` is a failure that a server handed over, for this source. `fresh`: until when nothing is asked. */
+    let refused: { id: string; fresh: number } | undefined
 
     /** Grows with everything that makes a running load old. Only the newest one is taken. */
     let turn = 0
@@ -427,8 +433,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       if (drops !== seen) {
         remembered.clear()
         // An answer of the server may be one of those: it is checked as any other.
-        if (owner) owner.fresh = false
-        if (refused) refused.fresh = false
+        if (owner) owner.fresh = 0
+        if (refused) refused.fresh = 0
       }
       seen = drops
     }
@@ -483,7 +489,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       at = stored
       old = isOld
       refused = undefined
-      owner = { id: name, key: where.key, scope: where.scope, frame, adopt: false, fresh: false }
+      owner = { id: name, key: where.key, scope: where.scope, frame, adopt: false, fresh: 0 }
       remember(name, value, where, stored)
     }
 
@@ -561,7 +567,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         scope: found.scope,
         frame,
         adopt: theirs?.hydrated ?? false,
-        fresh: theirs?.fresh ?? false,
+        fresh: theirs?.freshUntil ?? 0,
       }
       if (own) remember(name, own.data, own, own.at)
       return true
@@ -579,7 +585,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const found = refusedBy(api, url, base, where !== undefined)
       if (!found) return false
       error = found.error
-      refused = { id: name, fresh: found.fresh }
+      refused = { id: name, fresh: found.until }
       return true
     }
 
@@ -603,7 +609,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
 
     /** The first load of an answer that the server has just fetched asks for nothing. */
     const settled = () =>
-      (has && owner?.fresh === true && owner.id === id) || (refused?.fresh === true && refused.id === id)
+      (has && still(owner?.fresh) && owner?.id === id) || (still(refused?.fresh) && refused?.id === id)
 
     /**
      * Runs the source, so that who reads follows the state it reads. With another source: what is
@@ -722,7 +728,14 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         data = news!.data
         at = news!.storedAt
         old = false
-        owner = { id: name, key: undefined, scope: undefined, frame, adopt: true, fresh: true }
+        owner = {
+          id: name,
+          key: undefined,
+          scope: undefined,
+          frame,
+          adopt: true,
+          fresh: news!.freshUntil ?? 0,
+        }
         error = undefined
       }
       // Nothing is asked for an answer the server has just fetched: `loading` stays false.
@@ -758,15 +771,15 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           if (place && place.key !== where.key) latest = undefined
           place = where
           if (quiet) {
-            if (has && owner?.fresh && owner.id === name) {
-              owner.fresh = false
+            if (has && owner && still(owner.fresh) && owner.id === name) {
+              owner.fresh = 0
               error = undefined
               silent = true
               return
             }
-            if (refused?.fresh && refused.id === name) {
+            if (refused && still(refused.fresh) && refused.id === name) {
               // The server was refused a moment ago: the failure stays, and nothing is asked.
-              refused.fresh = false
+              refused.fresh = 0
               silent = true
               return
             }
@@ -833,7 +846,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             error = thrown
             refused = undefined
             // The entry of a page that a server renders may answer with the status.
-            if (page?.() === 'carried') refusedWith(api, thrown)
+            if (page?.() === 'carried') refusedWith(api, signal)
           }
         } finally {
           if (current()) {
@@ -872,8 +885,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       if (!active) return
       if (event.type === 'invalidate') {
         seen = api.drops()
-        if (owner) owner.fresh = false
-        if (refused) refused.fresh = false
+        if (owner) owner.fresh = 0
+        if (refused) refused.fresh = 0
         for (const [name, answer] of remembered) {
           if (touches(answer.tags, event.tags)) remembered.delete(name)
         }

@@ -330,6 +330,7 @@ describe('dehydrate and hydrate', () => {
       scope: undefined,
       hydrated: true,
       fresh: true,
+      freshUntil: expect.any(Number),
     })
     expect(browser.known('https://other.example/feed')?.data).toEqual({ at: '/feed' })
     expect(browser.known('/feed')).toBeUndefined()

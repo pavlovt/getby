@@ -12,6 +12,7 @@ Two things that the audit of Hino's trackers asked for.
 - `dehydrate()` gives those calls under `failures`, left out when there are none. The format stays `v: 1`: an older torioki in the browser does not read the field and asks, and a page without it is taken as before.
 - **Changed:** after such a refusal the client no longer gives the answer that it remembered of that call from before (`api.known`), so a query that is made then does not show it at its first read.
 - `status: true` of `provideTorioki` in `torioki/angular` and of the module of `torioki/nuxt`: the answer of a page that the server renders has the status of a query that was refused. A status that is handed over is the page's, a `401` leaves it alone, and any other failure makes it `503`. `createTorioki` of `torioki/vue` has the same number as `torioki.status`.
+- Fixed: an answer of a server that a query read where nothing followed it, as in an event handler, counted as just fetched for as long as the query lived, so a query that was followed minutes later asked for nothing. It is fresh for five seconds from the hand-over, as the documentation says. `api.known()` gives that time as `freshUntil`.
 - `cacheInfo(response).unkept`: where an answer would be kept, for a call that is cached whose answer was not stored.
 - Examples: every app that follows changes names its writes, and the API puts the id into its events. A browser test counts the requests of one write. The Nuxt and the Angular app answer `404` for the page of a todo that is not there.
 
