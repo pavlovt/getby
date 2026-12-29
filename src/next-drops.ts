@@ -1,0 +1,53 @@
+/*
+ * What the writes of a server action dropped, as the text of a cookie. No entry exports this file:
+ * `torioki/next` writes it and `torioki/next/client` reads it, both of one version.
+ */
+import type { Invalidation } from './cache.js'
+
+/** What the name of such a cookie begins with. After it: an id, another for each action. */
+export const COOKIE = 'torioki-drops-'
+/** For how many seconds the browser has it: until the action has ended in the page that waits for it. */
+export const SECONDS = 10
+/** The longest text. A cookie goes along with every request, and a browser takes about 4000 characters. */
+const LONGEST = 1000
+/** Everything. */
+const ALL = '*'
+
+/**
+ * The names of drops without the namespace and the origin of the server, which are the server's own:
+ * `/todos` with all below it, `=/todos` alone, `#name` of `tags`. What is of another origin than
+ * `home` is left out: the page need not learn which addresses the server calls.
+ */
+export function written(namespace: string, home: string, tags: Iterable<string>): string | undefined {
+  const names = new Set<string>()
+  for (const tag of tags) {
+    if (tag === namespace) return ALL
+    const [, kind, rest = ''] = /^(under|exact|tag):(.*)$/s.exec(tag.slice(namespace.length + 1)) ?? []
+    if (kind === 'tag') names.add(`#${rest}`)
+    if (kind !== 'under' && kind !== 'exact') continue
+    const path = rest.slice(home.length)
+    if (!rest.startsWith(home) || (path !== '' && !path.startsWith('/'))) continue
+    names.add(`${kind === 'exact' ? '=' : ''}${path || '/'}`)
+  }
+  if (names.size === 0) return undefined
+  const text = JSON.stringify([...names])
+  // Too much to name: all of it, which leaves nothing old.
+  return encodeURIComponent(text).length > LONGEST ? ALL : text
+}
+
+/** What `invalidate` takes for such a text: `'all'`, a list, or nothing for what is not one. */
+export function read(text: string, home: string): 'all' | Invalidation[] | undefined {
+  if (text === ALL) return 'all'
+  let names: unknown
+  try {
+    names = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) return undefined
+  return names.map((name: string): Invalidation => {
+    if (name.startsWith('#')) return { tags: [name.slice(1)] }
+    // Joined to the origin as text: `//host/x` is a path here too.
+    return name.startsWith('=') ? { exact: new URL(home + name.slice(1)) } : new URL(home + name)
+  })
+}

@@ -12,6 +12,8 @@ export interface App {
   status?: boolean
   /** A test of its own, in place of `app.spec.ts` and `chat.spec.ts`. */
   spec?: string
+  /** One more test, beside those. */
+  also?: string
 }
 
 export const apps: Record<string, App> = {
@@ -47,5 +49,6 @@ export const apps: Record<string, App> = {
     env: { ORIGIN: 'http://localhost:4304', NEXT_TELEMETRY_DISABLED: '1' },
     ssr: true,
     hydrates: true,
+    also: 'actions.spec.ts',
   },
 }

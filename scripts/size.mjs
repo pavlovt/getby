@@ -20,6 +20,7 @@ const entries = [
   'vue',
   'angular',
   'next',
+  'next-client',
   'nuxt-runtime',
   'openapi',
 ]
@@ -50,7 +51,8 @@ async function sizeOf(entry) {
   return Math.round(gzipSync(result.outputFiles[0].contents, { level: 9 }).length / 100) / 10
 }
 
-const name = (entry) => (entry === 'index' ? 'torioki' : `torioki/${entry.replace('-runtime', '/runtime')}`)
+const name = (entry) =>
+  entry === 'index' ? 'torioki' : `torioki/${entry.replace(/-(runtime|client)$/, '/$1')}`
 const sizes = await Promise.all(entries.map(async (entry) => [name(entry), await sizeOf(entry)]))
 
 const readme = readFileSync('README.md', 'utf8').replaceAll('\r\n', '\n')

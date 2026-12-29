@@ -58,6 +58,10 @@
       "types": "./dist/next.d.ts",
       "import": "./dist/next.js"
     },
+    "./next/client": {
+      "types": "./dist/next-client.d.ts",
+      "import": "./dist/next-client.js"
+    },
     "./nuxt": {
       "types": "./dist/nuxt.d.ts",
       "import": "./dist/nuxt.js"

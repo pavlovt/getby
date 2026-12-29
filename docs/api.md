@@ -101,7 +101,14 @@ The types `UseQuery`, `UseStream`, `ToriokiProviderProps` and `HydrateProps` are
 |---|---|
 | `requestClient(options)` | Gives a function that gives the client of the present request, for Server Components: one for each request, with the visitor's cookies for `origin`. The options are those of `createClient`, and `origin`. See [Next.js](next.md). |
 
-The type `RequestClientOptions` is exported too.
+The type `RequestClientOptions` is exported too. Its `actionDrops: true` tells the browser what a [Server Action](next.md#server-actions) dropped.
+
+## torioki/next/client
+
+| Export | What it is |
+|---|---|
+| `useActionDrops(api, pending)` | Drops in the browser what a server action has dropped, when `pending` of `useActionState` ends. See [Next.js](next.md#server-actions). |
+| `takeActionDrops(api)` | The same for an action that is called by hand, when it has ended. |
 
 ## torioki/sveltekit
 

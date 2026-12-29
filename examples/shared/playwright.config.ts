@@ -8,7 +8,7 @@ if (!app) throw new Error(`APP is "${name}". One of: ${Object.keys(apps).join(',
 
 export default defineConfig({
   testDir: '.',
-  testMatch: app.spec ?? ['app.spec.ts', 'chat.spec.ts'],
+  testMatch: app.spec ?? ['app.spec.ts', 'chat.spec.ts', ...(app.also ? [app.also] : [])],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   reporter: 'line',

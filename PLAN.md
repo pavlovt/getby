@@ -1939,3 +1939,20 @@ brackets are the audit's.
   the source changes before the component goes, in Vue to an `id` that is not there, and a query that went over
   to it would ask for `/tasks/undefined`. A delete that failed needs a way back anyway.
 - **It still follows which answers were dropped,** so that nothing old is shown when it starts again.
+
+### The writes of a server action (10)
+
+Tried in Next.js 16.5.3, in Chromium and WebKit:
+
+- **React's `cache()` keeps nothing in an action**, so each `serverApi()` there is another client, and the
+  audit's `requestApi().dropped()` would always be empty. `await headers()` gives one object for the whole
+  request, so the drops are gathered by that.
+- **A value that the action returns does not survive `redirect()`**, and most forms that add something use it.
+  A cookie does: it comes with the answer to the action in both cases, before `pending` ends, and it is on no
+  other visitor's answer. So there is a cookie and no `dropped()`.
+- **A cookie for each action**, by an id. One name for all would let a second tab write over the first. It is
+  not removed when it is read, as another tab may be the one that waits for it; each page remembers which it took.
+- **Off by default:** Next.js renders the page again when an action sets a cookie, and a cookie is the app's to allow.
+- **`pending` and not the `change` event of `cookieStore`,** which WebKit did not have.
+- **Left out:** keeping what the page after a redirect has brought (it was fetched after the write). The
+  drop would need the time of the server, as `hydrate` has it for each answer. It is one request more.

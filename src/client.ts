@@ -281,6 +281,13 @@ export function namespaceOf(api: object): string {
   return fetcher.namespace
 }
 
+/** The origin of the `baseURL` of `api`, or of the page: that of a path. */
+export function homeOf(api: object): string {
+  const fetcher = fetchers.get(api)
+  if (!fetcher) throw new TypeError('torioki: this is not a client of torioki.')
+  return new URL(fetcher.address('').href).origin
+}
+
 /** The memory of each client that has one. */
 const memories = new WeakMap<object, Memory>()
 

@@ -3,9 +3,17 @@
  * through React's `cache()`, and sends the visitor's cookies to the site's own origin. What it
  * fetched goes to the Client Components with `<Hydrate data={api.dehydrate()}>` of `torioki/react`.
  */
-import { headers } from 'next/headers.js'
+import { cookies, headers } from 'next/headers.js'
 import { cache as once } from 'react'
-import { type Client, type ClientOptions, createClient, type TypedClient } from './client.js'
+import {
+  type Client,
+  type ClientOptions,
+  createClient,
+  homeOf,
+  namespaceOf,
+  type TypedClient,
+} from './client.js'
+import { COOKIE, SECONDS, written } from './next-drops.js'
 
 /** The options of `requestClient`: `{ origin: 'https://example.com' }` and those of a client. */
 export interface RequestClientOptions extends ClientOptions {
@@ -15,6 +23,67 @@ export interface RequestClientOptions extends ClientOptions {
    * app's to say: the `Host` of a request is the visitor's word.
    */
   origin: string | URL
+  /**
+   * Tells the browser what the writes of a server action dropped, for `useActionDrops` of
+   * `torioki/next/client`. It is a cookie of the answer that the page can read, for ten seconds: the
+   * paths and the `tags` that were dropped, and nothing of an answer. Next.js renders the page again
+   * after an action that sets a cookie. Off by default.
+   */
+  actionDrops?: boolean
+}
+
+/**
+ * What the action of a request has dropped so far, by the headers of the request: an action gets
+ * another client each time it asks for one, as React's `cache()` keeps nothing outside a render,
+ * and the headers are one object for the whole request.
+ */
+const actions = new WeakMap<object, { id: string; tags: Set<string> }>()
+
+type Jar = Awaited<ReturnType<typeof cookies>>
+
+/** The request and its cookies, or nothing where there are none, as in a page that is made ahead. */
+const present = (asked: Promise<object>): Promise<{ request: object; jar: Jar } | undefined> =>
+  Promise.all([asked, cookies()]).then(
+    ([request, jar]) => ({ request, jar }),
+    () => undefined,
+  )
+
+/** Sends the drops of `api` to the browser, while the request is one that may set a cookie. */
+function tell(api: Client, where: ReturnType<typeof present>): void {
+  let ready: Awaited<typeof where>
+  /** Dropped before `where` was known. */
+  let early: string[] = []
+  const send = (tags: readonly string[]) => {
+    if (!ready || tags.length === 0) return
+    const { request, jar } = ready
+    const action = actions.get(request) ?? { id: crypto.randomUUID(), tags: new Set<string>() }
+    actions.set(request, action)
+    for (const tag of tags) action.tags.add(tag)
+    const text = written(namespaceOf(api), homeOf(api), action.tags)
+    if (text === undefined) return
+    try {
+      // The name is the action's, so a second write of it writes the same cookie, with both.
+      jar.set(COOKIE + action.id, text, { path: '/', maxAge: SECONDS, sameSite: 'strict' })
+    } catch {
+      // Not an action and not a route handler: a page that is rendered can set no cookie.
+    }
+  }
+  api.subscribe((event) => {
+    if (event.type !== 'invalidate') return
+    if (ready) send(event.tags)
+    else early.push(...event.tags)
+  })
+  void where.then((found) => {
+    ready = found
+    send(early)
+    early = []
+  })
+  // The cookie has to be there when the action ends, so a drop by hand waits as a call does.
+  const { invalidate } = api
+  api.invalidate = async (...what) => {
+    await where
+    return invalidate(...what)
+  }
 }
 
 /** The origin of an address with `http` or `https`, or nothing. */
@@ -28,7 +97,7 @@ function originOf(address: string | URL | undefined): string | undefined {
 }
 
 function makeClient(options: RequestClientOptions): Client {
-  const { origin, cache, fetch: given, ...rest } = options
+  const { origin, cache, fetch: given, actionDrops, ...rest } = options
   const own = originOf(origin)
   if (!own) {
     throw new TypeError(
@@ -40,11 +109,13 @@ function makeClient(options: RequestClientOptions): Client {
   // by throwing from `headers()`, and a call would give that as a failure of its own.
   const asked = headers()
   asked.catch(() => {})
+  const where = actionDrops ? present(asked) : undefined
   const api = createClient({
     ...rest,
     // A path such as `/api` is one of the site's own.
     baseURL: new URL(rest.baseURL ?? own, own),
     fetch: async (request, init) => {
+      if (where) await where
       let sent = request
       // Only to the site itself, and never over a cookie that the call has set.
       if (
@@ -76,6 +147,7 @@ function makeClient(options: RequestClientOptions): Client {
       shared: false,
     },
   })
+  if (where) tell(api, where)
   // Turned off above the client, so that it still counts as this request's own, and hands over nothing.
   return cache === false ? api.create({ cache: false }) : api
 }

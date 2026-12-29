@@ -122,10 +122,53 @@ As in [React](react.md#signing-out): after the visitor has signed in or out, `ap
 
 ## Server Actions
 
-A write that a Server Action makes happens on the server, so the client in the browser does not know of it and drops nothing. A `useQuery` can then go on with the answer from before the write. When the action has returned, drop what it changed in the browser, with [`api.invalidate()`](invalidation.md). `followChanges` alone is not enough: a feed that does not deliver leaves the old answers.
+A write that a Server Action makes happens on the server, so the client in the browser does not know of it and drops nothing. A `useQuery` can then go on with the answer from before the write. With `actionDrops`, the client of the request tells the browser what its writes have dropped:
+
+```ts file=lib/server.ts
+import { requestClient } from 'torioki/next'
+
+export const serverApi = requestClient({
+  origin: process.env.ORIGIN ?? 'http://localhost:3000',
+  actionDrops: true,
+})
+```
+
+```ts no-check file=app/actions.ts
+'use server'
+
+export async function add(state: State, form: FormData) {
+  await serverApi().post('/api/todos', { title: form.get('title') })
+  redirect('/todos')
+}
+```
+
+And `useActionDrops` of `torioki/next/client` drops the same in the browser when the action has ended:
+
+```tsx no-check file=app/add-form.tsx
+'use client'
+
+import { useActionState } from 'react'
+import { useActionDrops } from 'torioki/next/client'
+
+export function AddForm() {
+  const [state, run, pending] = useActionState(add, {})
+  useActionDrops(api, pending)
+  return <form action={run}>…</form>
+}
+```
+
+- **It works for an action that leads to another page** too, as with `redirect()`: the form goes while it is pending, and the drop is made then. An action that is called by hand is followed by `await takeActionDrops(api)`.
+- **It is every drop of the action**: of each write by the rules of [`invalidates`](invalidation.md), also of a library that was given `serverApi().fetch`, and of `serverApi().invalidate()`. A sign-in is a drop of everything: `await serverApi().invalidate()`.
+- **It goes in a cookie** of the answer to the action, which ends after ten seconds: only the answer to that visitor has it. It has the paths and the names of `tags`, and nothing of an answer, so give a tag no name that the visitor must not read. The page's own scripts have to read it, so it is not `HttpOnly`. What is too long for a cookie is a drop of everything.
+- **Next.js renders the page again** after an action that sets a cookie, as after `revalidatePath`. That is why it is not on by default.
+- **Only paths of the site itself are told**, those of `origin` or of the origin of `baseURL`. A write to another origin says nothing: the page need not learn which addresses the server calls. Drop what depends on it by a path or a tag of `invalidates`.
+- **What is shown is asked for again**, also when the page that the action led to has brought it: the browser cannot tell which of the two is newer.
+- `followChanges` alone is not enough: a feed that does not deliver leaves the old answers.
+
+The [example](https://github.com/pavlovt/torioki/tree/main/examples/next/app/actions) has both kinds of action.
 
 ## Not tried
 
 - `<Suspense>` and streaming, and `cacheComponents`.
-- Route Handlers. In them, and in Server Actions, where React's `cache()` keeps nothing, each call of the function gives a new client, so nothing is shared, and nothing is joined either.
+- Route Handlers. In them, as in Server Actions, where React's `cache()` keeps nothing, each call of the function gives a new client, so nothing is shared, and nothing is joined either.
 - The Pages Router, which has no Server Components: carry [`dehydrate()` and `hydrate()`](server-rendering.md) in the props of `getServerSideProps`.

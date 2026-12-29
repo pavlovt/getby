@@ -7,4 +7,8 @@ import { requestClient } from 'torioki/next'
  * `ORIGIN` is where this server reaches itself. It is not taken from the `Host` of the request,
  * which the visitor writes.
  */
-export const serverApi = requestClient({ origin: process.env.ORIGIN ?? 'http://localhost:3000' })
+export const serverApi = requestClient({
+  origin: process.env.ORIGIN ?? 'http://localhost:3000',
+  // What a server action writes is dropped in the browser too: see `app/actions`.
+  actionDrops: true,
+})
