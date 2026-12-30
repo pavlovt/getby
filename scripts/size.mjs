@@ -36,7 +36,7 @@ const limits = [
     name: 'an app with a client',
     code: `import { createClient } from './src/index.ts'
       export const api = createClient({ baseURL: '/api' })`,
-    limit: 15_700,
+    limit: 16_300,
   },
   {
     name: 'an app with a client, the provider of React and `useQuery`',
@@ -44,7 +44,7 @@ const limits = [
       import { ToriokiProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
       export { ToriokiProvider, useQuery }`,
-    limit: 21_200,
+    limit: 21_700,
   },
 ]
 

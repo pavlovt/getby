@@ -3,7 +3,7 @@
   import { untrack } from 'svelte'
   import { query } from 'torioki/svelte'
   import { useClient } from 'torioki/sveltekit'
-  import type { Todo } from '#lib/api'
+  import type { Todo } from '#lib/api.ts'
 
   let { data } = $props()
   let status = $state<'all' | 'open'>('all')

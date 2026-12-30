@@ -1,5 +1,5 @@
 import { eventClient } from 'torioki/sveltekit'
-import { optional } from '#lib/api'
+import { optional } from '#lib/api.ts'
 import type { PageServerLoad } from './$types'
 
 export const load: PageServerLoad = async (event) => {

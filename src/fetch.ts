@@ -25,10 +25,13 @@ import {
   parseEntry,
   remember,
   revalidated,
+  sameVaried,
+  serverWithPage,
   storable,
   tagsOf,
   ttlOf,
   uncovered,
+  variedBy,
   writeTags,
 } from './cache.js'
 import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
@@ -817,8 +820,18 @@ async function reportTo(
  * The lowest layer: a `fetch` with the cache, the shared requests, the time limit and the retries
  * of its options, and the functions that read, write and drop what is kept.
  */
+/** A server that is taken for a browser is told so once. */
+let warned = false
+
 export function createFetcher(options: FetchOptions = {}): Fetcher {
   const cache = typeof options.cache === 'object' ? options.cache : {}
+  if (!warned && cache.shared === undefined && options.cache !== false && serverWithPage()) {
+    warned = true
+    console.warn(
+      "torioki: a `window` and a `document` are defined, so this client counts as one visitor's. " +
+        'On a server say `cache: { shared: true }`, otherwise `shared: false`.',
+    )
+  }
   const family: Family = {
     store: cache.store ?? memoryStore(),
     namespace: cache.namespace ?? NAMESPACE,
@@ -862,7 +875,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const { options: cache, explicit } = resolved.cache
     const method = request.method.toUpperCase()
     const read = isRead(method)
-    if (!read && (!explicit || (body.text === undefined && request.body !== null))) return undefined
+    // Only a `POST` can be a read by what its call says, as a search is. Any other method is a write
+    // whatever its call says: answered from the cache, it would not be sent, and it would drop nothing.
+    if (!read && (method !== 'POST' || !explicit || (body.text === undefined && request.body !== null))) {
+      return undefined
+    }
 
     const scope = (typeof cache.scope === 'function' ? await cache.scope(request) : cache.scope) || undefined
     const { said } = resolved
@@ -972,6 +989,15 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       await failed?.(error)
       return undefined
     }
+  }
+
+  /**
+   * The headers that the `Vary` of an answer names, with what the request had of each, for its entry.
+   * None with a `key` of the app's own, which stands in place of the headers. False: not to be kept.
+   */
+  const varied = (answer: Headers, request: Request, resolved: Resolved) => {
+    const { key, vary } = resolved.cache.options
+    return key ? [] : variedBy(answer, request.headers, vary)
   }
 
   /** No new caller joins a request whose answer a `set` or a drop made old. */
@@ -1127,8 +1153,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           letGo(response)
           const updated = revalidated(previous.headers, response.headers)
           const entry: Entry = { ...previous, headers: updated.headers, storedAt: Date.now(), ...named }
+          // By the `Vary` as it is now, and for this request, which the `304` confirmed it for.
+          const about = await varied(new Headers(updated.headers), request, resolved)
+          delete entry.vary
+          if (about && about.length > 0) entry.vary = about
           // The server says now that the answer may not be kept: it is given this once.
-          if (!keepable(response.headers, shared)) {
+          if (!about || !keepable(response.headers, shared)) {
             await end()
             await forget()
             return { type: 'entry', entry, cached: true, gone: true }
@@ -1183,11 +1213,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           storedAt: Date.now(),
           ...named,
         }
-        const keep = fill !== undefined
+        const about = await varied(response.headers, request, resolved)
+        if (about && about.length > 0) entry.vary = about
+        const keep = fill !== undefined && about !== false
         await end(keep ? JSON.stringify(entry) : undefined)
         if (!keep) await forget()
         if (keep && !flight.old) events.emit({ type: 'set', key, tags, url: request.url, entry })
-        return { type: 'entry', entry, cached: false }
+        // What its `Vary` names could not be written down: it is the answer of this request alone.
+        return { type: 'entry', entry, cached: false, ...(about === false && { gone: true }) }
       } catch (error) {
         await end()
         return { type: 'failed', error, aborted: request.signal.aborted }
@@ -1238,9 +1271,16 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       kept: true,
     })
 
+    /**
+     * An entry is the answer to this request only with the same values of the headers that its `Vary`
+     * named. With another, it is as if nothing were kept: not given, and not asked about with its `ETag`.
+     */
+    const mine = async (entry: Entry | undefined) =>
+      entry && (await sameVaried(entry, request.headers)) ? entry : undefined
+
     let previous: Entry | undefined
     if (mode !== 'reload') {
-      const entry = await read(key, unread)
+      const entry = await mine(await read(key, unread))
       if (entry) {
         // Stored without a name of this call's `tags`, a drop of that name would leave it: it is
         // asked for again, and stored with the name.
@@ -1278,7 +1318,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         } catch {
           throw request.signal.reason
         }
-        if (ended.type === 'entry' && mode !== 'reload') previous = ended.gone ? undefined : ended.entry
+        if (ended.type === 'entry' && mode !== 'reload')
+          previous = ended.gone ? undefined : await mine(ended.entry)
         continue
       }
       const flight = running ?? start(located, request, body, resolved, previous, report)
@@ -1296,8 +1337,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         outcome = { type: 'failed', error, aborted: false }
       }
       if (outcome.type === 'entry') {
-        // Confirmed for the one who started, and removed: who waited asks for their own.
-        if (running && outcome.gone) {
+        // Confirmed for the one who started, and removed: who waited asks for their own. So does one
+        // who sent another value of a header that the `Vary` of the answer names.
+        if (running && (outcome.gone || !(await mine(outcome.entry)))) {
           // Removed, and not confirmed for this caller: it asks without it.
           previous = undefined
           continue
@@ -1317,7 +1359,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       if (previous && cache.staleIfError) {
         // A drop or a `set` came while the request ran: what was kept before is not what is kept
         // now. A dropped answer is not given back, and one written by hand is.
-        const kept = flight.old ? await read(key, unread) : previous
+        const kept = flight.old ? await mine(await read(key, unread)) : previous
         if (kept) {
           // The caller gets an answer, so only the hooks hear of the failure.
           await report(outcome.error)
@@ -1562,7 +1604,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const entry = await read(located.key, (error) =>
         reportTo(resolved.hooks.onError, request, error, resolved.options),
       )
-      if (!entry) return undefined
+      if (!entry || !(await sameVaried(entry, request.headers))) return undefined
       const options = resolved.cache.options
       const shared = family.shared || options.shared === true
       const stale = !isFresh(entry, freshTime(entry, options, shared)) || !hasTags(entry, located.names)

@@ -133,9 +133,9 @@ stores, `'force-cache'` gives what is kept whatever its age. The string also goe
 2. **Is the cache stage on?** Not when the client has `cache: false`, `api.cache.enabled` is false, or the
    call has `cache: false` or `'no-store'`. Then: network (step 6), then step 8.
 3. **Can this request be cached?**
-   - `GET` and `HEAD`: yes. Another method: only when the call itself has `cache: true` or cache options,
+   - `GET` and `HEAD`: yes. A `POST`: only when the call itself has `cache: true` or cache options,
      and its body is a string, a `URLSearchParams` or was made JSON by torioki. A hash of the body is then
-     part of the key.
+     part of the key. Any other method: never, since 0.30.0.
    - **The safety rule.** With `shared` true, a request that has an `authorization`, `cookie` or
      `proxy-authorization` header is not cached unless a `scope` or a `key` is given. One user's
      answer must never reach another. In a browser `shared` is false: the memory is one visitor's.
@@ -204,7 +204,9 @@ All of these hold:
 - the answer has no `Cache-Control: no-store`;
 - with `shared` true: no `Set-Cookie`, and no `Cache-Control: private`.
 
-An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt, tags?, byHand? }`.
+An entry is JSON text: `{ v: 1, url, status, statusText, headers: [name, value][], body, storedAt, tags?, byHand?, vary? }`.
+`vary` is `[name, value | null][]`: the headers that the `Vary` of the answer named, with what the
+request had of each (see "Choices made after the audit of 0.28.0").
 `tags` are the names it was stored with, left out when there are none. An answer keeps its names when
 a call without them stores it again or `api.set` writes it, so a name is lost only with the entry.
 Freshness is worked out by the reader, with the reader's `staleTime`.
@@ -352,7 +354,7 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   promise or throws cannot be asked at once, and then nothing is known. Not for a page that a server
   renders with the client that fetched: that client is one visitor's.
 - `Vary: *` is not kept, and on a `304` it removes what is kept, as `no-store` does. The names of a
-  `Vary` are still not read: that is open, with the user.
+  `Vary` were not read then; they are since 0.30.0, see below.
 - `staleIfError` gives what the store has when a drop or a `set` came while the request ran: nothing
   after a drop, and the value that was written by hand after a `set`.
 - A `key` that gives `undefined`, `null` or `''` is no key: the call is not cached. As text it was one
@@ -365,6 +367,34 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
 - In `query`, a date is its ISO text and a plain object is JSON, as in a form. `String(date)` has the
   time zone of the machine in it, so a server and a browser named one call differently.
 - A body that is an instance of a class with no `toJSON()`, and that `fetch` does not know, is refused.
+
+Settled with the user on 2026-12-30, after that release, and built as 0.30.0:
+
+- **Only a `POST` can be a read by what its call says.** A `PUT`, `PATCH` or `DELETE` with `cache: true`
+  or cache options was answered from the cache, so it was not sent, and it dropped nothing. Any other
+  method than `GET`, `HEAD` and `POST` is a write whatever its call says. This is step 3 of "The caching
+  fetch, step by step", where "another method" is now `POST` alone.
+- **The names of a `Vary` are compared.** An entry keeps, for each header that the `Vary` of its answer
+  names, what the request had: `vary` in the entry. A request with another value is a miss, in every
+  place that gives an entry: the read, `peek`, a caller that joined the request of another,
+  `staleIfError`, `staleWhileRevalidate`, `force-cache` and `only-if-cached`. It is not asked about with
+  the `ETag` of the other value either. One key has one entry, so the last value wins; `vary` of the
+  options is what keeps an answer for each.
+  - Not compared: `accept-encoding` (what is kept is decoded), the names of the `vary` option (in the
+    key), and anything with a `key` function, which stands in place of the headers. That is also the
+    way out for an app that does not want it.
+  - A credential header is compared by a hash (`hashBody`), never written as text: an entry is in a
+    store that others may read. No SHA-256, no entry. A header that the browser adds unseen, as the
+    cookie, is `null` both times: `Vary: Cookie` changes nothing in a browser, and `scope` is what
+    says whose an answer is.
+  - The memory of the client (`api.known`, the first read of a query) is not compared: it has no
+    request to compare with, and leaving out every answer with a `Vary` would take the first paint
+    from most APIs, which send `Vary: Origin`. The load that follows asks, and corrects it.
+  - `dehydrate()` carries parsed data and no entry, so a page that a server rendered is not touched.
+- **A server with a `window` and a `document` is warned about, once**, and still taken for a browser:
+  `serverWithPage()` in `src/cache.ts`. Node, both globals, not Electron, not a test (`NODE_ENV` of
+  `test`, `VITEST`, `JEST_WORKER_ID`), and `shared` not said. Treating it as shared was not chosen: the
+  guess could be wrong, and a warning breaks nothing.
 
 ## The store
 
@@ -1796,6 +1826,7 @@ The review left two problems of design. Decided on 2026-12-29 by Opus, with test
     those tests: a breaking change, to decide before 1.0. Until then the docs say to make the client of
     the module with `cache: { shared: true }` on such a server, where `hydrate()` and `<Hydrate>` then
     throw. SvelteKit could go by `$app/environment`, and React by a prop: not done, not tried.
+    Since 0.30.0 such a server is warned about once (`serverWithPage()`), and is still taken for a browser.
 - **The version:** `onServer` and the second argument of `createQuery` are new options, and what a server
   renders for a failure changed, so by the rules this is a minor version, 0.21.0, though the entries are
   experimental.

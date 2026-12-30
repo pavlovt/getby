@@ -3,7 +3,7 @@
   import { query } from 'torioki/svelte'
   import { useClient } from 'torioki/sveltekit'
   import { page } from '$app/state'
-  import type { Todo } from '#lib/api'
+  import type { Todo } from '#lib/api.ts'
 
   let { data } = $props()
   const api = useClient()

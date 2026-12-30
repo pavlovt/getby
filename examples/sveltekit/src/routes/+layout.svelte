@@ -3,7 +3,7 @@
   import { pageClient } from 'torioki/sveltekit'
   import { refreshAll } from '$app/navigation'
   import { page } from '$app/state'
-  import { api } from '#lib/api'
+  import { api } from '#lib/api.ts'
 
   let { data, children } = $props()
   let name = $state('')

@@ -49,7 +49,7 @@ export function eventClient(event: LoadEvent, options: ClientOptions = {}): Clie
  * serves every visitor, one of this render's own with the same options. Components get it with
  * `useClient()`, and give it the answers of their `load` with `hydrate()`.
  */
-export function pageClient<C extends Client | TypedClient<any>>(api: C, url: URL): C {
+export function pageClient<C extends Client | TypedClient<any>>(api: C, url: { readonly origin: string }): C {
   const client = inBrowser() ? api : forRequest(api, { baseURL: url.origin })
   setContext(KEY, client)
   return client

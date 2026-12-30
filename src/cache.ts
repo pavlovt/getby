@@ -63,6 +63,12 @@ export interface Entry {
   tags?: string[]
   /** Written with `set`, not by a request: it is what a caller sees, and no `onResponse` hook runs on it. */
   byHand?: true
+  /**
+   * The headers that the `Vary` of the answer names, with what the request had of each: `null` for
+   * none, and a hash for a credential. A request with another value is not answered with it. Left out
+   * when there are none.
+   */
+  vary?: [name: string, value: string | null][]
 }
 
 /** What `cacheInfo` knows about a `Response` of the caching fetch. */
@@ -241,7 +247,8 @@ export function parseEntry(text: string | undefined | null): Entry | undefined {
       Array.isArray(entry.headers) &&
       entry.headers.every(isPair) &&
       (entry.tags === undefined || Array.isArray(entry.tags)) &&
-      (entry.byHand === undefined || entry.byHand === true)
+      (entry.byHand === undefined || entry.byHand === true) &&
+      (entry.vary === undefined || (Array.isArray(entry.vary) && entry.vary.every(Array.isArray)))
     return ours ? entry : undefined
   } catch {
     return undefined
@@ -487,6 +494,47 @@ export function credentialsOf(headers: Headers, vary: readonly string[] = []): s
   return names.length === 0 ? '' : JSON.stringify(names.map((name) => [name, headers.get(name)]))
 }
 
+/**
+ * What a request has of a header, as an entry keeps it: `null` for none, and a hash for a credential,
+ * which must not be written to a store. Nothing where it cannot be hashed.
+ */
+async function variedValue(request: Headers, name: string): Promise<string | null | undefined> {
+  const value = request.get(name)
+  return value === null || !CREDENTIALS.includes(name) ? value : hashBody(`${name}\n${value}`)
+}
+
+/**
+ * The headers that the `Vary` of an answer names, with what the request had of each. Not those of
+ * `named`, which are in the key, and not `accept-encoding`: what is kept is the decoded text. False
+ * when one cannot be written down, so the answer is not kept.
+ */
+export async function variedBy(
+  answer: Headers,
+  request: Headers,
+  named: readonly string[] = [],
+): Promise<NonNullable<Entry['vary']> | false> {
+  const skipped = ['accept-encoding', ...named.map((name) => name.toLowerCase())]
+  const said = (answer.get('vary') ?? '').toLowerCase().split(',')
+  const names = [...new Set(said.map((name) => name.trim()))].filter(
+    (name) => name && !skipped.includes(name),
+  )
+  const varied: NonNullable<Entry['vary']> = []
+  for (const name of names.sort()) {
+    const value = await variedValue(request, name)
+    if (value === undefined) return false
+    varied.push([name, value])
+  }
+  return varied
+}
+
+/** Whether an entry is the answer to a request with these headers, by what its `Vary` named. */
+export async function sameVaried(entry: Entry, request: Headers): Promise<boolean> {
+  for (const [name, kept] of entry.vary ?? []) {
+    if ((await variedValue(request, name)) !== kept) return false
+  }
+  return true
+}
+
 const CONDITIONS = ['if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since', 'if-range']
 
 /**
@@ -507,4 +555,17 @@ export function addConditions(headers: Headers, previous: Entry): boolean {
 export function inBrowser(): boolean {
   const scope = globalThis as { window?: unknown; document?: unknown }
   return typeof scope.window !== 'undefined' && typeof scope.document !== 'undefined'
+}
+
+/**
+ * True for a process of Node that has a `window` and a `document`, as a server with jsdom has, and
+ * that is no test and no Electron: `inBrowser()` takes it for a page, and it may serve many.
+ */
+export function serverWithPage(): boolean {
+  const { process } = globalThis as {
+    process?: { versions?: Record<string, string | undefined>; env?: Record<string, string | undefined> }
+  }
+  if (!inBrowser() || !process?.versions?.node || process.versions.electron) return false
+  const { NODE_ENV, VITEST, JEST_WORKER_ID } = process.env ?? {}
+  return NODE_ENV !== 'test' && !VITEST && !JEST_WORKER_ID
 }

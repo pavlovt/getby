@@ -17,3 +17,10 @@ minimumReleaseAgeExclude:
   - '@re-runes/react@0.17.0'
   - '@re-runes/transform@0.17.0'
   - '@re-runes/vue@0.17.0'
+# Both come in through Nuxt's nitropack, which has no release with the fixed ones: `tar` under
+# @vercel/nft > @mapbox/node-pre-gyp, and `minimatch` under archiver > readdir-glob. Their advisories
+# are fixed only in the next major, so that is forced here. Neither is run by a build of the examples.
+# Take an entry out when nitropack asks for the fixed version itself.
+overrides:
+  '@mapbox/node-pre-gyp>tar': '^8.2.1'
+  'readdir-glob>minimatch': '^11.0.8'
