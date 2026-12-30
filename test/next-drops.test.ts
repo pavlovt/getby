@@ -13,12 +13,15 @@ interface Visit {
   rendering?: boolean
   /** A page that is made ahead has no request, and Next.js refuses its cookies. */
   ahead?: boolean
+  /** What the cookies wait for. */
+  held?: Promise<void>
 }
 let visit: Visit
 vi.mock('next/headers.js', () => ({
   headers: async () => visit.headers,
   cookies: async () => {
-    const { jar, rendering, ahead } = visit
+    const { jar, rendering, ahead, held } = visit
+    await held
     if (ahead) throw new Error('no request')
     return {
       set(name: string, value: string, options: object) {
@@ -161,6 +164,31 @@ describe('what the writes of a server action dropped', () => {
     expect(await known('/api/rooms')).toEqual([])
   })
 
+  it('has the drops of each client of one action: of another `baseURL`, of another namespace', async () => {
+    const site = server()
+    const billing = server({ baseURL: 'https://billing.test' })
+    const shop = server({ cache: { namespace: 'shop' } })
+    await site().put('/api/todos', {})
+    await billing().put('/invoices', {})
+    await shop().put('/api/people', {})
+    await site().put('/api/rooms', {})
+    expect([...visit.jar.values()]).toEqual([
+      '["/api/todos","=/api","/invoices","=/","/api/people","/api/rooms"]',
+    ])
+    const { api, known } = browser()
+    await fill(api, '/api/todos', '/api/people', '/api/plans')
+    receive(visit)
+    await takeActionDrops(api)
+    expect(await known('/api/todos', '/api/people', '/api/plans')).toEqual(['/api/plans'])
+  })
+
+  it('stays a drop of everything, whatever another client of the action drops after it', async () => {
+    await server()().invalidate()
+    await server({ baseURL: 'https://billing.test' })().put('/invoices', {})
+    await server({ cache: { namespace: 'shop' } })().put('/api/people', {})
+    expect([...visit.jar.values()]).toEqual(['*'])
+  })
+
   it('names no address of the server: neither its own origin nor another one', async () => {
     const api = server({ baseURL: '/api' })()
     await api.post('/todos', {})
@@ -223,6 +251,21 @@ describe('what the writes of a server action dropped', () => {
     await expect(server()().post('/api/todos', {})).resolves.toEqual({})
     await server()().invalidate()
     expect(visit.jar.size).toBe(0)
+  })
+
+  it('has the cookie when a drop by hand has ended, of every client that comes from that of the request', async () => {
+    const clients = [
+      () => server()(),
+      () => server({ cache: false })(),
+      () => server()().create({ headers: { 'x-a': '1' } }),
+      () => server()().create({}).create({}),
+    ]
+    for (const client of clients) {
+      const held = new Promise<void>((resolve) => setTimeout(resolve, 5))
+      visit = { ...visitOf('ann'), held }
+      await client().invalidate('/api/todos')
+      expect([...visit.jar.values()]).toEqual(['["/api/todos"]'])
+    }
   })
 
   it('says a drop that fails, and goes on', async () => {

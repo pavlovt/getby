@@ -72,6 +72,7 @@ jobs:
           npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react next vue nuxt @angular/core @re-runes/react @re-runes/vue @re-runes/angular
           cat > try.mjs <<'JS'
           import assert from 'node:assert/strict'
+          import { existsSync } from 'node:fs'
           import { createClient } from 'torioki'
           import { query } from 'torioki/svelte'
           import { groupPaths } from 'torioki/openapi'
@@ -80,18 +81,22 @@ jobs:
           import { indexedDBStore } from 'torioki/browser'
           import { pageClient } from 'torioki/sveltekit'
           import { requestClient } from 'torioki/next'
+          import { useActionDrops } from 'torioki/next/client'
           import { createTorioki } from 'torioki/vue'
           import nuxtModule from 'torioki/nuxt'
           import { provideTorioki } from 'torioki/angular'
           import { query as reactRunes } from 'torioki/re-runes/react'
           import { query as vueRunes } from 'torioki/re-runes/vue'
           import { query as angularRunes } from 'torioki/re-runes/angular'
-          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, createTorioki, nuxtModule, provideTorioki, reactRunes, vueRunes, angularRunes, indexedDBStore]) assert.equal(typeof one, 'function')
+          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, useActionDrops, createTorioki, nuxtModule, provideTorioki, reactRunes, vueRunes, angularRunes, indexedDBStore]) assert.equal(typeof one, 'function')
           const api = createClient({ baseURL: 'https://test', fetch: async () => Response.json([1]) })
           assert.deepEqual(await api('/x'), [1])
           assert.equal(typeof query, 'function')
+          // It runs only in an app of Nuxt, which has its imports: here it has to be found.
+          assert.ok(existsSync(new URL(import.meta.resolve('torioki/nuxt/runtime'))))
           JS
           node try.mjs
+          node -e "require('node:assert/strict').equal(typeof require('torioki').createClient, 'function')"
           npx --no-install torioki paths --help
 
   # Every example, against the built package. No account, key or network.

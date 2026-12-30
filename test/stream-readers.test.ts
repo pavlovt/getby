@@ -1,5 +1,5 @@
 /** The readers at their edges: one that is left before its first part, and line ends of `\r` only. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readEvents, readLines } from '../src/index.js'
 
 /** A body that the test writes, and whether its reader left. */
@@ -49,6 +49,52 @@ describe('a reader that is left before its first part', () => {
       break
     }
     expect(state.cancelled).toBe(true)
+  })
+})
+
+describe('a reader that is left while it waits', () => {
+  it.each([
+    ['readEvents', readEvents],
+    ['readLines', readLines],
+  ])('%s closes the connection at once, and gives nothing more', async (_, read) => {
+    const { stream, state, send } = body()
+    const parts = read(stream)[Symbol.asyncIterator]()
+    // Half a line, which is no JSON: it must not be read as a whole one.
+    send('{"a":')
+    const next = parts.next()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const left = parts.return?.(undefined)
+    expect(state.cancelled).toBe(true)
+    expect(await soon(next)).toEqual({ done: true, value: undefined })
+    expect(await soon(left!)).toEqual({ done: true, value: undefined })
+  })
+})
+
+describe('a long line', () => {
+  it('is looked through once, however many parts it comes in', async () => {
+    const { stream, send, end } = body()
+    const parts = 200
+    const part = 'a'.repeat(1000)
+    for (let sent = 0; sent < parts; sent++) send(part)
+    send('\nb')
+    end()
+    let looked = 0
+    const split = String.prototype.split
+    const spy = vi.spyOn(String.prototype, 'split').mockImplementation(function (
+      this: string,
+      ...given: unknown[]
+    ) {
+      looked += this.length
+      return split.apply(this, given as unknown as Parameters<typeof split>)
+    })
+    const lines: string[] = []
+    try {
+      for await (const line of readLines(stream, (text) => text)) lines.push(line)
+    } finally {
+      spy.mockRestore()
+    }
+    expect(lines).toEqual([part.repeat(parts), 'b'])
+    expect(looked).toBeLessThan(2 * parts * part.length)
   })
 })
 

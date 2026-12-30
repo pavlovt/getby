@@ -8,9 +8,13 @@ const api = createClient({
   cache: { staleTime: 60_000 },
 })
 
+/** The paths that a visitor may ask for. Any other one of the API stays closed to them. */
+const PATHS = ['/a', '/b']
+
 export default {
   async fetch(request: Request): Promise<Response> {
     const path = new URL(request.url).pathname
+    if (!PATHS.includes(path)) return Response.json({ error: 'There is no such path.' }, { status: 404 })
     try {
       const full = await api.raw<{ n: number }>(path)
       return Response.json({ ...full.data, cached: full.cached })

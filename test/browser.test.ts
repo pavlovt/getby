@@ -1,4 +1,4 @@
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import { forceCloseDatabase, IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { indexedDBStore, syncTabs } from '../src/browser.js'
 import type { ClientEvent } from '../src/events.js'
@@ -8,10 +8,38 @@ import type { Fetch } from '../src/network.js'
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory())
   vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  vi.stubGlobal('IDBObjectStore', IDBObjectStore)
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 const minute = 60_000
+
+/** The connections that are opened from here on. */
+function connections() {
+  const opened: IDBDatabase[] = []
+  const open = indexedDB.open.bind(indexedDB)
+  vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+    const request = open(name, version)
+    request.addEventListener('success', () => opened.push(request.result))
+    return request
+  })
+  return opened
+}
+
+/** What lies in the database, by a connection of its own. */
+async function names(of: 'marks' | 'entries', name = 'torioki'): Promise<IDBValidKey[]> {
+  const result = <T>(request: IDBRequest<T>) =>
+    new Promise<T>((resolve) => {
+      request.onsuccess = () => resolve(request.result)
+    })
+  const database = await result(indexedDB.open(name, 1))
+  const found = await result(database.transaction(of).objectStore(of).getAllKeys())
+  database.close()
+  return found
+}
 
 describe('indexedDBStore', () => {
   it('keeps an answer for its lifetime, also for a store that is made again', async () => {
@@ -99,10 +127,118 @@ describe('indexedDBStore', () => {
     await new Promise((resolve) => {
       indexedDB.deleteDatabase('torioki').onsuccess = resolve
     })
-    // The first call finds it closed, and the next one opens it.
-    await Promise.resolve(store.get('k')).catch(() => {})
+    expect(await store.get('k')).toBeUndefined()
     await store.set('k', 'w', minute, [])
     expect(await store.get('k')).toBe('w')
+  })
+
+  it('goes on after the browser closed the connection, with the next call', async () => {
+    const opened = connections()
+    const store = indexedDBStore()
+    await store.set('k', 'v', minute, ['t'])
+    forceCloseDatabase(opened[0] as never)
+    expect(await store.get('k')).toBe('v')
+    expect(opened).toHaveLength(2)
+  })
+
+  it('goes on after a connection that was closed and did not say so, for all who ask at once', async () => {
+    const opened = connections()
+    const store = indexedDBStore()
+    await store.set('k', 'v', minute, ['t'])
+    opened[0]!.close()
+    expect(await Promise.all([store.get('k'), store.get('k'), store.get('none')])).toEqual([
+      'v',
+      'v',
+      undefined,
+    ])
+    // One new connection, not one for each.
+    expect(opened).toHaveLength(2)
+  })
+
+  it('signs out after the browser closed the connection', async () => {
+    const opened = connections()
+    let who = 'A'
+    const page = () =>
+      createClient({
+        baseURL: 'https://site.test',
+        cache: { store: indexedDBStore(), staleTime: minute, shared: false },
+        fetch: async () => Response.json({ who }),
+      })
+    const api = page()
+    expect(await api('/me')).toEqual({ who: 'A' })
+    forceCloseDatabase(opened[0] as never)
+    who = 'B'
+    await api.invalidate()
+    expect(api.known('/me')).toBeUndefined()
+    expect(await api('/me')).toEqual({ who: 'B' })
+    expect(await page()('/me')).toEqual({ who: 'B' })
+  })
+
+  it('leaves no key behind when it is emptied, and no claim from before writes', async () => {
+    const store = indexedDBStore()
+    await store.set('/search?q=secret', 'v', minute, ['t'])
+    await store.delete('/search?q=other')
+    const fill = await store.claim('/search?q=third', minute, ['t'])
+    await store.clear()
+    expect(await names('marks')).toEqual(['*'])
+    await fill('old')
+    expect(await names('entries')).toEqual([])
+  })
+
+  it('removes what has ended and old marks also where nothing is dropped by tag', async () => {
+    const store = indexedDBStore()
+    await store.set('short', 'v', 1000, [])
+    await store.delete('gone')
+    const day = 24 * 60 * minute
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + day + minute })
+    try {
+      await store.delete('other')
+      expect(await names('entries')).toEqual([])
+      expect(await names('marks')).toEqual(['k:other'])
+
+      // The same behind a request.
+      await store.set('short', 'v', 1000, [])
+      vi.setSystemTime(Date.now() + day + minute)
+      await (await store.claim('new', minute, []))('v')
+      expect(await names('entries')).toEqual(['new'])
+      expect(await names('marks')).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('removes the answers also where a full disk takes no mark until they are gone', async () => {
+    const store = indexedDBStore()
+    for (const empty of [() => store.deleteTags(['ns']), () => store.clear()]) {
+      await store.set('k', 'v', minute, ['ns'])
+      // The disk has no room while the answer lies there: a mark ends the transaction, as a browser does.
+      let full = true
+      const { put, clear, delete: remove } = IDBObjectStore.prototype
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...given) {
+        const request = put.apply(this, given)
+        if (full) this.transaction.abort()
+        return request
+      })
+      const freed = (transaction: IDBTransaction) =>
+        transaction.addEventListener('complete', () => {
+          full = false
+        })
+      vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementation(function (this: IDBObjectStore, key) {
+        freed(this.transaction)
+        return remove.call(this, key)
+      })
+      vi.spyOn(IDBObjectStore.prototype, 'clear').mockImplementation(function (this: IDBObjectStore) {
+        freed(this.transaction)
+        return clear.call(this)
+      })
+      const fill = await store.claim('k', minute, ['ns'])
+      await empty()
+      vi.restoreAllMocks()
+      expect(await names('entries')).toEqual([])
+      // The marks are there in the end: a claim from before writes nothing.
+      await fill('old')
+      expect(await names('entries')).toEqual([])
+    }
   })
 
   it('refuses a `max` below one', () => {

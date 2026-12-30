@@ -263,7 +263,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
   }
 
   /** What is remembered of a call, an answer or a failure, unless it is too old. */
-  function find(url: FetchInput, options: FetchOptions | undefined, failed: boolean) {
+  function find(url: FetchInput, options: FetchOptions | undefined, failed: boolean, page = false) {
     const cache = options?.cache
     const mode = typeof cache === 'object' ? cache.mode : cache
     // Such a call does not read the cache, and what is remembered is a copy of it.
@@ -279,12 +279,22 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       slots.delete(name)
       return undefined
     }
+    // Not of a page that a server renders with this client: it is one visitor's, from its first call on.
+    if (slot.key !== undefined && !page) {
+      // A `scope` that is a function is not in the name, and may say another visitor now than when
+      // the call was made. One that cannot be asked at once says nothing, so nothing is known.
+      const scope = fetcher.scopeNow(options)
+      if (scope === false || scope !== slot.scope) {
+        slots.delete(name)
+        return undefined
+      }
+    }
     return { name, slot, fresh: slot.fresh !== undefined && now < slot.fresh }
   }
 
   return {
     known(url, options, carried = false) {
-      const found = find(url, options, false)
+      const found = find(url, options, false, carried)
       if (!found || (carried && found.slot.own)) return undefined
       put(found.name, found.slot)
       const { data, key, tags, scope, at } = found.slot
@@ -301,7 +311,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
     },
 
     refused(url, options, page) {
-      const found = find(url, options, true)
+      const found = find(url, options, true, page)
       if (!found) return undefined
       const { slot } = found
       if (page ? slot.own : slot.key !== undefined) return undefined

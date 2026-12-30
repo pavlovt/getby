@@ -277,6 +277,16 @@ export function lifetimeOf(api: Client, options?: ClientOptions): number {
 }
 
 /**
+ * The `scope` of a call of `api` as it is now: nothing when it has none, and false when it cannot be
+ * known at once (a function that takes the request, gives a promise or throws). For the layers
+ * above, which show an answer that they remember only to the one it was stored for.
+ */
+export function scopeNow(api: object, options?: ClientOptions): string | undefined | false {
+  const fetcher = fetchers.get(api)
+  return fetcher ? fetcher.scopeNow(options) : false
+}
+
+/**
  * Drops the answers with these tags, as an event of another client gave them. For the entry that
  * brings the drops of one tab to the others.
  */

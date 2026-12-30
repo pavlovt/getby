@@ -67,6 +67,7 @@ const context = {
   serverApi: "() => import('torioki').Client",
   Providers: "(props: { children: import('react').ReactNode }) => import('react').ReactNode",
   TodoList: '() => null',
+  add: '(state: object, form: FormData) => Promise<object>',
   apiPaths: "typeof import('./api-paths.ts').apiPaths",
 }
 /** On the OpenAPI page the client knows its API, except where a sample makes its own. */
@@ -99,6 +100,9 @@ samples.forEach(({ name: file, code: sample, file: page, wrong }) => {
   writeFileSync(`${wrong ? wrongDir : dir}/${file}`, `${sample}\n${named}${declared}\nexport {}\n`)
 })
 
+/** The entries whose file in src/ has another name. */
+const renamed = { 'next/client': 'next-client', 'nuxt/runtime': 'nuxt-runtime' }
+
 /** The settings of a folder of samples, `up` folders below the root. */
 const settings = (up, include) =>
   JSON.stringify({
@@ -114,6 +118,9 @@ const settings = (up, include) =>
           'angular',
           'browser',
           'next',
+          'next/client',
+          'nuxt',
+          'nuxt/runtime',
           'openapi',
           're-runes/angular',
           're-runes/react',
@@ -123,7 +130,10 @@ const settings = (up, include) =>
           'svelte',
           'sveltekit',
           'vue',
-        ].map((entry) => [entry ? `torioki/${entry}` : 'torioki', [`${up}src/${entry || 'index'}.ts`]]),
+        ].map((entry) => [
+          entry ? `torioki/${entry}` : 'torioki',
+          [`${up}src/${renamed[entry] ?? (entry || 'index')}.ts`],
+        ]),
       ),
     },
     include,

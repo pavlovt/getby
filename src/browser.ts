@@ -5,6 +5,7 @@
 import { type Invalidation, inBrowser, MAX_TTL } from './cache.js'
 import { type Client, type ClientOptions, dropTagged, namespaceOf, type TypedClient } from './client.js'
 import { ToriokiError } from './errors.js'
+import { joinHeaders } from './fetch.js'
 import { identityOf } from './identity.js'
 import type { Store, StoreFill } from './store.js'
 import { eventsOf, type Said, type ServerEvent } from './stream.js'
@@ -47,6 +48,9 @@ const ALL = '*'
 /** How long a mark stays: a request that takes longer than a day does not end. */
 const MARKED = 86_400_000
 
+/** How often a write looks for what has ended, and for marks that are no longer needed. */
+const SWEEP_EVERY = 60_000
+
 const asked = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result)
@@ -60,7 +64,8 @@ const done = (transaction: IDBTransaction): Promise<void> =>
     transaction.onabort = () => reject(transaction.error)
   })
 
-function open(name: string): Promise<IDBDatabase> {
+/** `gone` runs when the connection is closed by another than us. */
+function open(name: string, gone: () => void): Promise<IDBDatabase> {
   const request = indexedDB.open(name, 1)
   request.onupgradeneeded = () => {
     const entries = request.result.createObjectStore(ENTRIES)
@@ -71,7 +76,12 @@ function open(name: string): Promise<IDBDatabase> {
   }
   return asked(request).then((database) => {
     // A newer version in another tab, or the data of the site cleared: let go, and open again.
-    database.onversionchange = () => database.close()
+    database.onversionchange = () => {
+      database.close()
+      gone()
+    }
+    // The browser closed it, as Safari may for a page in the background: what is kept is still there.
+    database.onclose = gone
     return database
   })
 }
@@ -95,6 +105,17 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
     throw new Error(`torioki: indexedDBStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
   }
   let database: Promise<IDBDatabase> | undefined
+  let sweepAt = 0
+
+  const connect = (): Promise<IDBDatabase> => {
+    // Only this one: another call may have opened the next already.
+    const gone = () => {
+      if (database === opening) database = undefined
+    }
+    const opening = open(name, gone)
+    opening.catch(gone)
+    return opening
+  }
 
   /** Runs `work` in one transaction, which the tabs take one at a time when it writes. */
   async function within<T>(
@@ -103,17 +124,17 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
     work: (transaction: IDBTransaction) => Promise<T>,
   ): Promise<T | undefined> {
     if (typeof indexedDB === 'undefined') return undefined
-    database ??= open(name).catch((error) => {
-      database = undefined
-      throw error
-    })
+    database ??= connect()
+    const used = database
+    const connection = await used
     let transaction: IDBTransaction
     try {
+      transaction = connection.transaction(stores, mode)
+    } catch {
+      // Closed under us, and nothing has run yet: it is opened again, once. A sign-out must not fail for it.
+      if (database === used) database = undefined
+      database ??= connect()
       transaction = (await database).transaction(stores, mode)
-    } catch (error) {
-      // Closed under us: the next call opens it again.
-      database = undefined
-      throw error
     }
     const ended = done(transaction)
     ended.catch(() => {})
@@ -126,6 +147,42 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
     const mark: Mark = { seq: await next(transaction), at: Date.now() }
     const marks = transaction.objectStore(MARKS)
     for (const one of names) marks.put(mark, one)
+  }
+
+  /** Removes what has ended, and the marks that no request can be older than. */
+  const sweep = async (transaction: IDBTransaction) => {
+    const now = Date.now()
+    sweepAt = now + SWEEP_EVERY
+    const entries = transaction.objectStore(ENTRIES)
+    for (const key of await asked(entries.index('end').getAllKeys(IDBKeyRange.upperBound(now)))) {
+      entries.delete(key)
+    }
+    const marks = transaction.objectStore(MARKS)
+    const names = await asked(marks.getAllKeys())
+    const all = await asked(marks.getAll() as IDBRequest<Mark[]>)
+    for (const [index, old] of all.entries()) {
+      if (old.at < now - MARKED) marks.delete(names[index]!)
+    }
+  }
+  /** Where nothing is ever dropped by tag, the writes do it, now and then. */
+  const sweepNow = async (transaction: IDBTransaction) => {
+    if (Date.now() >= sweepAt) await sweep(transaction)
+  }
+
+  /**
+   * Runs a drop, with its marks. A disk that is full may refuse a mark, and then nothing of the
+   * transaction is done: so what is dropped goes first without marks, which makes room, and then
+   * all of it runs again.
+   */
+  const dropping = async (work: (transaction: IDBTransaction, marked: boolean) => Promise<void>) => {
+    const run = (marked: boolean) =>
+      within([ENTRIES, MARKS, COUNTS], 'readwrite', (transaction) => work(transaction, marked))
+    try {
+      await run(true)
+    } catch {
+      await run(false)
+      await run(true)
+    }
   }
 
   /** Writes an entry, and lets the oldest go when there are too many. */
@@ -155,6 +212,7 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
 
     async set(key, value, ttl, tags) {
       await within([ENTRIES, MARKS, COUNTS], 'readwrite', async (transaction) => {
+        await sweepNow(transaction)
         await mark(transaction, [`k:${key}`])
         await put(transaction, key, value, ttl, tags)
       })
@@ -162,31 +220,21 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
 
     async delete(key) {
       await within([ENTRIES, MARKS, COUNTS], 'readwrite', async (transaction) => {
+        await sweepNow(transaction)
         await mark(transaction, [`k:${key}`])
         transaction.objectStore(ENTRIES).delete(key)
       })
     },
 
     async deleteTags(tags) {
-      await within([ENTRIES, MARKS, COUNTS], 'readwrite', async (transaction) => {
-        await mark(
-          transaction,
-          tags.map((tag) => `t:${tag}`),
-        )
+      const names = tags.map((tag) => `t:${tag}`)
+      await dropping(async (transaction, marked) => {
+        if (marked) await mark(transaction, names)
         const entries = transaction.objectStore(ENTRIES)
         for (const tag of tags) {
           for (const key of await asked(entries.index('tags').getAllKeys(tag))) entries.delete(key)
         }
-        // What has ended, and the marks that no request can be older than.
-        for (const key of await asked(entries.index('end').getAllKeys(IDBKeyRange.upperBound(Date.now())))) {
-          entries.delete(key)
-        }
-        const marks = transaction.objectStore(MARKS)
-        const names = await asked(marks.getAllKeys())
-        const all = await asked(marks.getAll() as IDBRequest<Mark[]>)
-        for (const [index, old] of all.entries()) {
-          if (old.at < Date.now() - MARKED) marks.delete(names[index]!)
-        }
+        await sweep(transaction)
       })
     },
 
@@ -205,16 +253,20 @@ export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOp
             const last = await asked(marks.get(one) as IDBRequest<Mark | undefined>)
             if (last && last.seq > since) return
           }
+          await sweepNow(transaction)
           await put(transaction, key, value, ttl, tags)
         })
       }
     },
 
     async clear() {
-      await within([ENTRIES, MARKS, COUNTS], 'readwrite', async (transaction) => {
-        // Every claim of any tab is worthless after it, also of a key that has no entry yet.
-        await mark(transaction, [ALL])
+      await dropping(async (transaction, marked) => {
         transaction.objectStore(ENTRIES).clear()
+        // The names of marks are keys, so URLs. The one mark that is written stands for all of them:
+        // every claim of any tab is worthless after it, also of a key that has no entry yet.
+        if (!marked) return
+        transaction.objectStore(MARKS).clear()
+        await mark(transaction, [ALL])
       })
     },
   }
@@ -293,6 +345,13 @@ function covers(one: Follower, other: Follower): boolean {
   const names = one.drops.map(identityOf)
   return other.drops.every((drop) => names.includes(identityOf(drop)))
 }
+
+/**
+ * An id as a header can carry it: its UTF-8 bytes, one character for each, as an `EventSource` sends
+ * it. A header takes no character above 255, and setting one throws.
+ */
+const inHeader = (id: string) =>
+  Array.from(new TextEncoder().encode(id), (byte) => String.fromCharCode(byte)).join('')
 
 /** A connection that lasted this long was a good one: the next wait begins small again. */
 const GOOD = 10_000
@@ -375,12 +434,14 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
     while (!signal.aborted) {
       let opened: number | undefined
       try {
-        const headers = new Headers(request.headers as HeadersInit | undefined)
-        headers.set('accept', 'text/event-stream')
-        if (said.id) headers.set('last-event-id', said.id)
+        // Joined as those of any call: a function is asked for each connection, and `null` takes one out.
+        const headers = joinHeaders(request.headers, {
+          accept: 'text/event-stream',
+          ...(said.id && { 'last-event-id': inHeader(said.id) }),
+        })
         const answer = await client.raw<ReadableStream<Uint8Array> | undefined>(url, {
           ...request,
-          headers,
+          ...(headers && { headers }),
           // Not only torioki's cache: Firefox holds a second request for a URL back while the first
           // one streams into its own, so the feed of a second tab would wait for that of the first.
           cache: 'no-store',

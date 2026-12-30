@@ -55,7 +55,7 @@ export interface NetworkOptions {
 const STATUSES = [408, 425, 429, 500, 502, 503, 504]
 const METHODS = ['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS']
 /** A body of one of these has no end to wait for, so the time limit ends with the headers. */
-const STREAMS = /^\s*(text\/event-stream|application\/(x-ndjson|jsonl))\b/i
+const STREAMS = /^\s*(text\/event-stream|application\/(x-ndjson|ndjson|jsonl))\b/i
 
 /** The longest wait of a timer. */
 const LONGEST = 2_147_483_647
@@ -129,6 +129,15 @@ export function checkTimeout(timeout: unknown): void {
     throw new TypeError(
       `torioki: \`timeout\` is ${String(timeout)}. It is a number of milliseconds above 0, at most ${LONGEST}.`,
     )
+  }
+}
+
+/** Throws for a `retry` that is no number of retries: a mistake of the caller, not a failure of the network. */
+export function checkRetry(retry: Retry | undefined): void {
+  if (retry === undefined) return
+  const attempts = typeof retry === 'number' ? retry : retry?.attempts
+  if (!Number.isInteger(attempts) || attempts < 0) {
+    throw new TypeError(`torioki: \`retry\` is ${String(attempts)}. It is a number of retries, 0 or more.`)
   }
 }
 
@@ -231,6 +240,7 @@ async function once(
 export async function send(request: Request, options: NetworkOptions = {}): Promise<Response> {
   const { fetch: fetcher, timeout, retry = 0, replayable = true } = options
   checkTimeout(timeout)
+  checkRetry(retry)
   const {
     attempts,
     delay = backoff,
@@ -240,9 +250,6 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     idempotencyKey = false,
     onRetry,
   } = typeof retry === 'number' ? ({ attempts: retry } as RetryOptions) : retry
-  if (!Number.isInteger(attempts) || attempts < 0) {
-    throw new Error(`torioki: \`retry\` is ${attempts}. It is a number of retries, 0 or more.`)
-  }
   const method = request.method.toUpperCase()
   const keyed = idempotencyKey && attempts > 0 && (method === 'POST' || method === 'PATCH')
   const again =

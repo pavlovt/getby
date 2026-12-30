@@ -14,7 +14,7 @@ export interface ParseOptions {
 const JSON_TYPE = /^(application\/json|[^/]+\/[^/]+\+json)$/
 const TEXT_TYPE = /^(text\/.+|application\/xml|[^/]+\/[^/]+\+xml)$/
 /** These have no end to wait for, so they are given as they come. */
-const STREAM_TYPE = /^(text\/event-stream|application\/(x-ndjson|jsonl))$/
+const STREAM_TYPE = /^(text\/event-stream|application\/(x-ndjson|ndjson|jsonl))$/
 
 /** Reading the body failed: the time limit or the network. An abort by the caller stays as it is. */
 export function failureOf(error: unknown, request: Request, response?: Response): unknown {

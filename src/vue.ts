@@ -13,6 +13,8 @@ import {
   inject,
   markRaw,
   nextTick,
+  onActivated,
+  onDeactivated,
   onScopeDispose,
   onServerPrefetch,
   onUnmounted,
@@ -71,14 +73,24 @@ type AnyClient = Client | TypedClient<any>
  * them, when another reader worked it out first. When the last counted reader goes, the query stops
  * and tells what depends on it to read again; if something does, it is followed again, until a
  * change of the query is read by nobody.
+ *
+ * `whileShown`, for a query: a component that `<KeepAlive>` keeps and does not show is no reader
+ * until it is shown again. An action or a stream that it started goes on.
  */
-const following: CreateSubscriber = (start) => {
+const follow = (start: Parameters<CreateSubscriber>[0], whileShown: boolean): (() => void) => {
   const version = shallowRef(0)
   const readers = new Set<object>()
   let stop: (() => void) | undefined
   // The scope first: a store of Pinia has its own, while the component that made the store renders.
   const home: EffectScope | undefined = getCurrentScope()
-  const rendering: ComponentInternalInstance | null = home ? null : getCurrentInstance()
+  const maker: ComponentInternalInstance | null = getCurrentInstance()
+  const rendering = home ? null : maker
+  /** Made in a `setup`: the scope is that of the component, and is left with it. */
+  const ofSetup = home !== undefined && (maker as { scope?: EffectScope } | null)?.scope === home
+  /** The readers that said when they go, also those that `<KeepAlive>` does not show now. */
+  const met = new Set<object>()
+  /** The components that `<KeepAlive>` has just taken off the page. */
+  const hidden = new WeakSet<object>()
 
   /** The last reader went, and what still depends on the query has a moment to read it again. */
   let asking = false
@@ -124,26 +136,66 @@ const following: CreateSubscriber = (start) => {
     })
   }
 
-  const join = (reader: object, whenGone: (gone: () => void) => void) => {
+  /** Whether `<KeepAlive>` keeps the component, or one above it, off the page. */
+  const away = (one: ComponentInternalInstance) => {
+    for (let at: ComponentInternalInstance | null = one; at; at = at.parent) {
+      if (at.isDeactivated || hidden.has(at)) return true
+    }
+    return false
+  }
+
+  const enter = (reader: object) => {
     if (readers.has(reader)) return
     readers.add(reader)
-    whenGone(() => {
-      readers.delete(reader)
-      if (readers.size > 0) return
-      end()
-      ask()
-    })
     held = false
     if (!stop) begin()
   }
 
+  const leave = (reader: object, asks: boolean) => {
+    if (!readers.delete(reader) || readers.size > 0) return
+    end()
+    if (asks) ask()
+  }
+
+  /** `shownIn`: the component whose place on the page the reader shares, if it has one. */
+  const join = (
+    reader: object,
+    whenGone: (gone: () => void) => void,
+    shownIn?: ComponentInternalInstance | null,
+  ) => {
+    const kept = whileShown ? shownIn : undefined
+    if (!met.has(reader)) {
+      met.add(reader)
+      whenGone(() => {
+        met.delete(reader)
+        leave(reader, true)
+      })
+      if (kept) {
+        onDeactivated(() => {
+          hidden.add(kept)
+          // What a component made is its own: only of a query of a module may a reader be left that is not counted.
+          leave(reader, !maker)
+        }, kept)
+        onActivated(() => {
+          hidden.delete(kept)
+          if (!met.has(reader) || readers.has(reader)) return
+          const stopped = !stop
+          enter(reader)
+          // What the page shows is from before: it is read again.
+          if (stopped) triggerRef(version)
+        }, kept)
+      }
+    }
+    if (!kept || !away(kept)) enter(reader)
+  }
+
   const scope = (one: EffectScope) => {
-    if (one.active) join(one, (gone) => one.run(() => onScopeDispose(gone)))
+    if (one.active) join(one, (gone) => one.run(() => onScopeDispose(gone)), ofSetup ? maker : undefined)
   }
 
   const component = (one: ComponentInternalInstance) => {
     // By the public hook: it takes the component, also while the component renders.
-    if (!one.isUnmounted) join(one, (gone) => onUnmounted(gone, one))
+    if (!one.isUnmounted) join(one, (gone) => onUnmounted(gone, one), one)
   }
 
   return () => {
@@ -165,6 +217,9 @@ const following: CreateSubscriber = (start) => {
     else if (running) scope(running)
   }
 }
+
+const following: CreateSubscriber = (start) => follow(start, false)
+const followingShown: CreateSubscriber = (start) => follow(start, true)
 
 /** A server renders once, and nothing is followed there: `onServerPrefetch` waits for the answers. */
 const unfollowed: CreateSubscriber = () => () => {}
@@ -322,7 +377,7 @@ export const query = ((api: Client, source: never, options: never) => {
   // Not with a client that every visitor shares: nothing of it could be handed to the browser.
   const fetches = server && ofVisitor(client)
   // On a server the HTML has what the browser is handed, and no more: see `PageOf`.
-  const make = createQuery(server ? unfollowed : following, () =>
+  const make = createQuery(server ? unfollowed : followingShown, () =>
     server ? (fetches ? 'carried' : 'nothing') : undefined,
   )
   // A plain object with getters: a `reactive` or a store that holds it must not wrap its data.

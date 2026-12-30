@@ -28,7 +28,7 @@ const entries = [
 
 /**
  * What an app has of torioki when it imports no more than this, in bytes, and the most it may be: the
- * size of 2026-12-29 and 3%. A feature that needs more raises the number in its own commit, so that
+ * size of 2026-12-30 and a little. A feature that needs more raises the number in its own commit, so that
  * the growth is a decision.
  */
 const limits = [
@@ -36,7 +36,7 @@ const limits = [
     name: 'an app with a client',
     code: `import { createClient } from './src/index.ts'
       export const api = createClient({ baseURL: '/api' })`,
-    limit: 15_300,
+    limit: 15_700,
   },
   {
     name: 'an app with a client, the provider of React and `useQuery`',
@@ -44,7 +44,7 @@ const limits = [
       import { ToriokiProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
       export { ToriokiProvider, useQuery }`,
-    limit: 20_900,
+    limit: 21_200,
   },
 ]
 

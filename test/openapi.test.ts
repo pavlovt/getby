@@ -174,6 +174,42 @@ describe('torioki paths', () => {
     expect(await m.run('paths', 'openapi.json', '-o', 'paths.ts', '--check')).toBe(0)
   })
 
+  // As after a formatter, and yet other paths: what is in the text of a path counts.
+  it('fails a check of a file whose paths differ in a space, a `;` or a comma only', async () => {
+    const paths = ['/api/a;b', '/api/a b', '/api/ab', '/api/a,}', '/api/a}', "/api/a'b", '/api/a"b']
+    for (const old of paths) {
+      for (const now of paths) {
+        const m = machine({
+          'openapi.json': JSON.stringify(doc(now, '/api/c')),
+          'paths.ts': pathsSource(doc(old, '/api/c'), { name: 'apiPaths' }),
+        })
+        const code = await m.run('paths', 'openapi.json', '-o', 'paths.ts', '--check')
+        expect([old, now, code]).toEqual([old, now, old === now ? 0 : 1])
+      }
+    }
+  })
+
+  it('takes a quote that a formatter has written in another way for the same', async () => {
+    const m = machine({
+      'openapi.json': JSON.stringify(doc("/api/a'b", '/api/c')),
+      'paths.ts': `${HEAD}export const apiPaths = { aB: "/api/a'b", c: "/api/c" } as const`,
+    })
+    expect(await m.run('paths', 'openapi.json', '-o', 'paths.ts', '--check')).toBe(0)
+  })
+
+  it('takes no option for the value of another', async () => {
+    const m = machine({ 'openapi.json': json })
+    for (const flag of ['-o', '--output', '--name', '--prefix', '-H']) {
+      const before = m.noted.length
+      expect(await m.run('paths', 'openapi.json', flag, '--check')).toBe(2)
+      expect(m.noted[before]).toContain(`${flag} needs a value.`)
+    }
+    expect(Object.keys(m.files)).toEqual(['openapi.json'])
+    // With `=` the value is said beyond doubt.
+    expect(await m.run('paths', 'openapi.json', '--output=--paths.ts')).toBe(0)
+    expect(m.files['--paths.ts']).toBe(written)
+  })
+
   it('fails a check of a file that is not there, or whose names changed', async () => {
     const m = machine({ 'openapi.json': json, 'paths.ts': written.replace('apiPaths', 'routes') })
     expect(await m.run('paths', 'openapi.json', '-o', 'missing.ts', '--check')).toBe(1)

@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { computed, createSSRApp, effectScope, h, nextTick, reactive, ref, shallowRef, watchEffect } from 'vue'
+import {
+  type Component,
+  computed,
+  createSSRApp,
+  effectScope,
+  h,
+  KeepAlive,
+  nextTick,
+  reactive,
+  ref,
+  shallowRef,
+  watchEffect,
+} from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
@@ -224,6 +236,123 @@ describe('query in Vue', () => {
     await api.post('/todos', {})
     await tick()
     expect(gets()).toBe(after)
+  })
+
+  describe('in a component that `<KeepAlive>` keeps', () => {
+    /** Shows `Page` in a `<KeepAlive>` while `on` is true. */
+    const keep = (Page: Component) => {
+      const on = ref(true)
+      const inner = () => (on.value ? h(Page) : null)
+      const app = mount({ setup: () => () => h(KeepAlive, null, { default: inner }) })
+      return { on, app }
+    }
+
+    it('stops while the component is not shown, and asks again when it is', async () => {
+      const { api, gets, requests, hold } = setup()
+      let shown: number | undefined
+      const { on, app } = keep(
+        component(() => {
+          const q = query<Row>(api, () => '/todos', { refetchInterval: 5 })
+          watchEffect(() => q.loading)
+          watchEffect(() => q.current, { flush: 'sync' })
+          return () => {
+            shown = q.current?.n
+          }
+        }),
+      )
+      await vi.waitFor(() => expect(shown).toBeGreaterThan(1), { interval: 1 })
+      on.value = false
+      await nextTick()
+      const before = gets()
+      await api.post('/todos', {})
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(gets()).toBe(before)
+
+      on.value = true
+      await vi.waitFor(() => expect(shown).toBeGreaterThan(before + 1), { interval: 1 })
+      // A second time, with a request that runs.
+      const open = hold()
+      const count = requests.length
+      await vi.waitFor(() => expect(requests.length).toBeGreaterThan(count), { interval: 1 })
+      on.value = false
+      await nextTick()
+      expect(requests.at(-1)!.signal.aborted).toBe(true)
+      open()
+      app.unmount()
+      const after = requests.length
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(requests.length).toBe(after)
+    })
+
+    it('stops for a child of it that reads, and follows a source that changed in between', async () => {
+      const { api, requests } = setup()
+      const id = ref(1)
+      let shown: string | undefined
+      const Child = component(() => {
+        const q = query<Row>(api, () => `/users/${id.value}`)
+        return () => {
+          shown = q.current?.at
+        }
+      })
+      const { on, app } = keep({ setup: () => () => h(Child) })
+      await vi.waitFor(() => expect(shown).toBe('/users/1'), { interval: 1 })
+      on.value = false
+      await nextTick()
+      id.value = 2
+      await tick()
+      expect(requests).toHaveLength(1)
+      on.value = true
+      await vi.waitFor(() => expect(shown).toBe('/users/2'), { interval: 1 })
+      expect(requests).toHaveLength(2)
+      app.unmount()
+    })
+
+    it('goes on for another reader, and for a store that made it', async () => {
+      const { api, gets } = setup()
+      const store = effectScope(true)
+      const ofStore = store.run(() => query<Row>(api, () => '/todos'))!
+      const ofModule = query<Row>(api, () => '/users')
+      const { on, app } = keep(component(() => () => [ofStore.current, ofModule.current]))
+      const other = mount(component(() => () => ofModule.current))
+      await vi.waitFor(() => expect(gets()).toBe(2), { interval: 1 })
+      await tick()
+      on.value = false
+      await nextTick()
+      await api.invalidate()
+      await vi.waitFor(() => expect(gets()).toBe(4), { interval: 1 })
+      await tick()
+      // The last one that shows it goes: nobody asks, though the kept component read it too.
+      other.unmount()
+      await tick()
+      await api.invalidate('/users')
+      await tick()
+      expect(gets()).toBe(4)
+      app.unmount()
+      store.stop()
+    })
+
+    it('leaves a stream alone: an answer goes on while another tab of the page is shown', async () => {
+      const { api } = setup()
+      let signal!: AbortSignal
+      let answer!: Stream<void, string[]>
+      const { on, app } = keep(
+        component(() => {
+          answer = stream(api, async function* (_, given): AsyncGenerator<string> {
+            signal = given
+            yield 'a'
+            await new Promise<void>((resolve) => given.addEventListener('abort', () => resolve()))
+          } as OpenStream<void, string>)
+          return () => answer.current
+        }),
+      )
+      void answer.run()
+      await tick()
+      on.value = false
+      await tick()
+      expect(signal.aborted).toBe(false)
+      app.unmount()
+      expect(signal.aborted).toBe(true)
+    })
   })
 
   it('is not wrapped by `reactive`, so its data stays what the cache gave', () => {

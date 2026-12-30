@@ -15,9 +15,10 @@ export function identityOf(value: unknown): string {
     if (typeof value === 'function') return 'f'
     return typeof value === 'string' ? JSON.stringify(value) : `${typeof value}:${String(value)}`
   }
-  if (value instanceof URL) return `url:${value.href}`
+  // Quoted, as a string is: a comma or a bracket in one would read as the next item of a list.
+  if (value instanceof URL) return `url:${JSON.stringify(value.href)}`
   if (value instanceof Date) return `date:${value.getTime()}`
-  if (value instanceof URLSearchParams) return `search:${value}`
+  if (value instanceof URLSearchParams) return `search:${JSON.stringify(String(value))}`
   if (value instanceof Headers) return `headers:${identityOf([...value].sort())}`
   if (Array.isArray(value)) return `[${value.map(identityOf).join(',')}]`
   if (isPlain(value)) {

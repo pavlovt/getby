@@ -33,7 +33,17 @@ import {
 } from './cache.js'
 import { type Changes, type ClientEvent, createEvents, type Events, type Listener } from './events.js'
 import { isPlain } from './identity.js'
-import { checkTimeout, copyOf, type Fetch, finished, letGo, passOn, type Retry, send } from './network.js'
+import {
+  checkRetry,
+  checkTimeout,
+  copyOf,
+  type Fetch,
+  finished,
+  letGo,
+  passOn,
+  type Retry,
+  send,
+} from './network.js'
 import { fillPath, type Params } from './path.js'
 import { memoryStore, type Store, type StoreFill } from './store.js'
 
@@ -278,6 +288,12 @@ export interface Fetcher {
    * its `gcTime`. At once, as `address`: no hook runs.
    */
   lifetime(init?: FetchOptions): number
+  /**
+   * The `scope` of a call as it is now, at once: nothing when it has none. False when it cannot be
+   * known at once: the `scope` is a function that takes the request, gives a promise or throws.
+   * No hook runs.
+   */
+  scopeNow(init?: FetchOptions): string | undefined | false
   /** What every key and every name of a drop begins with. */
   readonly namespace: string
   /** The store may hold the answers of many visitors: not a browser, and no `shared: false`. */
@@ -591,13 +607,34 @@ function placed<T extends FetchInput>(input: T, params: Params | undefined): T {
   return input
 }
 
+/**
+ * A value of `query` as text. As in a form: a date is its ISO text, which is the same on a server
+ * and in every browser, and an object is JSON.
+ */
+const queryText = (value: unknown): string =>
+  value instanceof Date
+    ? value.toISOString()
+    : typeof value === 'object' && value !== null && isJson(value)
+      ? JSON.stringify(value)
+      : String(value)
+
 function addQuery(url: URL, query: Query | undefined): void {
   for (const [name, value] of Object.entries(query ?? {})) {
     for (const one of Array.isArray(value) ? value : [value]) {
-      if (one !== undefined && one !== null) url.searchParams.append(name, String(one))
+      if (one !== undefined && one !== null) url.searchParams.append(name, queryText(one))
     }
   }
 }
+
+/** What `fetch` takes as a body, besides text, `URLSearchParams` and a stream. */
+const BODIES = new Set(['ArrayBuffer', 'SharedArrayBuffer', 'Blob', 'File', 'FormData'])
+
+/** Whether `fetch` knows what to send for this object. One of another realm, as of a frame, counts too. */
+const isBody = (value: object): boolean =>
+  ArrayBuffer.isView(value) ||
+  BODIES.has(Object.prototype.toString.call(value).slice(8, -1)) ||
+  // Node sends what can be read in parts, such as a stream of its own.
+  Symbol.asyncIterator in value
 
 const isBlob = (value: unknown): value is Blob => typeof Blob !== 'undefined' && value instanceof Blob
 
@@ -660,7 +697,8 @@ async function build(input: FetchInput, resolved: Resolved, own: number): Promis
   // `fetch` writes only some methods in capitals itself, and `patch` is not one of them.
   init.method = (options.method ?? from?.method ?? 'GET').toUpperCase()
   init.headers = headers
-  if (resolved.cache.mode) init.cache = resolved.cache.mode
+  // `only-if-cached` is answered here: a `Request` takes it only for a call of the page's own origin.
+  if (resolved.cache.mode && resolved.cache.mode !== 'only-if-cached') init.cache = resolved.cache.mode
 
   const body: Body = { text: undefined, replayable: true }
   const given = options.body
@@ -678,6 +716,12 @@ async function build(input: FetchInput, resolved: Resolved, own: number): Promis
     } else if (given instanceof ReadableStream) {
       body.replayable = false
       init.duplex ??= 'half'
+    } else if (!isBody(given)) {
+      // `fetch` would send the text `[object Object]` for it.
+      throw new TypeError(
+        `torioki: the body is an instance of ${given.constructor?.name || 'a class'}, which is not sent as JSON ` +
+          'and is no body of `fetch`. Give a plain object or an array, or give the class a `toJSON()`.',
+      )
     }
     init.body = body.text !== undefined && !(given instanceof URLSearchParams) ? body.text : given
   } else if (from?.body) {
@@ -859,7 +903,13 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       if (account === undefined) return undefined
     }
     const url = new URL(request.url)
-    const custom = cache.key ? String(await cache.key(request)) : undefined
+    let custom: string | undefined
+    if (cache.key) {
+      const given: unknown = await cache.key(request)
+      // No key: as text it would be one key, `"undefined"`, for every such call. It is not cached.
+      if (given === undefined || given === null || given === '') return undefined
+      custom = String(given)
+    }
     return {
       key: keyOf({
         namespace,
@@ -911,11 +961,15 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     return given
   }
 
-  /** A store that throws counts as a miss, and so does a value that is not an entry. */
-  async function read(key: string): Promise<Entry | undefined> {
+  /**
+   * A store that throws counts as a miss, and so does a value that is not an entry. `failed` hears
+   * of a store that threw.
+   */
+  async function read(key: string, failed?: (error: unknown) => unknown): Promise<Entry | undefined> {
     try {
       return parseEntry(await store.get(key))
-    } catch {
+    } catch (error) {
+      await failed?.(error)
       return undefined
     }
   }
@@ -1145,7 +1199,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   }
 
   /** Steps 2 to 7. `kept` says whether the request was one that is cached. */
-  async function run(built: Built, resolved: Resolved, report: Report): Promise<Result & { kept: boolean }> {
+  async function run(built: Built, resolved: Resolved, tell: Report): Promise<Result & { kept: boolean }> {
     const { request, body } = built
     const located = stageOn(resolved) ? await locate(built, resolved) : undefined
     const live = (response: Response, kept: boolean) => ({
@@ -1156,7 +1210,19 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       kept,
       ...(kept && { located }),
     })
-    if (!located) return live(await network(request, resolved, body), false)
+    // `only-if-cached` never asks. With nothing kept it is answered as HTTP says: a `504`.
+    const only = resolved.cache.mode === 'only-if-cached'
+    const nothing = () => new Response(null, { status: 504, statusText: 'Gateway Timeout' })
+    if (!located) return live(only ? nothing() : await network(request, resolved, body), false)
+
+    // A store that is down is told once for a request, whether it fails on the read or on the claim.
+    let down = false
+    const report: Report = async (error, ofStore) => {
+      if (ofStore && down) return
+      down ||= ofStore === true
+      await tell(error, ofStore)
+    }
+    const unread = (error: unknown) => report(error, true)
 
     const { key } = located
     const { mode, options: cache } = resolved.cache
@@ -1174,7 +1240,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     let previous: Entry | undefined
     if (mode !== 'reload') {
-      const entry = await read(key)
+      const entry = await read(key, unread)
       if (entry) {
         // Stored without a name of this call's `tags`, a drop of that name would leave it: it is
         // asked for again, and stored with the name.
@@ -1183,7 +1249,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         const fresh = named && isFresh(entry, freshTime(entry, cache, shared))
         if (named && (mode === 'force-cache' || mode === 'only-if-cached')) return from(entry, true, !fresh)
         if (fresh && mode !== 'no-cache') return from(entry, true, false)
-        if (cache.staleWhileRevalidate && mode !== 'no-cache') {
+        if (cache.staleWhileRevalidate && mode !== 'no-cache' && !only) {
           if (!flights.has(key)) {
             // The caller is gone when it ends: their signal must not stop it.
             const behind = new Request(request.body ? request.clone() : request, { signal: null })
@@ -1197,6 +1263,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         previous = entry
       }
     }
+    if (only) return live(nothing(), true)
 
     // A request that ran before a `reload` was asked for may give what was there before it.
     const earlier = mode === 'reload' ? flights.get(key) : undefined
@@ -1248,9 +1315,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       // The one who started it gave up. That is no failure for those who waited.
       if (running && outcome.aborted) continue
       if (previous && cache.staleIfError) {
-        // The caller gets an answer, so only the hooks hear of the failure.
-        await report(outcome.error)
-        return from(previous, true, true)
+        // A drop or a `set` came while the request ran: what was kept before is not what is kept
+        // now. A dropped answer is not given back, and one written by hand is.
+        const kept = flight.old ? await read(key, unread) : previous
+        if (kept) {
+          // The caller gets an answer, so only the hooks hear of the failure.
+          await report(outcome.error)
+          return from(kept, true, true)
+        }
       }
       throw outcome.error
     }
@@ -1321,6 +1393,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const { options, hooks } = resolved
     // Here, and not where it is used: a mistake of the caller is no failure of the network.
     checkTimeout(options.timeout)
+    checkRetry(options.retry)
     const signIn = options.onUnauthorized || undefined
     const renewal = signIn && renewalOf(signIn)
     // Read before the headers are made: a sign-in that ends from here on is newer than them.
@@ -1449,7 +1522,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const found = await find(input, init)
     if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return undefined
     // The names of what is kept stay: a drop of one of them finds what is written here too.
-    const { key, tags, ttl, url, names, scope, apart } = joined(found.located, await read(found.located.key))
+    const unread = (error: unknown) =>
+      reportTo(found.resolved.hooks.onError, found.request, error, found.resolved.options)
+    const { key, tags, ttl, url, names, scope, apart } = joined(
+      found.located,
+      await read(found.located.key, unread),
+    )
     const headers = new Headers(answer.headers)
     if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
     const entry: Entry = {
@@ -1481,7 +1559,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const found = await find(input, init)
       if (!found) return undefined
       const { located, request, resolved } = found
-      const entry = await read(located.key)
+      const entry = await read(located.key, (error) =>
+        reportTo(resolved.hooks.onError, request, error, resolved.options),
+      )
       if (!entry) return undefined
       const options = resolved.cache.options
       const shared = family.shared || options.shared === true
@@ -1556,6 +1636,24 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     lifetime(init) {
       const { staleTime, gcTime } = resolve(layers, init).cache.options
       return ttlOf(staleTime, gcTime)
+    },
+
+    scopeNow(init) {
+      const { scope } = resolve(layers, init).cache.options
+      if (typeof scope !== 'function') return scope || undefined
+      // One that takes the request reads it, and there is none here.
+      if (scope.length > 0) return false
+      try {
+        const now = (scope as () => unknown)()
+        if (typeof now === 'string' || now === undefined) return now || undefined
+        // A promise: its failure is the call's to hear, not this question's.
+        if (typeof (now as PromiseLike<unknown> | null)?.then === 'function') {
+          ;(now as PromiseLike<unknown>).then(undefined, () => {})
+        }
+        return false
+      } catch {
+        return false
+      }
     },
 
     namespace,

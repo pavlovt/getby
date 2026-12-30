@@ -3,7 +3,7 @@
  * torioki under it.
  */
 import { type Client, sharedBetweenVisitors } from '../client.js'
-import { touches } from '../events.js'
+import { type ClientEvent, touches } from '../events.js'
 import type { Whereabouts } from '../fetch.js'
 import type { QueryCall, ResourceCall } from '../reactive.js'
 
@@ -18,6 +18,7 @@ interface Bindable {
   readonly error: unknown
   set(value: never, options?: { for: never }): void
   load(): Promise<unknown>
+  dehydrate(): { key: string } | undefined
 }
 
 /** How many calls of one resource are known by where they are kept. Past it, any drop makes all old. */
@@ -35,16 +36,36 @@ export function createResource<Bound extends (source: () => any, options?: any) 
 ): (api: Client) => Bound {
   const ready = (call: ResourceCall): QueryCall => (typeof call === 'string' ? { url: call } : call)
   return (api) =>
-    ((source: () => ResourceCall | null | undefined | false, options?: unknown) => {
+    ((source: () => ResourceCall | null | undefined | false, given?: unknown) => {
+      const options = given as { initial?: unknown; hydrate?: { key: string } } | undefined
       /** Where each call that was sent is kept: its tags say which drop makes it old. */
       const places = new Map<string, Whereabouts>()
       /** Calls were forgotten, so a drop may be of one of them. */
       let lost = false
+      /** An answer of the server, which was never sent from here: until its place is known, any drop may be of it. */
+      let brought = options?.hydrate !== undefined
+      /** Runs while that place is asked for. */
+      let placing: Promise<void> | undefined
       /** The keys that this resource is asking for now: what is stored for one is its own answer. */
       const asking = new Map<string, number>()
       let seen = api.drops()
       let followed = false
       let made: Bindable
+
+      /** Finds where the answer of the server is kept, when it is the one that is shown. */
+      const place = async (call: ResourceCall) => {
+        try {
+          const { url, ...rest } = ready(call)
+          const where = await api.where(url, rest)
+          // Not where a drop came first: the call was sent again, and has its place from that.
+          if (brought) places.set(JSON.stringify(call), where)
+          brought = false
+        } catch {
+          // It has no place: any drop makes it old.
+        } finally {
+          placing = undefined
+        }
+      }
 
       const client: ResourceClient = {
         async send(call, { signal }) {
@@ -74,12 +95,17 @@ export function createResource<Bound extends (source: () => any, options?: any) 
           const all = () => {
             places.clear()
             lost = false
+            brought = false
             old()
           }
           // A drop that nobody heard: which answers it made old is not known.
           if (api.drops() !== seen) all()
           seen = api.drops()
-          const off = api.subscribe((event) => {
+          const first = shown()
+          if (brought && first !== undefined && made.dehydrate()?.key === options?.hydrate?.key) {
+            placing ??= place(first)
+          }
+          const hear = (event: ClientEvent) => {
             if (event.type === 'invalidate') {
               seen = api.drops()
               // What a write of this client and its event both speak of was asked for at the first
@@ -87,7 +113,13 @@ export function createResource<Bound extends (source: () => any, options?: any) 
               const asked = made.error === undefined ? event.except : undefined
               const dropped = (where: Whereabouts) =>
                 touches(where.tags, event.tags) && !(asked && touches(where.tags, asked))
-              if (lost || [...places.values()].some(dropped)) all()
+              if (lost || brought || [...places.values()].some(dropped)) all()
+              return
+            }
+            if (placing) {
+              void placing.then(() => {
+                if (followed) hear(event)
+              })
               return
             }
             // An answer that another call, a query or `api.set` stored for the call that is shown.
@@ -105,7 +137,8 @@ export function createResource<Bound extends (source: () => any, options?: any) 
               // It cannot be read: the resource keeps what it shows.
               () => {},
             )
-          })
+          }
+          const off = api.subscribe(hear)
           return () => {
             followed = false
             off()
@@ -132,7 +165,7 @@ export function createResource<Bound extends (source: () => any, options?: any) 
           }
         }
         const shown: Record<PropertyKey, unknown> = {
-          current: (options as { initial?: unknown } | undefined)?.initial,
+          current: options?.initial,
           error: undefined,
           load,
           dehydrate: () => undefined,

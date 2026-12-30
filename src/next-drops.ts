@@ -19,20 +19,15 @@ const MOST = 4000
 const ALL = '*'
 
 /**
- * The names of drops without the namespace and the origin of the server, which are the server's own:
- * `/todos` with all below it, `=/todos` alone, `#name` of `tags`. What is of another origin than
- * `home` is left out: the page need not learn which addresses the server calls. `others` are the
- * texts that the browser still has of other actions.
+ * The names of drops of one client without its namespace and the origin of the server, which are the
+ * server's own: `/todos` with all below it, `=/todos` alone, `#name` of `tags`, `*` for everything.
+ * What is of another origin than `home` is left out: the page need not learn which addresses the
+ * server calls.
  */
-export function written(
-  namespace: string,
-  home: string,
-  tags: Iterable<string>,
-  others: readonly string[] = [],
-): string | undefined {
+export function namesOf(namespace: string, home: string, tags: Iterable<string>): Set<string> {
   const names = new Set<string>()
   for (const tag of tags) {
-    if (tag === namespace) return ALL
+    if (tag === namespace) names.add(ALL)
     const [, kind, rest = ''] = /^(under|exact|tag):(.*)$/s.exec(tag.slice(namespace.length + 1)) ?? []
     if (kind === 'tag') names.add(`#${rest}`)
     if (kind !== 'under' && kind !== 'exact') continue
@@ -40,7 +35,16 @@ export function written(
     if (!rest.startsWith(home) || (path !== '' && !path.startsWith('/'))) continue
     names.add(`${kind === 'exact' ? '=' : ''}${path || '/'}`)
   }
+  return names
+}
+
+/**
+ * The text of the cookie for the names of one action, of all its clients. `others` are the texts that
+ * the browser still has of other actions.
+ */
+export function written(names: ReadonlySet<string>, others: readonly string[] = []): string | undefined {
   if (names.size === 0) return undefined
+  if (names.has(ALL)) return ALL
   const text = JSON.stringify([...names])
   // Too much to name: all of it, which leaves nothing old.
   const sum = [text, ...others].reduce((length, one) => length + encodeURIComponent(one).length, 0)

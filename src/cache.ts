@@ -278,7 +278,7 @@ export function entryHeaders(headers: Headers, method = 'GET'): [string, string]
 }
 
 const TEXT = /^(application\/json|application\/xml|[\w.+-]+\/[\w.+-]+\+(json|xml)|text\/[\w.+-]+)$/
-const STREAMS = ['text/event-stream', 'application/x-ndjson', 'application/jsonl']
+const STREAMS = ['text/event-stream', 'application/x-ndjson', 'application/ndjson', 'application/jsonl']
 
 const directives = (headers: Headers) =>
   (headers.get('cache-control') ?? '')
@@ -293,6 +293,8 @@ const directives = (headers: Headers) =>
 export function keepable(headers: Headers, shared: boolean): boolean {
   const control = directives(headers)
   if (control.includes('no-store')) return false
+  // `Vary: *`: the answer depends on something that no request shows, so it is the answer of none.
+  if ((headers.get('vary') ?? '').split(',').some((name) => name.trim() === '*')) return false
   if (shared && (control.includes('private') || headers.has('set-cookie'))) return false
   // `fetch` hides `set-cookie` in a browser, where `getSetCookie` is the only way to see one.
   return !(shared && (headers.getSetCookie?.().length ?? 0) > 0)

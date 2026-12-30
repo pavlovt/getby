@@ -50,7 +50,9 @@ function parse(args: readonly string[]): Asked | 'help' {
     const [flag, inline] = args[at]!.startsWith('--') ? splitOnce(args[at]!, '=') : [args[at]!, undefined]
     const value = () => {
       const given = inline ?? args[++at]
-      if (given === undefined) throw new Usage(`${flag} needs a value.`)
+      // Such as `-o $FILE --check` with nothing in `FILE`: a check would write a file of that name.
+      if (given === undefined || (inline === undefined && given.startsWith('--')))
+        throw new Usage(`${flag} needs a value.`)
       return given
     }
     if (flag === '-h' || flag === '--help') return 'help'
@@ -107,13 +109,28 @@ async function load(asked: Asked, io: CommandIo): Promise<OpenApiDocument> {
   return parsed as OpenApiDocument
 }
 
-/** Two files say the same when they differ only in what a formatter changes. */
+/** A text of the file, in either kind of quotes. */
+const TEXT = /('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")/
+
+/**
+ * Two files say the same when they differ only in what a formatter changes: the spaces, commas and
+ * semicolons between the texts, and the quotes around them. What is in a text is a part of a path.
+ */
 const essence = (source: string) =>
   source
-    .replace(/\s+/g, '')
-    .replaceAll('"', "'")
-    .replace(/,(?=[}\]])/g, '')
-    .replaceAll(';', '')
+    .split(TEXT)
+    .map((part, index) =>
+      // `split` puts what the group found at every second place.
+      index % 2
+        ? JSON.stringify(
+            part.slice(1, -1).replace(/\\(.)/g, (all, one: string) => (/['"]/.test(one) ? one : all)),
+          )
+        : part
+            .replace(/\s+/g, '')
+            .replace(/,(?=[}\]])/g, '')
+            .replaceAll(';', ''),
+    )
+    .join('')
 
 /**
  * Runs the command, and gives the exit code: 0, 1 when `--check` finds the file behind the

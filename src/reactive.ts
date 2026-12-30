@@ -7,6 +7,7 @@ import {
   lifetimeOf,
   refusedBy,
   refusedWith,
+  scopeNow,
   sharedBetweenVisitors,
   type TypedClient,
 } from './client.js'
@@ -554,7 +555,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       // Of a page that a server renders: what the query has is not handed over.
       if (page?.()) return undefined
       const own = remembered.get(name)
-      return own && Date.now() < (own.at ?? 0) + lifetimeOf(api, options) ? own : undefined
+      if (!own || Date.now() >= (own.at ?? 0) + lifetimeOf(api, options)) return undefined
+      // A `scope` that is a function is not in the name of the source: it may say another visitor now.
+      return scopeNow(api, options) === own.scope ? own : undefined
     }
 
     /** Shows what the client or the query itself knows of `name`. False: nothing is known. */

@@ -234,6 +234,42 @@ describe('followChanges', () => {
     expect(dropped.mock.calls).toEqual([['/todos']])
   })
 
+  it('sends the headers that a function gives, asked again for each connection', async () => {
+    let token = 0
+    const headers = async () => ({ authorization: `Bearer ${++token}` })
+    stop = followChanges(api, '/changes', { drops: '/todos', request: { headers } })
+    await later()
+    feeds[0]!.send('id: 3\n\n')
+    feeds[0]!.end()
+    await later(1000)
+    expect(asked.map((sent) => sent.get('authorization'))).toEqual(['Bearer 1', 'Bearer 2'])
+    expect(asked.map((sent) => sent.get('accept'))).toEqual(['text/event-stream', 'text/event-stream'])
+    expect(asked[1]!.get('last-event-id')).toBe('3')
+  })
+
+  it('takes a header of the client out with `null`, and sends none that is undefined', async () => {
+    const one = api.create({ headers: { authorization: 'Bearer client' } })
+    stop = followChanges(one, '/changes', {
+      drops: '/todos',
+      request: { headers: { authorization: null, 'x-a': undefined } },
+    })
+    await later()
+    expect(asked[0]!.has('authorization')).toBe(false)
+    expect(asked[0]!.has('x-a')).toBe(false)
+  })
+
+  it('opens again after an id that is not Latin-1, and sends its bytes', async () => {
+    stop = followChanges(api, '/changes', { drops: '/todos' })
+    await later()
+    feeds[0]!.send('id: 日本é\n\n')
+    feeds[0]!.end()
+    await later(1000)
+    expect(feeds).toHaveLength(2)
+    const sent = asked[1]!.get('last-event-id')!
+    expect(new TextDecoder().decode(Uint8Array.from(sent, (one) => one.charCodeAt(0)))).toBe('日本é')
+    expect(console.error).not.toHaveBeenCalled()
+  })
+
   it('waits longer after each failure, and drops at the first that opens', async () => {
     status = 503
     stop = followChanges(api, '/changes', { drops: '/todos' })

@@ -42,8 +42,11 @@ try {
   assert.equal(later.error, undefined)
   // And another URL after that.
   assert.equal((await ask('/b')).error, undefined)
-  // A path that a visitor wrote does not lead to another host.
-  assert.equal((await ask('//attacker.example/x')).error, undefined)
+  // A path that is not on the list is not asked for, and none leads to another host.
+  for (const path of ['//attacker.example/x', '/admin']) {
+    assert.equal((await ask(path)).error, 'There is no such path.')
+  }
+  assert.equal(n, 2)
   assert.deepEqual([...hosts], ['api.example.com'])
   console.log('workers: ok', together, later)
 } finally {

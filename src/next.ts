@@ -13,7 +13,7 @@ import {
   namespaceOf,
   type TypedClient,
 } from './client.js'
-import { COOKIE, SECONDS, written } from './next-drops.js'
+import { COOKIE, namesOf, SECONDS, written } from './next-drops.js'
 
 /** The options of `requestClient`: `{ origin: 'https://example.com' }` and those of a client. */
 export interface RequestClientOptions extends ClientOptions {
@@ -35,9 +35,10 @@ export interface RequestClientOptions extends ClientOptions {
 /**
  * What the action of a request has dropped so far, by the headers of the request: an action gets
  * another client each time it asks for one, as React's `cache()` keeps nothing outside a render,
- * and the headers are one object for the whole request.
+ * and the headers are one object for the whole request. The names are those of the cookie, as each
+ * client may have a namespace and an origin of its own.
  */
-const actions = new WeakMap<object, { id: string; tags: Set<string> }>()
+const actions = new WeakMap<object, { id: string; names: Set<string> }>()
 
 type Jar = Awaited<ReturnType<typeof cookies>>
 
@@ -56,14 +57,14 @@ function tell(api: Client, where: ReturnType<typeof present>): void {
   const send = (tags: readonly string[]) => {
     if (!ready || tags.length === 0) return
     const { request, jar } = ready
-    const action = actions.get(request) ?? { id: crypto.randomUUID(), tags: new Set<string>() }
+    const action = actions.get(request) ?? { id: crypto.randomUUID(), names: new Set<string>() }
     actions.set(request, action)
-    for (const tag of tags) action.tags.add(tag)
+    for (const name of namesOf(namespaceOf(api), homeOf(api), tags)) action.names.add(name)
     // The name is the action's, so a second write of it writes the same cookie, with both.
     const name = COOKIE + action.id
     const others = jar.getAll().filter((one) => one.name.startsWith(COOKIE) && one.name !== name)
     const values = others.map(({ value }) => value)
-    const text = written(namespaceOf(api), homeOf(api), action.tags, values)
+    const text = written(action.names, values)
     if (text === undefined) return
     try {
       jar.set(name, text, { path: '/', maxAge: SECONDS, sameSite: 'strict' })
@@ -81,12 +82,21 @@ function tell(api: Client, where: ReturnType<typeof present>): void {
     send(early)
     early = []
   })
-  // The cookie has to be there when the action ends, so a drop by hand waits as a call does.
-  const { invalidate } = api
+  waiting(api, where)
+}
+
+/**
+ * The cookie has to be there when the action ends, so a drop by hand waits for `where`, as a call does.
+ * Also one of a client that `create()` makes of `api`: its drops are told as those of `api` are.
+ */
+function waiting(api: Client, where: ReturnType<typeof present>): Client {
+  const { invalidate, create } = api
   api.invalidate = async (...what) => {
     await where
     return invalidate(...what)
   }
+  api.create = (defaults) => waiting(create(defaults), where)
+  return api
 }
 
 /** The origin of an address with `http` or `https`, or nothing. */

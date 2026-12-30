@@ -195,6 +195,64 @@ export function resourceContract(name: string, bind: (api: Client) => { resource
       stop()
     })
 
+    describe('with an answer of the server, given as `hydrate`', () => {
+      const answer = (key: string) => ({
+        hydrate: { key, data: [{ id: 1, title: 'of the server', done: false }] },
+      })
+
+      it('asks for nothing at first, nor for a drop of another path, and shows a write to its own', async () => {
+        const { api, resource, gets } = make()
+        const todos = resource<Todo[]>(() => '/todos', answer('"/todos"'))
+        const stop = watch(() => void todos.current)
+        await settle()
+        await api.invalidate('/other')
+        await settle()
+        expect([titles(todos.current), gets()]).toEqual([['of the server'], 0])
+        await api.post('/todos', { title: 'three' })
+        await settle()
+        expect(titles(todos.current)).toEqual(['one', 'two', 'three'])
+        expect(gets()).toBe(1)
+        stop()
+      })
+
+      it('hears a drop that comes as soon as it is read', async () => {
+        const { api, resource, gets } = make()
+        const todos = resource<Todo[]>(() => '/todos', answer('"/todos"'))
+        const stop = watch(() => void todos.current)
+        void api.invalidate('/todos')
+        await settle()
+        expect(titles(todos.current)).toEqual(['one', 'two'])
+        expect(gets()).toBe(1)
+        stop()
+      })
+
+      it('shows what `api.set` stored for its call, and asks for nothing', async () => {
+        const { api, resource, gets } = make()
+        const todos = resource<Todo[]>(() => '/todos', answer('"/todos"'))
+        const stop = watch(() => void todos.current)
+        await settle()
+        await api.set('/todos', [{ id: 9, title: 'written', done: false }])
+        await settle()
+        expect([titles(todos.current), gets()]).toEqual([['written'], 0])
+        stop()
+      })
+
+      it('hears a drop of it also when the source has moved on before it was read', async () => {
+        const { api, resource } = make()
+        const path = state('/todos')
+        const shown = resource<unknown>(() => path.get(), { ...answer('"/todos"'), staleTime: 60_000 })
+        path.set('/other')
+        const stop = watch(() => void shown.current)
+        await settle()
+        await api.post('/todos', { title: 'three' })
+        await settle()
+        path.set('/todos')
+        await settle()
+        expect(titles(shown.current as Todo[])).toEqual(['one', 'two', 'three'])
+        stop()
+      })
+    })
+
     it('leaves what is fresh to torioki: a call that it keeps is not sent to the server again', async () => {
       const { resource, gets } = make()
       const done = state(false)

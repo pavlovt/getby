@@ -343,6 +343,29 @@ The audit of 0.11.0 and what was done about it: `AUDIT-PLAN.md`.
   name out. `api.known` names a call by the `vary` it is given, as before: the client's list is the
   same for all the calls of one memory.
 
+### Choices made after the audit of 0.28.0
+
+- **A `scope` that is a function is asked again where an answer is remembered by the name of its call**:
+  `api.known`, the failure of a call, and what a query remembers itself. The name has no function in it,
+  so the answer of the visitor before was shown at a first read. A scope with no argument is called at
+  once and compared with the scope the answer was stored under. One that takes the request, gives a
+  promise or throws cannot be asked at once, and then nothing is known. Not for a page that a server
+  renders with the client that fetched: that client is one visitor's.
+- `Vary: *` is not kept, and on a `304` it removes what is kept, as `no-store` does. The names of a
+  `Vary` are still not read: that is open, with the user.
+- `staleIfError` gives what the store has when a drop or a `set` came while the request ran: nothing
+  after a drop, and the value that was written by hand after a `set`.
+- A `key` that gives `undefined`, `null` or `''` is no key: the call is not cached. As text it was one
+  key for every such call.
+- `'only-if-cached'` never asks. With nothing kept, or for a call that is not cached, the answer is a
+  `504` that no server sent. The string is not given to the `Request`, which takes it only with
+  `mode: 'same-origin'`.
+- A store that throws on a read is told to `onError`, once for a request with what the claim throws.
+- A `retry` that is no number of retries is a `TypeError` before anything runs, as a wrong `timeout` is.
+- In `query`, a date is its ISO text and a plain object is JSON, as in a form. `String(date)` has the
+  time zone of the machine in it, so a server and a browser named one call differently.
+- A body that is an instance of a class with no `toJSON()`, and that `fetch` does not know, is refused.
+
 ## The store
 
 The same shape as `CacheStore` in `D:\work\hino\src\cache\store.ts`. Values are JSON text.
