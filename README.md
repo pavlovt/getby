@@ -291,7 +291,8 @@ export default async function Page() {
 them for one client, so that a rune file names none, and a `resource`: the
 [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md) of re-runes with no fetcher,
 which shows a write through the client with no `refetch()`
-([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)).
+([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)). A rune file that is written once for all
+three frameworks imports from `torioki/re-runes`.
 
 ```ts no-check
 export const { query, action, stream, resource } = bind(api)
@@ -325,6 +326,7 @@ There are no dependencies.
 | `torioki/reactive` | 6.7 kB |
 | `torioki/browser` | 4.2 kB |
 | `torioki/svelte` | 6.4 kB |
+| `torioki/re-runes` | 0.3 kB |
 | `torioki/re-runes/react` | 7.1 kB |
 | `torioki/re-runes/vue` | 7.1 kB |
 | `torioki/re-runes/angular` | 7.1 kB |

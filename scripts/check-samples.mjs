@@ -101,7 +101,7 @@ samples.forEach(({ name: file, code: sample, file: page, wrong }) => {
 })
 
 /** The entries whose file in src/ has another name. */
-const renamed = { 'next/client': 'next-client', 'nuxt/runtime': 'nuxt-runtime' }
+const renamed = { 'next/client': 'next-client', 'nuxt/runtime': 'nuxt-runtime', 're-runes': 're-runes/index' }
 
 /** The settings of a folder of samples, `up` folders below the root. */
 const settings = (up, include) =>
@@ -122,6 +122,7 @@ const settings = (up, include) =>
           'nuxt',
           'nuxt/runtime',
           'openapi',
+          're-runes',
           're-runes/angular',
           're-runes/react',
           're-runes/vue',

@@ -1,6 +1,6 @@
 {
   "name": "torioki",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -87,6 +87,11 @@
       "import": "./dist/reactive.js",
       "default": "./dist/reactive.js"
     },
+    "./re-runes": {
+      "types": "./dist/re-runes/index.d.ts",
+      "import": "./dist/re-runes/index.js",
+      "default": "./dist/re-runes/index.js"
+    },
     "./re-runes/angular": {
       "types": "./dist/re-runes/angular.d.ts",
       "import": "./dist/re-runes/angular.js",
@@ -138,6 +143,7 @@
   "peerDependencies": {
     "@angular/core": ">=22",
     "@re-runes/angular": ">=0.17.0",
+    "@re-runes/core": ">=0.17.0",
     "@re-runes/react": ">=0.17.0",
     "@re-runes/vue": ">=0.17.0",
     "next": ">=16",
@@ -151,6 +157,9 @@
       "optional": true
     },
     "@re-runes/angular": {
+      "optional": true
+    },
+    "@re-runes/core": {
       "optional": true
     },
     "@re-runes/react": {

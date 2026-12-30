@@ -2291,6 +2291,18 @@ contract of 12 cases that each entry runs with its own state and effect; a compo
 an `api.ts` for each framework, with a bound resource and a query that hear one write. Not done: a resource
 that knows who asked in a browser (two accounts in one tab), which `query` has by the key of the cache.
 
+### One entry for the three frameworks
+
+`torioki/re-runes`, 0.31.0, for a rune file that React, Vue and Angular share, such as that of Hino's trackers.
+It has types and functions that throw, as `@re-runes/core/runes` has; the plugin of re-runes 0.19 rewrites
+`<package>/re-runes` to `<package>/re-runes/<framework>` before anything reads the file.
+
+- **The types of the three entries are equal**, so nothing was reconciled: `test/re-runes.test.ts` fails when one
+  of them goes another way. What differs is when a query or a stream stops, and `loading` in React.
+- **`@re-runes/core` is an optional peer**, for `BoundResource`. Without it pnpm gives torioki no such package,
+  and with `skipLibCheck` the `resource` of `bind(api)` would be `any` and nobody told.
+- `examples/re-runes` stays with an entry for each framework until re-runes 0.19 is released.
+
 ### Built in step 41
 
 Built on 2026-12-29 by Fable, as the user asked for every step; 0.27.0.

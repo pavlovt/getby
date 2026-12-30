@@ -13,6 +13,7 @@ const entries = [
   'reactive',
   'browser',
   'svelte',
+  're-runes/index',
   're-runes/react',
   're-runes/vue',
   're-runes/angular',
@@ -80,7 +81,9 @@ async function sizeOf(entry) {
 }
 
 const name = (entry) =>
-  entry === 'index' ? 'torioki' : `torioki/${entry.replace(/-(runtime|client)$/, '/$1')}`
+  entry === 'index'
+    ? 'torioki'
+    : `torioki/${entry.replace(/-(runtime|client)$/, '/$1').replace(/\/index$/, '')}`
 const sizes = await Promise.all(entries.map(async (entry) => [name(entry), await sizeOf(entry)]))
 
 const readme = readFileSync('README.md', 'utf8').replaceAll('\r\n', '\n')
