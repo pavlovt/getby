@@ -4,9 +4,9 @@
   "description": "Placeholder: this name is reserved. There is nothing to use yet.",
   "license": "MIT",
   "author": "Todor Pavlov",
-  "repository": { "type": "git", "url": "git+https://github.com/pavlovt/getby.js.git" },
-  "homepage": "https://github.com/pavlovt/getby.js#readme",
-  "bugs": { "url": "https://github.com/pavlovt/getby.js/issues" },
+  "repository": { "type": "git", "url": "git+https://github.com/pavlovt/getby.git" },
+  "homepage": "https://github.com/pavlovt/getby#readme",
+  "bugs": { "url": "https://github.com/pavlovt/getby/issues" },
   "files": ["README.md", "LICENSE"],
   "publishConfig": { "access": "public" }
 }
