@@ -1592,6 +1592,17 @@ browser tests pass.
 Both moved to 0.24.0 on 2026-12-29, committed and not pushed. Neither was exposed to the leak fixed in
 0.22.0: qa-gard renders in the browser only, and brace-cms makes its queries in components.
 
+Both moved to 0.30.0 on 2026-12-30 (qa-gard `cd9e9b5`, brace-cms `65f2f53`, committed and not pushed), with
+no change of code. qa-gard's type check, 8 tests and build pass; it was not tried against a running server.
+brace-cms passes its 295 browser tests in a copy on `C:`; on `D:` some failed, which looked like slow disk
+writes and was not checked with the old version there. What the move found:
+
+- Point 11 still holds on 0.30.0: without its return type, the `refetchInterval` of qa-gard stops the type
+  check.
+- brace-cms passes `cache: { vary: ['authorization'] }` to `eventClient` and could not tell from the
+  changelog whether it still has to. By "A call as somebody else" of `docs/cache.md`, a call with a token of
+  its own is kept apart without it. Not tested; the app keeps the line.
+
 Still open for step 39: the two weeks of use of both apps, which begins when each runs where it is used, and
 the line of `docs/limits.md` that says torioki has had little use.
 
