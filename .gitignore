@@ -1,0 +1,15 @@
+node_modules/
+dist/
+coverage/
+.tmp/
+*.tsbuildinfo
+.env
+.env.*
+.svelte-kit/
+examples/*/build/
+.next/
+next-env.d.ts
+docs/llms-full.txt
+.nuxt/
+.output/
+.angular/

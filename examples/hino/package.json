@@ -1,0 +1,14 @@
+{
+  "name": "example-hino",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node typed-client.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "example-api": "workspace:*",
+    "hinojs": "^0.62.0",
+    "getby.js": "workspace:*"
+  }
+}

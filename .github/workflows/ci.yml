@@ -1,0 +1,174 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The jobs read the repository and nothing more.
+permissions:
+  contents: read
+
+# Next.js, in an example, reports nothing to its maker.
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  NUXT_TELEMETRY_DISABLED: 1
+  NG_CLI_ANALYTICS: false
+
+# Actions are pinned to a commit: a tag such as v4 can be moved to other code.
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      # Every job runs to its end: one that fails must not hide what the others would say.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter getby.js
+      - run: pnpm lint
+      # Also type-checks the samples of the README and the documentation.
+      - run: pnpm typecheck
+      # One of the jobs also measures what the tests cover, and fails below the thresholds of vitest.config.ts.
+      - run: pnpm ${{ matrix.os == 'ubuntu-latest' && matrix.node == 24 && 'coverage' || 'test' }}
+
+  # The package as npm would give it: packed, installed in an empty project, and used.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter getby.js
+      - name: The sizes in the README, and the most that two small apps may have
+        run: node scripts/size.mjs --check
+      - run: pnpm pack --pack-destination "$RUNNER_TEMP/packed"
+      - name: Install it and make a call
+        run: |
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          npm init -y > /dev/null
+          npm install "$RUNNER_TEMP"/packed/torioki-*.tgz svelte react next vue nuxt @angular/core @re-runes/react @re-runes/vue @re-runes/angular
+          cat > try.mjs <<'JS'
+          import assert from 'node:assert/strict'
+          import { existsSync } from 'node:fs'
+          import { createClient } from 'getby.js'
+          import { query } from 'getby.js/svelte'
+          import { groupPaths } from 'getby.js/openapi'
+          import { useQuery } from 'getby.js/react'
+          import { createQuery } from 'getby.js/reactive'
+          import { indexedDBStore } from 'getby.js/browser'
+          import { pageClient } from 'getby.js/sveltekit'
+          import { requestClient } from 'getby.js/next'
+          import { useActionDrops } from 'getby.js/next/client'
+          import { createTorioki } from 'getby.js/vue'
+          import nuxtModule from 'getby.js/nuxt'
+          import { provideTorioki } from 'getby.js/angular'
+          import { query as reactRunes } from 'getby.js/re-runes/react'
+          import { query as vueRunes } from 'getby.js/re-runes/vue'
+          import { query as angularRunes } from 'getby.js/re-runes/angular'
+          import { bind as anyRunes } from 'getby.js/re-runes'
+          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, useActionDrops, createTorioki, nuxtModule, provideTorioki, reactRunes, vueRunes, angularRunes, indexedDBStore]) assert.equal(typeof one, 'function')
+          const api = createClient({ baseURL: 'https://test', fetch: async () => Response.json([1]) })
+          assert.deepEqual(await api('/x'), [1])
+          assert.equal(typeof query, 'function')
+          // The plugin of re-runes puts the entry of a framework in its place, and there is none here.
+          assert.throws(() => anyRunes(api), /torioki\/re-runes ran in a file that was not compiled/)
+          // It runs only in an app of Nuxt, which has its imports: here it has to be found.
+          assert.ok(existsSync(new URL(import.meta.resolve('getby.js/nuxt/runtime'))))
+          JS
+          node try.mjs
+          node -e "require('node:assert/strict').equal(typeof require('getby.js').createClient, 'function')"
+          node -e "require('node:assert/strict').equal(typeof require('getby.js/re-runes').bind, 'function')"
+          npx --no-install torioki paths --help
+
+  # Every example, against the built package. No account, key or network.
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter example-api build
+      - name: The scripts
+        run: pnpm --filter "example-*" --if-present run test
+      - name: Their types
+        run: pnpm --filter "example-*" --if-present run typecheck
+      - run: pnpm --filter example-shared exec playwright install --with-deps chromium firefox webkit
+      - name: The apps, in a browser
+        run: pnpm e2e
+
+  # The scripts of `examples/node` under Bun, against the built package.
+  bun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: bun run.ts
+        working-directory: examples/node
+
+  # And under Deno, which reads what pnpm installed.
+  deno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: deno run --allow-all --node-modules-dir=manual run.ts
+        working-directory: examples/node

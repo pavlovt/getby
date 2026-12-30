@@ -1,0 +1,26 @@
+{
+  "name": "example-api",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/api/src/index.d.ts",
+      "import": "./dist/api/src/index.js"
+    },
+    "./vite": {
+      "types": "./dist/api/src/vite.d.ts",
+      "import": "./dist/api/src/vite.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "hinojs": "^0.62.0",
+    "hono": "^5.0.6",
+    "getby.js": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

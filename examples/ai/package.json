@@ -1,0 +1,21 @@
+{
+  "name": "example-ai",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node run.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.145",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^7.1.21",
+    "example-api": "workspace:*",
+    "hinojs": "^0.62.0",
+    "hono": "^5.0.6",
+    "openai": "^7.82.1",
+    "getby.js": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

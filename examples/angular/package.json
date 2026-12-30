@@ -1,0 +1,28 @@
+{
+  "name": "example-angular",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "ng build",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/platform-server": "^22.3.0",
+    "@angular/ssr": "^22.3.0",
+    "example-api": "workspace:*",
+    "rxjs": "^7.8.2",
+    "getby.js": "workspace:*",
+    "tslib": "^2.8.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.3"
+  }
+}

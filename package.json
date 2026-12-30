@@ -1,12 +1,226 @@
 {
   "name": "getby.js",
-  "version": "0.0.1",
-  "description": "Placeholder: this name is reserved. There is nothing to use yet.",
+  "version": "0.31.1",
+  "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
+  "keywords": [
+    "fetch",
+    "http",
+    "client",
+    "cache",
+    "swr",
+    "svelte",
+    "re-runes",
+    "react",
+    "nextjs",
+    "vue",
+    "nuxt",
+    "angular",
+    "hono",
+    "hinojs",
+    "openapi"
+  ],
   "license": "MIT",
   "author": "Todor Pavlov",
-  "repository": { "type": "git", "url": "git+https://github.com/pavlovt/getby.git" },
-  "homepage": "https://github.com/pavlovt/getby#readme",
-  "bugs": { "url": "https://github.com/pavlovt/getby/issues" },
-  "files": ["README.md", "LICENSE"],
-  "publishConfig": { "access": "public" }
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pavlovt/getby.git"
+  },
+  "homepage": "https://pavlovt.github.io/projects/torioki/",
+  "bugs": "https://github.com/pavlovt/getby/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "sideEffects": false,
+  "bin": {
+    "getby.js": "./bin/torioki.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "docs/*.md",
+    "docs/*.txt"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
+    },
+    "./angular": {
+      "types": "./dist/angular.d.ts",
+      "import": "./dist/angular.js",
+      "default": "./dist/angular.js"
+    },
+    "./next": {
+      "types": "./dist/next.d.ts",
+      "import": "./dist/next.js",
+      "default": "./dist/next.js"
+    },
+    "./next/client": {
+      "types": "./dist/next-client.d.ts",
+      "import": "./dist/next-client.js",
+      "default": "./dist/next-client.js"
+    },
+    "./nuxt": {
+      "types": "./dist/nuxt.d.ts",
+      "import": "./dist/nuxt.js",
+      "default": "./dist/nuxt.js"
+    },
+    "./nuxt/runtime": {
+      "types": "./dist/nuxt-runtime.d.ts",
+      "import": "./dist/nuxt-runtime.js",
+      "default": "./dist/nuxt-runtime.js"
+    },
+    "./openapi": {
+      "types": "./dist/openapi.d.ts",
+      "import": "./dist/openapi.js",
+      "default": "./dist/openapi.js"
+    },
+    "./reactive": {
+      "types": "./dist/reactive.d.ts",
+      "import": "./dist/reactive.js",
+      "default": "./dist/reactive.js"
+    },
+    "./re-runes": {
+      "types": "./dist/re-runes/index.d.ts",
+      "import": "./dist/re-runes/index.js",
+      "default": "./dist/re-runes/index.js"
+    },
+    "./re-runes/angular": {
+      "types": "./dist/re-runes/angular.d.ts",
+      "import": "./dist/re-runes/angular.js",
+      "default": "./dist/re-runes/angular.js"
+    },
+    "./re-runes/react": {
+      "types": "./dist/re-runes/react.d.ts",
+      "import": "./dist/re-runes/react.js",
+      "default": "./dist/re-runes/react.js"
+    },
+    "./re-runes/vue": {
+      "types": "./dist/re-runes/vue.d.ts",
+      "import": "./dist/re-runes/vue.js",
+      "default": "./dist/re-runes/vue.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js",
+      "default": "./dist/react.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.js",
+      "default": "./dist/svelte.js"
+    },
+    "./sveltekit": {
+      "types": "./dist/sveltekit.d.ts",
+      "import": "./dist/sveltekit.js",
+      "default": "./dist/sveltekit.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js",
+      "default": "./dist/vue.js"
+    }
+  },
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node scripts/llms.mjs",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "typecheck": "tsc --noEmit && node scripts/check-samples.mjs",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "website": "node scripts/website.mjs",
+    "prepack": "pnpm build",
+    "e2e": "node scripts/e2e.mjs",
+    "llms": "node scripts/llms.mjs"
+  },
+  "peerDependencies": {
+    "@angular/core": ">=22",
+    "@re-runes/angular": ">=0.17.0",
+    "@re-runes/core": ">=0.17.0",
+    "@re-runes/react": ">=0.17.0",
+    "@re-runes/vue": ">=0.17.0",
+    "next": ">=16",
+    "nuxt": ">=4",
+    "react": ">=18",
+    "svelte": ">=5.7",
+    "vue": ">=3.5"
+  },
+  "peerDependenciesMeta": {
+    "@angular/core": {
+      "optional": true
+    },
+    "@re-runes/angular": {
+      "optional": true
+    },
+    "@re-runes/core": {
+      "optional": true
+    },
+    "@re-runes/react": {
+      "optional": true
+    },
+    "@re-runes/vue": {
+      "optional": true
+    },
+    "next": {
+      "optional": true
+    },
+    "nuxt": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/platform-server": "^22.3.4",
+    "@biomejs/biome": "^2.6.12",
+    "@re-runes/angular": "^0.17.0",
+    "@re-runes/core": "^0.17.0",
+    "@re-runes/react": "^0.17.0",
+    "@re-runes/transform": "^0.17.0",
+    "@re-runes/vue": "^0.17.0",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/react-test-renderer": "^19.3.1",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "hinojs": "^0.62.0",
+    "hono": "^5.0.6",
+    "marked": "^18.4.4",
+    "miniflare": "^5.20261217.1",
+    "next": "^16.5.3",
+    "nuxt": "^4.7.1",
+    "openapi-fetch": "^0.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-test-renderer": "^19.3.1",
+    "rxjs": "^7.8.2",
+    "shiki": "^4.8.2",
+    "svelte": "^5.63.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.48",
+    "zod": "^4.6.7"
+  }
 }
