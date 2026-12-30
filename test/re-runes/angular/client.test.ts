@@ -24,7 +24,7 @@ import {
 import { application, component, mount } from '../../support/angular.js'
 import { either } from '../bound.js'
 import { resourceContract } from '../resource.js'
-import { chosen, makeShared, shared, state } from './state.rune.js'
+import { chosen, makeBound, makeList, makeShared, page, shared, state } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
 
@@ -129,6 +129,40 @@ describe('torioki/re-runes/angular', () => {
     view.destroy()
     await api.invalidate({ exact: 'http://test/users/2' })
     await vi.waitFor(() => expect(requests).toHaveLength(3))
+  })
+
+  // Angular renders in a later task, so at the drop nothing has read the source since it changed.
+  it.each([
+    ['a query', makeList],
+    ['a bound resource', makeBound],
+  ])('after a drop, %s asks for what its source says by then', async (_, make) => {
+    const { api, requests } = setup()
+    const paths = () => requests.map((request) => new URL(request.url).pathname)
+    const later = () => new Promise((resolve) => setTimeout(resolve, 20))
+    page.go('/todos')
+    let list!: { current: unknown }
+    const view = mount(
+      app,
+      component(() => {
+        list = make(api) as { current: unknown }
+        return { list }
+      }, '{{ list.current?.at }}'),
+    )
+    const shown = () => (view.ref.location.nativeElement as Element).textContent
+    await vi.waitFor(() => expect(shown()).toBe('/todos'))
+
+    page.go('/users')
+    await api.invalidate()
+    await vi.waitFor(() => expect(shown()).toBe('/users'))
+    await later()
+    expect(paths()).toEqual(['/todos', '/users'])
+
+    page.go(null)
+    await api.invalidate()
+    await later()
+    expect(paths()).toEqual(['/todos', '/users'])
+    expect(shown()).toBe('')
+    view.destroy()
   })
 })
 

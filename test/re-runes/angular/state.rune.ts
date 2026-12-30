@@ -1,6 +1,6 @@
 import { $state } from '@re-runes/angular'
 import type { Client } from '../../../src/index.js'
-import { type Query, query } from '../../../src/re-runes/angular.js'
+import { bind, type Query, query } from '../../../src/re-runes/angular.js'
 import type { Row } from '../../contract.js'
 
 /** A value in `$state`, for the contract. */
@@ -28,4 +28,21 @@ export const shared: { user?: Query<Row> } = {}
 
 export function makeShared(api: Client) {
   shared.user = query<Row>(api, () => `/users/${id}`)
+}
+
+// The state of a page, which a source reads and which changes just before a drop.
+let path = $state<string | null>('/todos')
+
+export const page = {
+  go(next: string | null) {
+    path = next
+  },
+}
+
+export function makeList(api: Client) {
+  return query<Row>(api, () => path)
+}
+
+export function makeBound(api: Client) {
+  return bind(api).resource(() => path)
 }

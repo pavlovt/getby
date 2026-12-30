@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { uncovered } from '../src/cache.js'
 import { type ClientEvent, type ClientOptions, createClient, memoryStore, type Store } from '../src/index.js'
+import { createQuery } from '../src/reactive.js'
 import { idle, type Row } from './contract.js'
 import { plain } from './support/plain.js'
 
@@ -521,6 +522,32 @@ describe('found by the review', () => {
     await idle(view)
     expect(view.last).toMatchObject({ error: undefined, current: { n: 4 } })
     view.unmount()
+  })
+
+  it('a load that is made again after it failed reads the source first', async () => {
+    const { api, gets, id, server } = setup()
+    const page = { on: true }
+    // Read once, and not again, whatever the query says: the state has changed and no render has come.
+    let stop: (() => void) | undefined
+    const query = createQuery((start) => () => {
+      stop ??= start(() => {})
+    })
+    const q = query<Row>(api, () => (page.on ? '/todos' : null))
+    q.current
+    await q.load()
+    let lose = () => {}
+    server.holdGets = new Promise((_, reject) => {
+      lose = () => reject(new TypeError('offline'))
+    })
+    await api.post('/todos', { title: 'a' })
+    await vi.waitFor(() => expect(gets()).toBe(2))
+    await api.invalidate('/todos', { writeId: id() })
+    page.on = false
+    server.holdGets = undefined
+    lose()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(gets()).toBe(2)
+    stop?.()
   })
 
   it('with a store that takes time, a write does not end before its paths are dropped', async () => {

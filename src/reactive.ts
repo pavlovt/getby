@@ -528,7 +528,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           // A hidden page asks nothing: it catches up when it is shown.
           if (!active || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
           if (busy || changing > 0) arm()
-          else void load(true)
+          else if (unmoved()) void load(true)
+          // It is another source, or it threw: the wait begins anew for what the query is at.
+          else arm()
         },
         Math.max(0, from + ms - Date.now()),
       )
@@ -663,6 +665,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       }
       call = to
       if (name === id && why === broken) {
+        // A load that was due and not made, as the source threw then: it is made now.
+        if (active && due) schedule()
         // With nobody reading, as on a server, nothing loads: what the client has learned since is shown.
         if (!active && !has && name !== undefined && !recall(name) && error === undefined) refuse(name)
         return
@@ -694,6 +698,27 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     }
 
     /**
+     * Before a load that nothing asked for by hand: the state that the source reads may have changed
+     * with no read of the query since, as before a render that comes in a later task. True: the call
+     * is the same, and the load is made. Otherwise `sync` has gone over to the other source and left
+     * its load, if it has one, and the readers are told.
+     */
+    const unmoved = (): boolean => {
+      const before = turn
+      try {
+        sync()
+      } catch (error) {
+        // Who reads gets it too. Nothing is asked for a call that may be gone, until then.
+        console.error(error)
+        due = true
+        return false
+      }
+      if (turn === before) return true
+      update()
+      return false
+    }
+
+    /**
      * Of a query that stopped: looks at the source again when it has not been another one for `rest`
      * milliseconds, and asks if it is still the one read last. A source that differs on every run
      * is another one then too, and nothing is asked.
@@ -719,7 +744,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       queued = true
       queueMicrotask(() => {
         queued = false
-        if (active && due && !quit) void load(false)
+        if (active && due && !quit && unmoved()) void load(false)
       })
     }
 
@@ -875,7 +900,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           }
         }
         // Once: the load that is made now has nothing left to stand for.
-        if (current() && skipped && error !== undefined) await load(false)
+        if (current() && skipped && error !== undefined && unmoved()) await load(false)
       })()
       return running
     }
@@ -917,6 +942,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         if (asked && busy) skipped = true
         if (id !== undefined && place && !asked && touches(place.tags, event.tags)) {
           old = true
+          if (!unmoved()) return
           void load(false)
           update()
         }
@@ -960,7 +986,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const take = () => {
         if (!active || quit) return
         const news = id === undefined ? undefined : known()
-        if (news?.fresh && !(has && owner?.id === id && news.data === data)) void load(false)
+        if (news?.fresh && !(has && owner?.id === id && news.data === data) && unmoved()) void load(false)
       }
       // A hook is told in a render, by `<Hydrate>`, where nothing may change: a moment later.
       if (hook) queueMicrotask(take)
@@ -985,8 +1011,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           ? watchReturn(() => {
               if (!active || quit || id === undefined || changing > 0) return
               // What an interval would have asked while the page was away is asked now.
-              if (interval()) void load(true)
-              else if (refetchOnFocus) void load(false)
+              const polls = interval() !== 0
+              if ((polls || refetchOnFocus) && unmoved()) void load(polls)
             })
           : undefined
       return () => {

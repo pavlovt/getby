@@ -6,6 +6,7 @@ import {
   createQuery,
   type NewValue,
   type Query,
+  type QueryOptions,
   type QuerySource,
 } from '../src/reactive.js'
 
@@ -1035,5 +1036,191 @@ describe('a query that is not cached shows nothing that it remembers', () => {
     expect(q.stale).toBe(true)
     expect((await view.idle()).current).toEqual({ at: '/versions?v=2', n: 2 })
     expect(q.stale).toBe(false)
+  })
+})
+
+/**
+ * The state that a source reads has changed, and nothing has read the query since, as in a zoneless
+ * Angular app, where the render comes in a later task. `page.url` is that state.
+ */
+describe('a load that the query starts by itself reads the source first', () => {
+  /** A query that was read once, and that no reader reads again, whatever it is told. */
+  function unread(source: () => QuerySource, options: QueryOptions<Row> = {}, client: ClientOptions = {}) {
+    const made = setup(client)
+    const told = { times: 0 }
+    let stop: (() => void) | undefined
+    const query = createQuery((start) => () => {
+      stop ??= start(() => void told.times++)
+    })
+    const q = query<Row>(made.api, source, options)
+    q.current
+    const paths = () => made.requests.map((request) => new URL(request.url).pathname)
+    return { ...made, q, told, paths, stop: () => stop?.() }
+  }
+
+  async function onPage(options: QueryOptions<Row> = {}, client: ClientOptions = {}) {
+    const page = { url: '/todos' as string | null }
+    const made = unread(() => page.url, options, client)
+    await made.q.load()
+    return { ...made, page }
+  }
+
+  /** A document that can be shown, and a network that can return. */
+  function tab() {
+    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    const window = new EventTarget()
+    vi.stubGlobal('document', document)
+    vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+    vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
+    return {
+      shown: () => document.dispatchEvent(new Event('visibilitychange')),
+      online: () => window.dispatchEvent(new Event('online')),
+    }
+  }
+
+  const later = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+  it('after a drop, a source that is off by then asks nothing, and the readers are told', async () => {
+    const { api, page, q, told, paths, stop } = await onPage()
+    const before = told.times
+    page.url = null
+    await api.invalidate()
+    await later()
+    expect(paths()).toEqual(['/todos'])
+    expect(told.times).toBeGreaterThan(before)
+    expect([q.current, q.loading]).toEqual([undefined, false])
+    stop()
+  })
+
+  it('after a drop, a source that names another call by then asks for that one, once', async () => {
+    const { api, page, q, paths, stop } = await onPage()
+    page.url = '/users'
+    await api.invalidate()
+    await later()
+    expect(paths()).toEqual(['/todos', '/users'])
+    expect(q.current).toEqual({ at: '/users', n: 2 })
+    stop()
+  })
+
+  it('after a drop, a source that is the same asks once', async () => {
+    const { api, paths, stop } = await onPage()
+    await api.invalidate()
+    await later()
+    expect(paths()).toEqual(['/todos', '/todos'])
+    stop()
+  })
+
+  it('a source that throws by then asks nothing, and the failure is logged', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let gone = false
+    const { api, q, paths, stop } = unread(() => {
+      if (gone) throw new Error('gone')
+      return '/todos'
+    })
+    await q.load()
+    gone = true
+    await api.invalidate()
+    await later()
+    expect(paths()).toEqual(['/todos'])
+    expect(errors).toHaveBeenCalledWith(new Error('gone'))
+    // It is asked for when the source gives the call again and the query is read.
+    gone = false
+    q.current
+    await later()
+    expect(paths()).toEqual(['/todos', '/todos'])
+    stop()
+    errors.mockRestore()
+  })
+
+  it('the first load, which is left for a microtask', async () => {
+    const page = { on: true }
+    const { q, paths, stop } = unread(() => (page.on ? '/todos' : null))
+    page.on = false
+    await later()
+    expect(paths()).toEqual([])
+    expect(q.loading).toBe(false)
+    stop()
+  })
+
+  it('`refetchInterval`', async () => {
+    const { page, paths, stop } = await onPage({ refetchInterval: 5 })
+    await vi.waitFor(() => expect(paths().length).toBeGreaterThan(1), { interval: 1 })
+    page.url = '/users'
+    await vi.waitFor(() => expect(paths().filter((path) => path === '/users').length).toBeGreaterThan(1), {
+      interval: 1,
+    })
+    const asked = paths()
+    expect(asked.slice(asked.indexOf('/users'))).not.toContain('/todos')
+    page.url = null
+    await later()
+    const count = paths().length
+    await later()
+    expect(paths()).toHaveLength(count)
+    stop()
+  })
+
+  it('`refetchInterval` goes on after a source that threw', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let gone = false
+    const { q, paths, stop } = unread(
+      () => {
+        if (gone) throw new Error('gone')
+        return '/todos'
+      },
+      { refetchInterval: 5 },
+    )
+    await q.load()
+    gone = true
+    await vi.waitFor(() => expect(errors).toHaveBeenCalled(), { interval: 1 })
+    const count = paths().length
+    gone = false
+    await vi.waitFor(() => expect(paths().length).toBeGreaterThan(count), { interval: 1 })
+    stop()
+    errors.mockRestore()
+  })
+
+  it.each([
+    ['`refetchOnFocus`', { refetchOnFocus: true }],
+    ['the return to a page with an interval', { refetchInterval: 60_000 }],
+  ])('%s, with a source that is off by then', async (_, options) => {
+    const browser = tab()
+    const { page, paths, stop } = await onPage(options)
+    page.url = null
+    browser.shown()
+    browser.online()
+    await later()
+    expect(paths()).toEqual(['/todos'])
+    stop()
+  })
+
+  it('`refetchOnFocus` with another call asks for that one', async () => {
+    const browser = tab()
+    const { page, paths, stop } = await onPage({ refetchOnFocus: true })
+    page.url = '/users'
+    browser.shown()
+    await later()
+    expect(paths()).toEqual(['/todos', '/users'])
+    stop()
+  })
+
+  it('the answer that a server handed over is not taken for a source that is off by then', async () => {
+    const server = createClient({
+      baseURL: 'http://test',
+      cache: { shared: false },
+      fetch: async () => Response.json({ at: '/todos', n: 99 }),
+    })
+    const prepared = vi.fn()
+    const { api, page, q, paths, stop } = await onPage({}, { cache: { shared: false }, onRequest: prepared })
+    await later()
+    await server('/todos')
+    page.url = null
+    prepared.mockClear()
+    api.hydrate(server.dehydrate())
+    await later()
+    // Not even the hooks of a request run for the call that is gone.
+    expect(prepared).not.toHaveBeenCalled()
+    expect(paths()).toEqual(['/todos'])
+    expect(q.current).toBeUndefined()
+    stop()
   })
 })
