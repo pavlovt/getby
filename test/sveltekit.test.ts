@@ -71,6 +71,32 @@ describe('eventClient with a `fetch` of its own', () => {
   })
 })
 
+describe('eventClient and a token given to a call', () => {
+  it('keeps the answers of the tokens apart, with no `vary`', async () => {
+    const asked: (string | null)[] = []
+    const fetch = async (input: string | URL | Request, init?: RequestInit) => {
+      const who = new Request(input, init).headers.get('authorization')
+      asked.push(who)
+      return Response.json({ who })
+    }
+    const api = eventClient(event(fetch as typeof globalThis.fetch), { cache: { staleTime: 60_000 } })
+    const as = (authorization?: string) => api('/api/me', { headers: { authorization } })
+
+    expect(await Promise.all([as('Bearer ann'), as('Bearer bob'), as()])).toEqual([
+      { who: 'Bearer ann' },
+      { who: 'Bearer bob' },
+      { who: null },
+    ])
+    // Each is kept, and given to its own token alone.
+    expect(await as('Bearer bob')).toEqual({ who: 'Bearer bob' })
+    expect(await as()).toEqual({ who: null })
+    expect(await as('Bearer ann')).toEqual({ who: 'Bearer ann' })
+    expect(asked).toHaveLength(3)
+    // No answer of a token is handed to the page.
+    expect(JSON.stringify(api.dehydrate())).not.toContain('Bearer')
+  })
+})
+
 describe('forRequest, the client of a render on a server', () => {
   it('has the options of the client, and nothing of what it keeps', async () => {
     const { fetch, asked } = server()
