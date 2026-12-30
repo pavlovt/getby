@@ -193,6 +193,61 @@ describe('an event of a write of the client itself', () => {
     view.unmount()
   })
 
+  it.each(['before', 'after'])(
+    'that comes first keeps what it has asked for, answered %s the write, also where that drops more',
+    async (answered) => {
+      // The write names all of `/projects`, and its event one project of them.
+      const { api, gets, id, hold, writes, server } = setup({ invalidates: ['/projects', '/tasks'] })
+      const entry = plain()
+      const list = entry.mount<Row>(api, () => '/projects')
+      const board = entry.mount<Row>(api, () => '/projects/7')
+      for (const view of [list, board]) await idle(view)
+
+      const open = hold()
+      const written = api.patch('/tasks/1', { done: true })
+      await vi.waitFor(() => expect(writes()).toHaveLength(1))
+      let release = () => {}
+      if (answered === 'after') {
+        server.holdGets = new Promise((resolve) => {
+          release = resolve
+        })
+      }
+      await api.invalidate(['/projects/7', '/tasks'], { writeId: id() })
+      await vi.waitFor(() => expect(gets()).toBe(3))
+      if (answered === 'before') await idle(board)
+
+      open()
+      await written
+      await vi.waitFor(() => expect(gets('/api/projects')).toBe(2))
+      release()
+      await tick()
+      for (const view of [list, board]) await idle(view)
+      expect(gets('/api/projects/7')).toBe(2)
+      // It was asked for after the server had made the change: it is still kept.
+      expect(await api.peek<Row>('/projects/7')).toBeDefined()
+      for (const view of [list, board]) view.unmount()
+    },
+  )
+
+  it('that comes second and names more keeps what the write has had asked for again', async () => {
+    const { api, gets, id } = setup()
+    const entry = plain()
+    const list = entry.mount<Row>(api, () => '/todos')
+    const one = entry.mount<Row>(api, () => '/todos/1')
+    for (const view of [list, one]) await idle(view)
+
+    await api.patch('/todos/1', { done: true })
+    await vi.waitFor(() => expect(gets()).toBe(4))
+    for (const view of [list, one]) await idle(view)
+    // Its event speaks of everything below the list, which the write named alone.
+    await api.invalidate('/todos', { writeId: id() })
+    await tick()
+    expect(gets()).toBe(4)
+    expect(await api.peek<Row>('/todos')).toBeDefined()
+    expect(await api.peek<Row>('/todos/1')).toBeDefined()
+    for (const view of [list, one]) view.unmount()
+  })
+
   it('drops what the write did not: each query loads once', async () => {
     const { api, gets, id } = setup()
     const entry = plain()

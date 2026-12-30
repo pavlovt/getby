@@ -1010,15 +1010,17 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   }
 
   /**
-   * `except`: what another drop has dropped after the same change. The store drops all of `tags`.
+   * `except`: what another drop has dropped after the same change. What has one of these was asked
+   * for again since: its request stays, and the store is told to keep it.
    * `said` is what the event names, when the other drop took a part of it from the store already.
    */
   async function drop(tags: readonly string[], except?: readonly string[], said = tags): Promise<void> {
     if (said.length === 0) return
     events.begin()
     if (tags.length > 0) {
-      detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)))
-      await store.deleteTags(tags)
+      const spared = (of: readonly string[]) => except?.some((tag) => of.includes(tag))
+      detach((_, flight) => flight.tags.some((tag) => tags.includes(tag)) && !spared(flight.tags))
+      await store.deleteTags(tags, except)
     }
     events.emit(
       except?.length ? { type: 'invalidate', tags: said, except } : { type: 'invalidate', tags: said },

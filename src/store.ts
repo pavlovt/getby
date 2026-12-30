@@ -15,8 +15,12 @@ export interface Store {
   set(key: string, value: string, ttl: number, tags: readonly string[]): void | PromiseLike<void>
   /** Removes the entry, and makes the claims on the key worthless. */
   delete(key: string): void | PromiseLike<void>
-  /** Removes every entry with one of the tags, and makes the claims with one of them worthless. */
-  deleteTags(tags: readonly string[]): void | PromiseLike<void>
+  /**
+   * Removes every entry with one of the tags, and makes the claims with one of them worthless.
+   * `except`: not what has one of these too, which was loaded again after the same change. A store
+   * that does not read it removes that as well, and it is asked for once more.
+   */
+  deleteTags(tags: readonly string[], except?: readonly string[]): void | PromiseLike<void>
   /** Asked before a value is loaded. The value is stored with the function it returns. */
   claim(key: string, ttl: number, tags: readonly string[]): StoreFill | PromiseLike<StoreFill>
 }
@@ -72,8 +76,9 @@ export function memoryStore(options: { max?: number } = {}): Store {
       drop((claim) => claim.key === key)
       entries.delete(key)
     },
-    deleteTags(tags) {
-      const has = (of: { tags: readonly string[] }) => of.tags.some((tag) => tags.includes(tag))
+    deleteTags(tags, except) {
+      const has = ({ tags: of }: { tags: readonly string[] }) =>
+        of.some((tag) => tags.includes(tag)) && !except?.some((tag) => of.includes(tag))
       drop(has)
       for (const [key, entry] of entries) if (has(entry)) entries.delete(key)
     },

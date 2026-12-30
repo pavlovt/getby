@@ -36,6 +36,18 @@ describe('memoryStore', () => {
     expect(store.get('b')).toBeUndefined()
   })
 
+  it('keeps what has a tag of `except` too, the entry and the claim', async () => {
+    const store = memoryStore()
+    store.set('a', '1', 10_000, ['x'])
+    store.set('b', '2', 10_000, ['x', 'y'])
+    const fill = await store.claim('c', 10_000, ['x', 'y'])
+    const gone = await store.claim('d', 10_000, ['x'])
+    store.deleteTags(['x'], ['y'])
+    fill('3')
+    gone('4')
+    expect(['a', 'b', 'c', 'd'].map((key) => store.get(key))).toEqual([undefined, '2', '3', undefined])
+  })
+
   it('stores what was claimed', async () => {
     const store = memoryStore()
     const fill = await store.claim('a', 10_000, [])

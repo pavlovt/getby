@@ -52,5 +52,5 @@ const store: Store = {
 ```
 
 - `ttl` is in milliseconds.
-- `deleteTags` deletes every value that was stored with one of the tags.
+- `deleteTags` deletes every value that was stored with one of the tags. It gets a second argument, `except`, when a write and its event speak of the same change (see [Change streams](streams.md)): a value or a claim that has one of these tags too was loaded after the change and may stay. A store that does not read it deletes that as well, and the value is asked for once more.
 - `claim` is called before a request, and gives a function that stores its answer. When a `set`, a `delete` or a `deleteTags` for the key came in between, that function must store nothing: the answer was old before it arrived. Called without a value, it only ends the claim.
