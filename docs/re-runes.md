@@ -188,6 +188,8 @@ It is a resource in every way: `current`, `loading`, `error`, `set()`, `update()
 
 The options are in two places. What belongs to the call is in the call, as a query takes it: `query`, `headers`, `cache`, `retry`, `timeout`. What belongs to the resource is its second argument: `initial`, `keepPrevious`, `when`, `groups`, `max`, `refetchOnFocus`, `name`, `hydrate`.
 
+**What an answer depends on belongs in the call.** A resource keeps its answers by the call alone. A header that the client adds by itself is not part of it, also one that `cache.vary` names: torioki keeps an answer for each value, but a resource that already has one, as a resource of a module or of `keyed` has, shows it and asks for nothing. So a token that says whose answer it is goes in the `headers` of the call, read from `$state`, so that the resource follows it. When the visitor changes, call `clear()` too.
+
 ### A list that grows: pages
 
 `bind(api)` also gives `pages`: the [`pages` of re-runes](https://pavlovt.github.io/projects/re-runes/docs/resource/), for a list that shows more as you scroll. `next` gives the call of the page after the last one, or `undefined` at the end. It is given the last page, the first call, and the pages so far.
