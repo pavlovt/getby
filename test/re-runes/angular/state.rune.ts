@@ -46,3 +46,6 @@ export function makeList(api: Client) {
 export function makeBound(api: Client) {
   return bind(api).resource(() => path)
 }
+
+/** For the lists of pages: a test file that named the package would be compiled as a rune file. */
+export { keyed } from '@re-runes/angular/reactivity'

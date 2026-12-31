@@ -4,7 +4,7 @@
  * `@re-runes/vue`, or the builder of `@re-runes/angular`, reads `torioki/re-runes` as the entry of its
  * own framework, such as `torioki/re-runes/vue`, from version 0.19. So none of this runs in an app.
  */
-import type { BoundResource } from '@re-runes/core/runes/reactivity'
+import type { BoundPages, BoundResource } from '@re-runes/core/runes/reactivity'
 import type { Bind, CreateAction, CreateQuery, CreateStream, ResourceCall } from '../reactive.js'
 
 export type {
@@ -62,8 +62,8 @@ export const action: CreateAction = refused('action')
 export const stream: CreateStream = refused('stream')
 
 /**
- * The three above for one client, named once, and a `resource`:
- * `export const { query, action, stream, resource } = bind(api)` in a file that the apps share, and a
+ * The three above for one client, named once, a `resource` and `pages`:
+ * `export const { query, action, stream, resource, pages } = bind(api)` in a file that the apps share, and a
  * rune file writes `query(() => '/todos')`.
  */
-export const bind: Bind<unknown, BoundResource<ResourceCall>> = refused('bind')
+export const bind: Bind<unknown, BoundResource<ResourceCall>, BoundPages<ResourceCall>> = refused('bind')

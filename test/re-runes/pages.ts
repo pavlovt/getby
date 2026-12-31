@@ -1,0 +1,269 @@
+/**
+ * What the `pages` of `bind(api)` does in every `torioki/re-runes/*` entry: the `pages` of re-runes,
+ * a list that grows page by page, with torioki under it.
+ */
+import { describe, expect, it } from 'vitest'
+import { type Client, createClient } from '../../src/index.js'
+import type { ResourceCall } from '../../src/reactive.js'
+import type { Tools } from './resource.js'
+
+interface Page {
+  items: string[]
+  next?: number
+}
+
+/** What is used here of the list that re-runes gives. */
+interface Listed {
+  readonly current: Page[] | undefined
+  readonly loading: boolean
+  readonly loadingMore: boolean
+  readonly hasMore: boolean
+  readonly error: unknown
+  more(): Promise<void>
+  load(): Promise<Page[] | undefined>
+}
+
+type Pages = (
+  source: () => ResourceCall | null | undefined | false,
+  options: {
+    next(last: Page, first: ResourceCall, pages: readonly Page[]): ResourceCall | undefined
+    [name: string]: unknown
+  },
+) => Listed
+
+/** What is used here of `keyed` of re-runes. */
+type Keyed = (make: (key: string) => Listed) => { of(key: string): Listed }
+
+/** A search of three pages by `POST`, with the cursor in the body, that logs the cursors it was asked for. */
+function site() {
+  const asked: (string | number)[] = []
+  /** How often each page was changed on the server. */
+  const version: Record<number, number> = { 1: 0, 2: 0, 3: 0 }
+  const api = createClient({
+    baseURL: 'http://test',
+    fetch: async (request: Request) => {
+      const path = new URL(request.url).pathname
+      if (path !== '/search') return Response.json({})
+      const { word, cursor = 1 } = (await request.json()) as { word: string; cursor?: number }
+      asked.push(word === 'a' ? cursor : `${word}${cursor}`)
+      return Response.json({
+        items: [`${word}${cursor}.${version[cursor]}`],
+        ...(cursor < 3 && { next: cursor + 1 }),
+      })
+    },
+  })
+  return { api, asked, version }
+}
+
+const search = (word: string, cursor?: number) => ({
+  url: '/search',
+  method: 'POST' as const,
+  body: { word, ...(cursor && { cursor }) },
+  cache: { staleTime: 60_000, tags: [`page:${cursor ?? 1}`] },
+})
+
+/** The cursor of this API goes in the body, and each page has a tag of its own. */
+const CURSOR = {
+  next: (last: Page, first: ResourceCall) =>
+    last.next === undefined
+      ? undefined
+      : search(((first as { body: unknown }).body as { word: string }).word, last.next),
+}
+
+export function pagesContract(
+  name: string,
+  bind: (api: Client) => { pages: unknown },
+  keyed: unknown,
+  tools: Tools,
+) {
+  const { watch, settle } = tools
+  const make = () => {
+    const made = site()
+    return { ...made, pages: bind(made.api).pages as Pages }
+  }
+  const items = (list: Listed) => list.current?.flatMap((page) => page.items)
+  /** Waits until the list shows this: several requests one after another take longer than one `settle()`. */
+  const shows = async (list: Listed, expected: string[]) => {
+    for (let turn = 0; turn < 40 && String(items(list)) !== String(expected); turn++) await settle()
+    expect(items(list)).toEqual(expected)
+  }
+  /** A list that is read, with its first `count` pages. */
+  const opened = async (pages: Pages, count: number) => {
+    const list = pages(() => search('a'), CURSOR)
+    const stop = watch(() => void [list.current, list.hasMore, list.loadingMore])
+    for (let turn = 0; turn < 40 && !list.current; turn++) await settle()
+    for (let page = 1; page < count; page++) await list.more()
+    await settle()
+    return { list, stop }
+  }
+
+  describe(`pages of bind(api), of ${name}`, () => {
+    it('asks for the next page alone, and torioki keeps each page under its own key', async () => {
+      const { api, pages, asked } = make()
+      const { list, stop } = await opened(pages, 1)
+      expect([items(list), list.hasMore]).toEqual([['a1.0'], true])
+      const more = list.more()
+      expect(list.loadingMore).toBe(true)
+      await more
+      expect(asked).toEqual([1, 2])
+      expect([items(list), list.hasMore, list.loadingMore]).toEqual([['a1.0', 'a2.0'], true, false])
+      await list.more()
+      await list.more()
+      expect(asked).toEqual([1, 2, 3])
+      expect([items(list), list.hasMore]).toEqual([['a1.0', 'a2.0', 'a3.0'], false])
+      const keys = await Promise.all(
+        [undefined, 2, 3].map(async (cursor) => {
+          const { url, ...rest } = search('a', cursor)
+          return (await api.where(url, rest)).key
+        }),
+      )
+      expect(new Set(keys).size).toBe(3)
+      // So another list of the same calls asks the server for nothing.
+      const other = await opened(pages, 3)
+      expect(items(other.list)).toEqual(['a1.0', 'a2.0', 'a3.0'])
+      expect(asked).toEqual([1, 2, 3])
+      other.stop()
+      stop()
+    })
+
+    it('asks again for the pages that are shown when a write drops a tag of one, in order and once', async () => {
+      const { api, pages, asked, version } = make()
+      const { list, stop } = await opened(pages, 2)
+      const sent: unknown[] = []
+      const send = api.send
+      Object.defineProperty(api, 'send', {
+        value: (call: { body: { cursor?: number } }, ...rest: never[]) => {
+          sent.push(call.body.cursor ?? 1)
+          return (send as (...given: unknown[]) => unknown)(call, ...rest)
+        },
+      })
+      version[2] = 1
+      await api.invalidate({ tags: ['page:2'] })
+      await shows(list, ['a1.0', 'a2.1'])
+      expect(sent).toEqual([1, 2])
+      // torioki still keeps the first page, so the server is asked for the second alone.
+      expect(asked).toEqual([1, 2, 2])
+      await api.invalidate({ tags: ['page:3'] })
+      await settle()
+      expect(sent).toEqual([1, 2])
+      stop()
+    })
+
+    it('sees at the next reader a drop that came while nobody read', async () => {
+      const { api, pages, version } = make()
+      const { list, stop } = await opened(pages, 2)
+      stop()
+      await settle()
+      version[2] = 1
+      await api.invalidate({ tags: ['page:2'] })
+      const again = watch(() => void list.current)
+      await shows(list, ['a1.0', 'a2.1'])
+      again()
+    })
+
+    it('puts an answer that was stored anew in the place of its page, and asks for nothing', async () => {
+      const { api, pages, asked } = make()
+      const { list, stop } = await opened(pages, 3)
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      await shows(list, ['a1.0', 'written', 'a3.0'])
+      expect(asked).toEqual([1, 2, 3])
+      stop()
+    })
+
+    it('finds the page also where `next` counts the pages so far', async () => {
+      const { api, pages, asked } = make()
+      const list = pages(() => search('a'), {
+        next: (_last, _first, all) => (all.length < 3 ? search('a', all.length + 1) : undefined),
+      })
+      const stop = watch(() => void list.current)
+      await shows(list, ['a1.0'])
+      await list.more()
+      await list.more()
+      const { url, ...call } = search('a', 3)
+      await api.set(url, { items: ['written'] }, call)
+      await shows(list, ['a1.0', 'a2.0', 'written'])
+      expect([list.hasMore, asked]).toEqual([false, [1, 2, 3]])
+      stop()
+    })
+
+    it('has the new page also when a write drops the list while `more()` runs', async () => {
+      const { api, pages, version } = make()
+      const { list, stop } = await opened(pages, 1)
+      const more = list.more()
+      version[1] = version[2] = 1
+      await api.invalidate('/search')
+      await more
+      await shows(list, ['a1.1', 'a2.1'])
+      stop()
+    })
+
+    it('does not make two lists of the same calls ask each other', async () => {
+      const { api, pages, asked, version } = make()
+      const first = await opened(pages, 2)
+      const second = await opened(pages, 2)
+      expect(asked).toEqual([1, 2])
+      version[1] = version[2] = 1
+      await api.invalidate('/search')
+      await shows(first.list, ['a1.1', 'a2.1'])
+      await shows(second.list, ['a1.1', 'a2.1'])
+      expect(asked.length).toBeLessThanOrEqual(6)
+      const now = asked.length
+      for (let turn = 0; turn < 4; turn++) await settle()
+      expect(asked.length).toBe(now)
+      first.stop()
+      second.stop()
+    })
+
+    it('goes on from the pages of a server, and hears of each of them', async () => {
+      const { api, pages, asked, version } = make()
+      const list = pages(() => search('a'), {
+        ...CURSOR,
+        staleTime: 60_000,
+        hydrate: {
+          key: keyOf(search('a')),
+          data: [
+            { items: ['s1'], next: 2 },
+            { items: ['s2'], next: 3 },
+          ],
+        },
+      })
+      const stop = watch(() => void [list.current, list.hasMore])
+      await settle()
+      expect([items(list), list.hasMore, asked]).toEqual([['s1', 's2'], true, []])
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      await shows(list, ['s1', 'written'])
+      expect(asked).toEqual([])
+      await api.invalidate({ tags: ['page:3'] })
+      await settle()
+      expect(asked).toEqual([])
+      await list.more()
+      expect([items(list), asked]).toEqual([['s1', 'written', 'a3.0'], [3]])
+      version[2] = 1
+      await api.invalidate({ tags: ['page:2'] })
+      await shows(list, ['a1.0', 'a2.1', 'a3.0'])
+      stop()
+    })
+
+    it('reads to the end with `all`, one list for each key of `keyed`, each with its own answer', async () => {
+      const { pages, asked } = make()
+      const found = (keyed as Keyed)((word) => pages(() => search(word), { ...CURSOR, all: true }))
+      const lists = await Promise.all(['a', 'b'].map((word) => found.of(word).load()))
+      expect(lists.map((list) => list?.flatMap((page) => page.items))).toEqual([
+        ['a1.0', 'a2.0', 'a3.0'],
+        ['b1.0', 'b2.0', 'b3.0'],
+      ])
+      expect([...asked].map(String).sort()).toEqual(['1', '2', '3', 'b1', 'b2', 'b3'])
+    })
+  })
+}
+
+/** The key that re-runes gives a call: its JSON, with the properties in order. */
+function keyOf(value: unknown): string {
+  return JSON.stringify(value, (_, one) =>
+    one && typeof one === 'object' && !Array.isArray(one)
+      ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : one,
+  )
+}

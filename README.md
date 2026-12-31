@@ -288,7 +288,7 @@ export default async function Page() {
 
 `torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()`, `action()` and
 `stream()` for rune files: a source reads `$state`, and a component renders again with it. `bind(api)` gives
-them for one client, so that a rune file names none, and a `resource`: the
+them for one client, so that a rune file names none, `pages` for a list that grows, and a `resource`: the
 [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md) of re-runes with no fetcher,
 which shows a write through the client with no `refetch()`
 ([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)). A rune file that is written once for all
@@ -327,9 +327,9 @@ There are no dependencies.
 | `torioki/browser` | 4.2 kB |
 | `torioki/svelte` | 6.4 kB |
 | `torioki/re-runes` | 0.3 kB |
-| `torioki/re-runes/react` | 7.2 kB |
-| `torioki/re-runes/vue` | 7.2 kB |
-| `torioki/re-runes/angular` | 7.2 kB |
+| `torioki/re-runes/react` | 7.6 kB |
+| `torioki/re-runes/vue` | 7.6 kB |
+| `torioki/re-runes/angular` | 7.6 kB |
 | `torioki/sveltekit` | 16.3 kB |
 | `torioki/react` | 7.5 kB |
 | `torioki/vue` | 7.8 kB |
@@ -352,7 +352,7 @@ There are no dependencies.
 - On Cloudflare Workers a client shared between requests keeps its cache, and calls that run together
   share one request, which belongs to the visitor who started it. Make the client in the request where
   that matters.
-- Not there yet: record and replay, checking answers against a schema, infinite queries, devtools.
+- Not there yet: record and replay, checking answers against a schema, infinite queries outside re-runes, devtools.
 
 ## Security and versions
 

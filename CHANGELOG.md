@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Changed:** the three entries of re-runes need `@re-runes/react`, `@re-runes/vue` or `@re-runes/angular` 0.20.0 or later, which has `bindPages`. 0.17 to 0.19 no longer do. **What to do:** update the re-runes package with torioki.
+- `bind(api)` of `torioki/re-runes/*` gives `pages`: a list that grows page by page with `more()`, `hasMore` and `loadingMore`, where `next` gives the call of the next page. A write that drops one of its pages has the pages that are shown asked for again in order, and an answer that is stored for one page takes its place. See [re-runes](docs/re-runes.md#a-list-that-grows-pages).
 - **Fixed:** with `writeId`, an event that comes before the answer of its write no longer makes the client lose what it asked for after the event, where the write drops a wider path than the event names, such as `/projects` against `/projects/7`. The queries showed the new answers, but the store did not keep them, so the next visit asked for them again. `deleteTags` of a `Store` now gets a second argument, `except`: not to remove what has one of these tags too. `memoryStore`, the default, reads it. `indexedDBStore` and a store that does not read it ask once more, as before.
 
 ## 0.31.1

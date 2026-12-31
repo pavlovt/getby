@@ -2,7 +2,13 @@
  * torioki for the rune files of Vue, through `@re-runes/vue`: `query`, `action` and `stream`, made with its
  * `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
-import { type BoundResource, bindResource, createSubscriber } from '@re-runes/vue/reactivity'
+import {
+  type BoundPages,
+  type BoundResource,
+  bindPages,
+  bindResource,
+  createSubscriber,
+} from '@re-runes/vue/reactivity'
 import { getCurrentScope, onScopeDispose } from 'vue'
 import {
   type CreateStream,
@@ -79,4 +85,5 @@ export const bind = createBind(
   action,
   stream,
   createResource<BoundResource<ResourceCall>>(bindResource, SERVER),
+  createResource<BoundPages<ResourceCall>>(bindPages, SERVER, true),
 )

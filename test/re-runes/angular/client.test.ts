@@ -23,8 +23,9 @@ import {
 } from '../../contract.js'
 import { application, component, mount } from '../../support/angular.js'
 import { either } from '../bound.js'
-import { resourceContract } from '../resource.js'
-import { chosen, makeBound, makeList, makeShared, page, shared, state } from './state.rune.js'
+import { pagesContract } from '../pages.js'
+import { resourceContract, type Tools } from '../resource.js'
+import { chosen, keyed, makeBound, makeList, makeShared, page, shared, state } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
 
@@ -189,7 +190,7 @@ describe('stream of torioki/re-runes/angular', () => {
   })
 })
 
-resourceContract('torioki/re-runes/angular', own.bind, {
+const tools: Tools = {
   forEver: true,
   state<V>(value: V) {
     const held = state(value)
@@ -216,4 +217,7 @@ resourceContract('torioki/re-runes/angular', own.bind, {
       app.tick()
     }
   },
-})
+}
+
+resourceContract('torioki/re-runes/angular', own.bind, tools)
+pagesContract('torioki/re-runes/angular', own.bind, keyed, tools)

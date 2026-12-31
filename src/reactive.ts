@@ -1985,8 +1985,13 @@ export interface BoundStream<More = unknown> {
  */
 export type ResourceCall = string | QueryCall
 
-/** What `bind(api)` gives: the `query`, `action`, `stream` and `resource` of the entry, of that client. */
-export interface Bound<A extends Client | TypedClient<any>, More = unknown, Resource = unknown> {
+/** What `bind(api)` gives: the `query`, `action`, `stream`, `resource` and `pages` of the entry, of that client. */
+export interface Bound<
+  A extends Client | TypedClient<any>,
+  More = unknown,
+  Resource = unknown,
+  Pages = unknown,
+> {
   /** `query(() => '/todos')`: as `query(api, () => '/todos')` of the entry. */
   query: BoundQuery<A, More>
   /** `action((title: string) => api.post('/todos', { title }))`: as `action(api, …)` of the entry. */
@@ -1999,26 +2004,34 @@ export interface Bound<A extends Client | TypedClient<any>, More = unknown, Reso
    * client that drops it has it asked for again.
    */
   resource: Resource
+  /**
+   * `pages<TodoPage>(() => '/todos', { next: (last) => last.next })`: the `pages` of re-runes with no
+   * fetcher, a list that grows with `more()`. `next` gives the call of the page after `last`, or
+   * `undefined` at the end. A write that drops one of its pages has the pages asked for again.
+   */
+  pages: Pages
 }
 
-/** The `bind` of an entry: `export const { query, action, stream, resource } = bind(api)`. */
-export type Bind<More = unknown, Resource = unknown> = <A extends Client | TypedClient<any>>(
+/** The `bind` of an entry: `export const { query, action, stream, resource, pages } = bind(api)`. */
+export type Bind<More = unknown, Resource = unknown, Pages = unknown> = <A extends Client | TypedClient<any>>(
   api: A,
-) => Bound<A, More, Resource>
+) => Bound<A, More, Resource, Pages>
 
 /**
  * Makes `bind` for an entry, of its `query`, `action` and `stream`. What it gives is made once for
  * a client, so that a file exports it and the rune files of an app name no client.
  */
-export function createBind<More = unknown, Resource = unknown>(
+export function createBind<More = unknown, Resource = unknown, Pages = unknown>(
   query: CreateQuery<More>,
   action: CreateAction,
   stream: CreateStream<More>,
   resource: (api: Client) => Resource,
-): Bind<More, Resource> {
+  pages: (api: Client) => Pages,
+): Bind<More, Resource, Pages> {
   type Loosely = (...given: unknown[]) => never
   return (api) => ({
     resource: resource(api as Client),
+    pages: pages(api as Client),
     query: ((...given: unknown[]) => (query as Loosely)(api, ...given)) as BoundQuery<typeof api, More>,
     action: (write) => action(api, write),
     stream: ((...given: unknown[]) => (stream as Loosely)(api, ...given)) as BoundStream<More>,

@@ -23,7 +23,13 @@ interface Made<T> {
   dehydrate(): unknown
 }
 
-type Bind = (api: Client) => { resource: unknown }
+interface Paged extends Made<Mine[]> {
+  readonly hasMore: boolean
+  readonly loadingMore: boolean
+  more(): Promise<void>
+}
+
+type Bind = (api: Client) => { resource: unknown; pages: unknown }
 
 export function onServer(name: string, entry: { query: CreateQuery; action: CreateAction; bind: Bind }) {
   const { query, action } = entry
@@ -178,6 +184,35 @@ export function onServer(name: string, entry: { query: CreateQuery; action: Crea
       expect(answers).toEqual([{ of: 'ann' }, { of: 'bob' }])
       expect([mine.current, mine.dehydrate()]).toEqual([undefined, undefined])
       expect(await visitor.run('cid', () => mine.load())).toEqual({ of: 'cid' })
+    })
+
+    it('gives a list of pages to the one who asked, and shows no visitor what another one loaded', async () => {
+      const { api, state } = site()
+      const pages = entry.bind(api).pages as (source: () => ResourceCall | null, options: object) => Paged
+      let left = 2
+      const options = {
+        initial: [{ of: 'nobody' }],
+        next: () => (left-- > 0 ? `/me?left=${left}` : undefined),
+      }
+      const mine = pages(() => '/me', options)
+      const shown = () => [mine.current, mine.error, mine.loadingMore, mine.dehydrate()]
+      const FIRST = [[{ of: 'nobody' }], undefined, false, undefined]
+      expect(await mine.load()).toEqual([{ of: 'ann' }])
+      expect(shown()).toEqual(FIRST)
+      expect(state.asked).toBe(1)
+      mine.set([{ of: 'ann' }])
+      await mine.more()
+      expect(shown()).toEqual(FIRST)
+      state.visitor = 'bob'
+      left = 2
+      expect(await pages(() => '/me', { ...options, all: true }).load()).toEqual(Array(3).fill({ of: 'bob' }))
+      expect(await pages(() => null, options).load()).toBeUndefined()
+      // Whether there is more is said of what is shown, which is the same for everybody.
+      const ends = pages(() => '/me', { next: (last: Mine) => (last.of === 'ann' ? '/me?2' : undefined) })
+      state.visitor = 'ann'
+      ends.set([{ of: 'ann' }])
+      await ends.load()
+      expect([ends.current, ends.hasMore]).toEqual([undefined, false])
     })
 
     it('with a client of one visitor, is the resource of re-runes: `load()` keeps the answer for the page', async () => {

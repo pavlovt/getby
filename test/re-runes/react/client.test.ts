@@ -1,5 +1,6 @@
 import '../page.js'
 import { useFactory } from '@re-runes/react'
+import { keyed } from '@re-runes/react/reactivity'
 import { createElement, type FunctionComponent, StrictMode } from 'react'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
@@ -24,7 +25,8 @@ import {
 } from '../../contract.js'
 import { complaints, render } from '../../support/react.js'
 import { either } from '../bound.js'
-import { resourceContract } from '../resource.js'
+import { pagesContract } from '../pages.js'
+import { resourceContract, type Tools } from '../resource.js'
 import { chosen, follow, kept, makeKept, makeShared, shared, state, watch } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
@@ -271,8 +273,11 @@ describe('resource of bind(api), of torioki/re-runes/react', () => {
   })
 })
 
-resourceContract('torioki/re-runes/react', own.bind, {
+const tools: Tools = {
   state,
   watch: follow,
   settle: () => new Promise<void>((resolve) => setTimeout(resolve, 15)),
-})
+}
+
+resourceContract('torioki/re-runes/react', own.bind, tools)
+pagesContract('torioki/re-runes/react', own.bind, keyed, tools)

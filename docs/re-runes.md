@@ -6,9 +6,9 @@
 
 | Framework | Import from | With |
 |---|---|---|
-| React 19 | `torioki/re-runes/react` | `@re-runes/react` 0.17 or later |
-| Vue | `torioki/re-runes/vue` | `@re-runes/vue` 0.17 or later |
-| Angular | `torioki/re-runes/angular` | `@re-runes/angular` 0.17 or later |
+| React 19 | `torioki/re-runes/react` | `@re-runes/react` 0.20 or later |
+| Vue | `torioki/re-runes/vue` | `@re-runes/vue` 0.20 or later |
+| Angular | `torioki/re-runes/angular` | `@re-runes/angular` 0.20 or later |
 
 They are the `query`, `action` and `stream` of [`torioki/svelte`](svelte.md). Name the client once, in a file of the app: `bind(api)` gives the three for that client, and a [`resource`](#resource-bound-to-the-client).
 
@@ -187,6 +187,39 @@ It is a resource in every way: `current`, `loading`, `error`, `set()`, `update()
 - **The rest of the client**: parsing, errors with a `status`, retries, time limits, requests that are shared, and a cache that survives a reload when the client has one.
 
 The options are in two places. What belongs to the call is in the call, as a query takes it: `query`, `headers`, `cache`, `retry`, `timeout`. What belongs to the resource is its second argument: `initial`, `keepPrevious`, `when`, `groups`, `max`, `refetchOnFocus`, `name`, `hydrate`.
+
+### A list that grows: pages
+
+`bind(api)` also gives `pages`: the [`pages` of re-runes](https://pavlovt.github.io/projects/re-runes/docs/resource/), for a list that shows more as you scroll. `next` gives the call of the page after the last one, or `undefined` at the end. It is given the last page, the first call, and the pages so far.
+
+```ts file=feed.rune.ts
+import { bind, type ResourceCall } from 'torioki/re-runes/react'
+import { api } from './api.ts'
+
+const { pages } = bind(api)
+
+interface TodoPage {
+  items: Todo[]
+  nextCursor?: string
+}
+
+export const feed = pages<TodoPage>(() => ({ url: '/todos/feed', query: { limit: 20 } }), {
+  next: (last, first): ResourceCall | undefined => {
+    if (!last.nextCursor) return undefined
+    const call = typeof first === 'string' ? { url: first } : first
+    return { ...call, query: { ...call.query, cursor: last.nextCursor } }
+  },
+})
+```
+
+`feed.current` is the pages so far, `feed.more()` asks for the next, `feed.hasMore` says whether there is one, and `feed.loadingMore` that it is on its way. With `all: true` every request reads to the end. In a file of the app, name it with the others: `export const { query, action, stream, resource, pages } = bind(api)`.
+
+- **Each page is a call of its own** in torioki, with its own key and tags. A call that is a `POST` with the cursor in its body needs `cache: true` or cache options to be kept, as every `POST` does.
+- **A drop of one page has every page that is shown asked for again**, in order, since the cursor of a page comes from the one before it. The pages that were not dropped come from torioki's cache while the `staleTime` of their call holds.
+- **An answer that is stored for one page** by `api.set`, a query or another list takes the place of that page, with no request.
+- **On a server** it is as [the resource](#a-resource-on-a-server): with a client that visitors share, `load()` gives the first page (or all of them with `all`) to the one who asked, and nothing is kept.
+
+For one resource or list for each id, wrap it in `keyed` of re-runes: `keyed((id: string) => resource<User>(() => `/users/${id}`))`.
 
 ### resource or query
 
