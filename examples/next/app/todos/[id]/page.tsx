@@ -1,5 +1,5 @@
-import { notFound } from 'next/navigation'
 import { Hydrate } from 'getby.js/react'
+import { notFound } from 'next/navigation'
 import { optional } from '../../../lib/api.ts'
 import { serverApi } from '../../../lib/server.ts'
 import { TodoPage } from '../../pages.tsx'

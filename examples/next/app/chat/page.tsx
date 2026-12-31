@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
-import { useState } from 'react'
 import { readEvents } from 'getby.js'
 import { useStream } from 'getby.js/react'
+import Link from 'next/link'
+import { useState } from 'react'
 import { api } from '../../lib/api.ts'
 
 export default function ChatPage() {

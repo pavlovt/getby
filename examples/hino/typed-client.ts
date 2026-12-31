@@ -5,10 +5,10 @@
  */
 import assert from 'node:assert/strict'
 import { buildApp, SessionController, TodoController } from 'example-api'
-import { createClient as createTypedClient } from 'hinojs/client'
-import { createClientManifest } from 'hinojs/client/manifest'
 import { createClient } from 'getby.js'
 import { createQuery } from 'getby.js/reactive'
+import { createClient as createTypedClient } from 'hinojs/client'
+import { createClientManifest } from 'hinojs/client/manifest'
 
 const app = await buildApp()
 const controllers = { session: SessionController, todos: TodoController }

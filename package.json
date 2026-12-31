@@ -33,7 +33,7 @@
   },
   "sideEffects": false,
   "bin": {
-    "getby.js": "./bin/torioki.mjs"
+    "torioki": "./bin/torioki.mjs"
   },
   "files": [
     "bin",

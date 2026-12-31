@@ -100,7 +100,7 @@ async function next(transaction: IDBTransaction): Promise<number> {
  * the browser, so empty it when the visitor signs out, with `api.invalidate()`. Where there is no
  * IndexedDB, such as on a server, it keeps nothing.
  */
-export function indexedDBStore({ name = 'getby.js', max = 500 }: IndexedDBStoreOptions = {}): BrowserStore {
+export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOptions = {}): BrowserStore {
   if (!(max >= 1)) {
     throw new Error(`torioki: indexedDBStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
   }
@@ -574,7 +574,7 @@ export interface SyncTabsOptions {
  */
 export function syncTabs(
   api: Client | TypedClient<any>,
-  { channel = 'getby.js' }: SyncTabsOptions = {},
+  { channel = 'torioki' }: SyncTabsOptions = {},
 ): () => void {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return () => {}
   const tabs = new BroadcastChannel(channel)

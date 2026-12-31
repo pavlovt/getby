@@ -112,7 +112,7 @@ export interface PluginOptions {
 /** The plugin for `given`, the file of the app: the module writes the call. */
 export function toriokiPlugin(given: ToriokiApp, options: PluginOptions = {}): Plugin {
   return defineNuxtPlugin({
-    name: 'getby.js',
+    name: 'torioki',
     setup(nuxtApp) {
       // What Nuxt says, and not what the globals look like: a server may define `window` and `document`.
       const onServer =

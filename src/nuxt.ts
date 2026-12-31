@@ -29,7 +29,7 @@ export interface ModuleOptions {
 
 /** The module for `modules` of `nuxt.config`. */
 const torioki: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
-  meta: { name: 'getby.js', configKey: 'getby.js', compatibility: { nuxt: '>=4.0.0' } },
+  meta: { name: 'torioki', configKey: 'torioki', compatibility: { nuxt: '>=4.0.0' } },
   defaults: { client: '~/torioki', status: false, cookies: true },
   async setup(options, nuxt) {
     // The package is built for the app's bundler: its imports of `nuxt/app` are of the app.

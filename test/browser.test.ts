@@ -30,7 +30,7 @@ function connections() {
 }
 
 /** What lies in the database, by a connection of its own. */
-async function names(of: 'marks' | 'entries', name = 'getby.js'): Promise<IDBValidKey[]> {
+async function names(of: 'marks' | 'entries', name = 'torioki'): Promise<IDBValidKey[]> {
   const result = <T>(request: IDBRequest<T>) =>
     new Promise<T>((resolve) => {
       request.onsuccess = () => resolve(request.result)
@@ -125,7 +125,7 @@ describe('indexedDBStore', () => {
     const store = indexedDBStore()
     await store.set('k', 'v', minute, [])
     await new Promise((resolve) => {
-      indexedDB.deleteDatabase('getby.js').onsuccess = resolve
+      indexedDB.deleteDatabase('torioki').onsuccess = resolve
     })
     expect(await store.get('k')).toBeUndefined()
     await store.set('k', 'w', minute, [])
@@ -333,7 +333,7 @@ describe('syncTabs', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const stop = syncTabs({ subscribe: () => () => {} } as never, { channel: name })
     const other = new BroadcastChannel(name)
-    other.postMessage(['getby.js'])
+    other.postMessage(['torioki'])
     await settle()
     expect(errors).toHaveBeenCalled()
     other.close()

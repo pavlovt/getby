@@ -240,7 +240,7 @@ ${sample('svelte', 'todos.svelte.ts')}${sample('svelte', 'Todos.svelte')}
 
 const written = new Map()
 function write(file, text) {
-  const path = join(site, 'projects', 'getby.js', file)
+  const path = join(site, 'projects', 'torioki', file)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, text)
   written.set(path, text)
@@ -248,7 +248,7 @@ function write(file, text) {
 
 write('index.html', landing())
 // The banner of the README, which the landing page shows.
-copyFileSync(join(repo, 'docs/banner.png'), join(site, 'projects', 'getby.js', 'banner.png'))
+copyFileSync(join(repo, 'docs/banner.png'), join(site, 'projects', 'torioki', 'banner.png'))
 write('docs/index.html', docsPage('README'))
 write('docs/README.md', markdownOf('README'))
 for (const { name } of pages) {
@@ -292,4 +292,4 @@ const unlisted = [...written.keys()]
   .map((file) => `${ORIGIN}${relative(site, dirname(file)).replaceAll('\\', '/')}/`)
   .filter((url) => !sitemap.includes(`<loc>${url}</loc>`))
 if (unlisted.length) console.warn(`not in sitemap.xml of the site:\n${unlisted.join('\n')}`)
-console.log(`${written.size} files in ${join(site, 'projects', 'getby.js')}, no broken links`)
+console.log(`${written.size} files in ${join(site, 'projects', 'torioki')}, no broken links`)

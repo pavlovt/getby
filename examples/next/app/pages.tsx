@@ -1,10 +1,10 @@
 'use client'
 
+import { followChanges } from 'getby.js/browser'
+import { useAction, useQuery } from 'getby.js/react'
 import Link from 'next/link'
 /** The two pages of a visitor who is signed in. */
 import { useEffect, useState } from 'react'
-import { followChanges } from 'getby.js/browser'
-import { useAction, useQuery } from 'getby.js/react'
 import { api, type Todo } from '../lib/api.ts'
 
 export function ListPage() {

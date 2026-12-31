@@ -54,7 +54,7 @@ They go in `cache`, on the client or on a call. The call's option is used in pla
 | `key` | none | A function `(request) => string` in place of the built-in key. A call for which it gives nothing is not cached. |
 | `store` | memory | Where answers are kept. Client only. See [Stores](stores.md). |
 | `shared` | `true` outside a browser | Whether the store is read for more than one user. Client only. |
-| `namespace` | `'getby.js'` | Begins every key. Client only. |
+| `namespace` | `'torioki'` | Begins every key. Client only. |
 | `maxBodySize` | `2_000_000` | A longer text is not kept, nor read whole. In characters. Client only. |
 
 If the answer depends on a header, name the header in `vary`, and each value of it has an answer of its own:

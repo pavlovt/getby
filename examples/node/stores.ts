@@ -1,7 +1,7 @@
 /** A store is any object with these five functions. The stores of `hinojs/cache` are such. */
 import assert from 'node:assert/strict'
-import { memoryStore as hinoStore } from 'hinojs/cache'
 import { createClient, memoryStore, type Store } from 'getby.js'
+import { memoryStore as hinoStore } from 'hinojs/cache'
 import { baseURL, fakeServer } from './server.ts'
 
 const server = fakeServer(() => Response.json(1))

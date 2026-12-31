@@ -1,7 +1,7 @@
 /** OpenAI's SDK with torioki under it: its `fetch` is a wrapper of one line. */
 import assert from 'node:assert/strict'
-import OpenAI from 'openai'
 import { createClient } from 'getby.js'
+import OpenAI from 'openai'
 import { fakeModel } from '../model/model.ts'
 
 const model = fakeModel()

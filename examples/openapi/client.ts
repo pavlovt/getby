@@ -7,8 +7,8 @@
  */
 import assert from 'node:assert/strict'
 import { buildApp } from 'example-api'
-import createTypedClient from 'openapi-fetch'
 import { createClient } from 'getby.js'
+import createTypedClient from 'openapi-fetch'
 import type { paths } from './schema.d.ts'
 
 const app = await buildApp()

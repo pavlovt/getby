@@ -742,7 +742,7 @@ describe('step 6: one request per key', () => {
     expect(key).toBe((await api.keyOf('/users/7?x=1', { cache: { tags: ['reports'] } }))!.key)
     expect(ttl).toBe(5000)
     expect(tags).toEqual([
-      'getby.js',
+      'torioki',
       'torioki:under:http://test',
       'torioki:under:http://test/users',
       'torioki:under:http://test/users/7',
@@ -1335,7 +1335,7 @@ describe('tags and dropping', () => {
     expect(events).toEqual([
       { type: 'invalidate', tags: ['torioki:under:http://test/users'] },
       { type: 'invalidate', tags: ['torioki:exact:http://test/a', 'torioki:tag:t'] },
-      { type: 'invalidate', tags: ['getby.js'] },
+      { type: 'invalidate', tags: ['torioki'] },
     ])
   })
 

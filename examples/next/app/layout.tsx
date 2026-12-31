@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
 import { Hydrate } from 'getby.js/react'
+import type { ReactNode } from 'react'
 import { optional } from '../lib/api.ts'
 import { serverApi } from '../lib/server.ts'
 import { Providers } from './providers.tsx'

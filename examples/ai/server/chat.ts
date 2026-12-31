@@ -3,11 +3,12 @@
  * streams, a summary that is kept for everyone, and an advice that is kept for each user. The key
  * of the model stays on the server, and a page calls these routes. `examples/api` mounts them.
  */
+
+import { createClient, readEvents, ToriokiError } from 'getby.js'
 import { Controller, Get, type Input, Post, Sse, ssePing, TooManyRequestsException } from 'hinojs'
 import { memoryStore } from 'hinojs/cache'
 import { ApiExcludeController } from 'hinojs/openapi'
 import type { Context } from 'hono'
-import { createClient, readEvents, ToriokiError } from 'getby.js'
 import { z } from 'zod'
 import { Caller } from '../../api/src/caller.ts'
 import { type Completion, fakeModel } from '../model/model.ts'

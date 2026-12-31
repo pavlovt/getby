@@ -141,6 +141,9 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       hinojs:
         specifier: ^0.62.0
         version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
@@ -150,9 +153,6 @@ importers:
       openai:
         specifier: ^7.82.1
         version: 7.82.1(undici@8.13.1)(ws@8.23.1)(zod@4.6.7)
-      torioki:
-        specifier: workspace:*
-        version: link:../..
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -180,12 +180,12 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
-      torioki:
-        specifier: workspace:*
-        version: link:../..
       tslib:
         specifier: ^2.8.1
         version: 2.9.1
@@ -214,15 +214,15 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.3
         version: 1.32.3(supports-color@10.2.2)(zod@4.6.7)
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       hinojs:
         specifier: ^0.62.0
         version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
-      torioki:
-        specifier: workspace:*
-        version: link:../..
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -232,19 +232,19 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       hinojs:
         specifier: ^0.62.0
         version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
-      torioki:
-        specifier: workspace:*
-        version: link:../..
 
   examples/live:
     dependencies:
       example-api:
         specifier: workspace:*
         version: link:../api
-      torioki:
+      getby.js:
         specifier: workspace:*
         version: link:../..
     devDependencies:
@@ -260,6 +260,9 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       next:
         specifier: ^16.5.3
         version: 16.5.3(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2)
@@ -269,9 +272,6 @@ importers:
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
-      torioki:
-        specifier: workspace:*
-        version: link:../..
     devDependencies:
       '@types/node':
         specifier: ^26.6.12
@@ -288,27 +288,27 @@ importers:
 
   examples/node:
     dependencies:
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       hinojs:
         specifier: ^0.62.0
         version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
-      torioki:
-        specifier: workspace:*
-        version: link:../..
 
   examples/nuxt:
     dependencies:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       nuxt:
         specifier: ^4.7.1
         version: 4.7.1(@babel/plugin-syntax-jsx@7.29.17(@babel/core@7.29.21(supports-color@10.2.2)))(@babel/plugin-syntax-typescript@7.29.17(@babel/core@7.29.21(supports-color@10.2.2)))(@biomejs/biome@2.6.12)(@oxc-project/types@0.164.0)(@parcel/watcher@2.6.0)(@types/node@26.6.12)(@vue/compiler-sfc@3.5.48)(acorn@8.19.2)(bare-buffer@3.7.4)(confbox@0.3.2)(db0@0.3.4)(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.2)(lightningcss@1.33.0)(mlly@1.8.2)(oxc-parser@0.158.0)(rolldown@1.6.0)(rollup-plugin-visualizer@7.3.0(rolldown@1.6.0)(rollup@4.71.1))(rollup@4.71.1)(sass-embedded@1.108.2)(sass@1.108.2)(srvx@1.0.11)(supports-color@10.2.2)(svelte-check@4.8.2(picomatch@4.0.7)(svelte@5.63.0)(typescript@7.1.2))(terser@5.51.4)(typescript@7.1.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue-tsc@3.4.5(typescript@7.1.2))
-      torioki:
-        specifier: workspace:*
-        version: link:../..
       vue:
         specifier: ^3.5.48
         version: 3.5.48(typescript@7.1.2)
@@ -318,7 +318,7 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
-      torioki:
+      getby.js:
         specifier: workspace:*
         version: link:../..
     devDependencies:
@@ -334,15 +334,15 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       hinojs:
         specifier: ^0.62.0
         version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
-      torioki:
-        specifier: workspace:*
-        version: link:../..
 
   examples/re-runes:
     dependencies:
@@ -367,6 +367,9 @@ importers:
       '@re-runes/vue':
         specifier: ^0.17.0
         version: 0.17.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@6.0.3))
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -376,9 +379,6 @@ importers:
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
-      torioki:
-        specifier: workspace:*
-        version: link:../..
       vue:
         specifier: ^3.5.48
         version: 3.5.48(typescript@6.0.3)
@@ -413,15 +413,15 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
+      getby.js:
+        specifier: workspace:*
+        version: link:../..
       react:
         specifier: ^19.3.1
         version: 19.3.1
       react-dom:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
-      torioki:
-        specifier: workspace:*
-        version: link:../..
     devDependencies:
       '@types/react':
         specifier: ^19.3.4
@@ -450,7 +450,7 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
-      torioki:
+      getby.js:
         specifier: workspace:*
         version: link:../..
     devDependencies:
@@ -484,7 +484,7 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
-      torioki:
+      getby.js:
         specifier: workspace:*
         version: link:../..
     devDependencies:
@@ -500,7 +500,7 @@ importers:
       example-api:
         specifier: workspace:*
         version: link:../api
-      torioki:
+      getby.js:
         specifier: workspace:*
         version: link:../..
       vue:
@@ -522,7 +522,7 @@ importers:
 
   examples/workers:
     dependencies:
-      torioki:
+      getby.js:
         specifier: workspace:*
         version: link:../..
     devDependencies:
