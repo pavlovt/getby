@@ -9,7 +9,7 @@ import { makeShared, shared } from './state.rune.js'
 
 onServer('getby.js/re-runes/vue', { query, action, bind })
 
-describe('torioki/re-runes/vue on a server', () => {
+describe('getby.js/re-runes/vue on a server', () => {
   it('renders what the browser has at its first read, and asks nothing', async () => {
     let asked = 0
     // As a module of an app makes it: on a server it is shared between visitors.

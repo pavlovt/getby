@@ -1,4 +1,4 @@
-// What `torioki/angular` does where a server renders: a file of its own, as the platform of a server
+// What `getby.js/angular` does where a server renders: a file of its own, as the platform of a server
 // has to be there before that of a browser.
 // First: the libraries of Angular are compiled when they are loaded.
 import '@angular/compiler'
@@ -16,12 +16,12 @@ import { bootstrapApplication } from '@angular/platform-browser'
 import { provideServerRendering, renderApplication } from '@angular/platform-server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  type GetbyServerOptions,
   injectClient,
-  provideTorioki,
+  provideGetby,
   type Query,
   type QuerySource,
   query,
-  type ToriokiServerOptions,
 } from '../src/angular.js'
 import { type Client, type ClientOptions, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
@@ -35,7 +35,7 @@ function browser() {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-describe('torioki/angular on a server', () => {
+describe('getby.js/angular on a server', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   /** A client as a module exports it, and an API that answers with the cookie it was sent. */
@@ -67,7 +67,7 @@ describe('torioki/angular on a server', () => {
   function render(
     type: ReturnType<typeof root>,
     api: Client | undefined,
-    server: ToriokiServerOptions = {},
+    server: GetbyServerOptions = {},
     cookie = 'ann',
     more: EnvironmentProviders[] = [],
   ) {
@@ -79,7 +79,7 @@ describe('torioki/angular on a server', () => {
           {
             providers: [
               provideServerRendering(),
-              ...(api ? [provideTorioki({ client: api, server })] : []),
+              ...(api ? [provideGetby({ client: api, server })] : []),
               ...more,
               { provide: REQUEST, useValue: request },
             ],
@@ -109,7 +109,7 @@ describe('torioki/angular on a server', () => {
       const api = createClient({ baseURL: '/api', ...options })
       const init: ResponseInit = { headers: route }
       await render(root(api), undefined, {}, cookie, [
-        provideTorioki({ client: api, server: { fetch: renew }, cookies }),
+        provideGetby({ client: api, server: { fetch: renew }, cookies }),
         makeEnvironmentProviders([{ provide: RESPONSE_INIT, useValue: init }]),
       ])
       const headers = new Headers(init.headers)
@@ -169,7 +169,7 @@ describe('torioki/angular on a server', () => {
         return Response.json({})
       },
     })
-    const own = await application([provideTorioki({ client: api })], page(html))
+    const own = await application([provideGetby({ client: api })], page(html))
     let me!: Query<Me>
     const view = mount(
       own,
@@ -199,14 +199,14 @@ describe('torioki/angular on a server', () => {
     )
     // As `mergeApplicationConfig` puts them: those of the app, then those of the server.
     const html = await render(Page, first.api, {}, 'ann', [
-      provideTorioki({ client: second.api, server: { fetch: second.answer } }),
-      provideTorioki({ client: first.api, server: { fetch: first.answer } }),
+      provideGetby({ client: second.api, server: { fetch: second.answer } }),
+      provideGetby({ client: first.api, server: { fetch: first.answer } }),
     ])
     expect(html).toContain('<p>/api/me /other/me</p>')
     // At one level the clients are numbered as they are first given, as in a browser.
     const state = stateOf(html)
-    expect(JSON.stringify(state['torioki:0'])).toContain('/api/me')
-    expect(JSON.stringify(state['torioki:1'])).toContain('/other/me')
+    expect(JSON.stringify(state['getby:0'])).toContain('/api/me')
+    expect(JSON.stringify(state['getby:1'])).toContain('/other/me')
   })
 
   it('sends the cookie to the origin of the site only, and never over one that the call set', async () => {
@@ -363,7 +363,7 @@ describe('torioki/angular on a server', () => {
       expect(asked).toHaveLength(SOURCES.length)
       const shown = '<p>kept failed loading loading loading loading loading loading loading</p>'
       expect(html).toContain(shown)
-      const answers = stateOf(html)['torioki:0'] as { answers: { url: string }[]; failures: unknown[] }
+      const answers = stateOf(html)['getby:0'] as { answers: { url: string }[]; failures: unknown[] }
       expect(answers.answers.map((one) => one.url)).toEqual(['/api/kept'])
       // The status, and nothing of the answer: not its body, and not a `500` or a call that says whose it is.
       expect(answers.failures).toEqual([
@@ -381,7 +381,7 @@ describe('torioki/angular on a server', () => {
           return new Promise(() => {})
         },
       })
-      const own = await application([provideTorioki({ client: mine })], page(html))
+      const own = await application([provideGetby({ client: mine })], page(html))
       const type = Varied(mine)
       const ref = createComponent(type, { environmentInjector: own.injector })
       ref.changeDetectorRef.detectChanges()
@@ -409,7 +409,7 @@ describe('torioki/angular on a server', () => {
         const { api } = shared()
         const init: ResponseInit = {}
         await render(Page(api, sources), undefined, {}, 'ann', [
-          provideTorioki({ client: api, server: { fetch }, status }),
+          provideGetby({ client: api, server: { fetch }, status }),
           makeEnvironmentProviders([{ provide: RESPONSE_INIT, useValue: init }]),
         ])
         return init.status
@@ -449,8 +449,8 @@ describe('torioki/angular on a server', () => {
       )
       const init: ResponseInit = {}
       await render(Page, undefined, {}, 'ann', [
-        provideTorioki({ client: one, server: { fetch: varied }, status: true }),
-        provideTorioki({ client: two, server: { fetch: slow }, status: true }),
+        provideGetby({ client: one, server: { fetch: varied }, status: true }),
+        provideGetby({ client: two, server: { fetch: slow }, status: true }),
         makeEnvironmentProviders([{ provide: RESPONSE_INIT, useValue: init }]),
       ])
       expect(init.status).toBe(404)

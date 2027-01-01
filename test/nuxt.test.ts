@@ -3,7 +3,7 @@ import { createSSRApp, effectScope, h, watchEffect } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import { type PluginOptions, type ToriokiApp, toriokiPlugin } from '../src/nuxt-runtime.js'
+import { type GetbyApp, getbyPlugin, type PluginOptions } from '../src/nuxt-runtime.js'
 import { query } from '../src/vue.js'
 
 /** The request that the composables of Nuxt read, while the plugin is set up. */
@@ -61,7 +61,7 @@ const page = (api: Client, url = '/me') => ({
 
 /** Renders a page as the server of Nuxt does: the plugin, the render, and the hook after it. */
 async function serve(
-  given: ToriokiApp,
+  given: GetbyApp,
   cookie: string,
   event?: unknown,
   url?: string,
@@ -73,8 +73,8 @@ async function serve(
   current.event = event
   const app = createSSRApp(page(given.default as Client, url))
   const hooks: Record<string, () => void> = {}
-  const payload: { torioki?: unknown } = {}
-  const plugin = toriokiPlugin(given, options) as unknown as { setup(nuxtApp: unknown): void }
+  const payload: { getby?: unknown } = {}
+  const plugin = getbyPlugin(given, options) as unknown as { setup(nuxtApp: unknown): void }
   plugin.setup({
     vueApp: app,
     payload,
@@ -88,7 +88,7 @@ async function serve(
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe('torioki/nuxt on a server', () => {
+describe('getby.js/nuxt on a server', () => {
   it('gives each of two visitors at once a client of its own, through `event.fetch`', async () => {
     const api = createClient({ baseURL: '/api' })
     const asked: { path: string; init: RequestInit }[] = []
@@ -167,7 +167,7 @@ describe('torioki/nuxt on a server', () => {
     it('is left where the call was not the visitor\u2019s own, the page is sent, or it is turned off', async () => {
       const plain = createClient({ baseURL: '/api' })
       const cases: [
-        ToriokiApp['default'],
+        GetbyApp['default'],
         string,
         PluginOptions?,
         ((one: ReturnType<typeof visit>) => void)?,
@@ -175,7 +175,7 @@ describe('torioki/nuxt on a server', () => {
         [createClient({ baseURL: '/api', headers: { cookie: 'service' } }), 'ann'],
         // The visitor's cookie goes along, but the session may be of the account that the other one names.
         ...['authorization', 'x-api-key', 'apikey', 'x-token', 'x-user-token', 'x-session-id'].map(
-          (name): [ToriokiApp['default'], string] => [
+          (name): [GetbyApp['default'], string] => [
             createClient({ baseURL: '/api', headers: { [name]: 'service' } }),
             'ann',
           ],
@@ -289,23 +289,23 @@ describe('torioki/nuxt on a server', () => {
       },
     })
     const hooks: Record<string, () => void> = {}
-    const payload: { torioki?: { answers: unknown[]; failures?: unknown[] } } = {}
+    const payload: { getby?: { answers: unknown[]; failures?: unknown[] } } = {}
     current.event = {}
     current.status = undefined
-    const plugin = toriokiPlugin(given, { status: true }) as unknown as { setup(nuxtApp: unknown): void }
+    const plugin = getbyPlugin(given, { status: true }) as unknown as { setup(nuxtApp: unknown): void }
     plugin.setup({ vueApp: app, payload, hook: (name: string, run: () => void) => (hooks[name] = run) })
     expect(await renderToString(app)).toBe('<p>Not found</p>')
     hooks['app:rendered']?.()
     // With `status` of the module, the answer of the page has it.
     expect(current.status).toBe(404)
-    expect(payload.torioki?.answers).toEqual([])
-    expect(payload.torioki?.failures).toEqual([
+    expect(payload.getby?.answers).toEqual([])
+    expect(payload.getby?.failures).toEqual([
       { name: expect.any(String), url: '/api/me', status: 404, at: expect.any(Number) },
     ])
   })
 })
 
-describe('torioki/nuxt in the browser', () => {
+describe('getby.js/nuxt in the browser', () => {
   it('takes the answers of the payload, and asks for nothing', async () => {
     const own = answering()
     const served = await serve({ default: createClient({ baseURL: '/api' }), serverFetch: own.fetch }, 'ann')
@@ -319,7 +319,7 @@ describe('torioki/nuxt in the browser', () => {
     vi.stubGlobal('location', new URL('http://site.test/'))
     const browser = answering()
     const api = createClient({ baseURL: '/api', fetch: browser.fetch })
-    const plugin = toriokiPlugin({ default: api }) as unknown as { setup(nuxtApp: unknown): void }
+    const plugin = getbyPlugin({ default: api }) as unknown as { setup(nuxtApp: unknown): void }
     plugin.setup({ vueApp: createSSRApp({}), payload: served.payload, hook: () => {} })
     const scope = effectScope()
     const me = query<Me>(api, () => '/me')
@@ -331,18 +331,18 @@ describe('torioki/nuxt in the browser', () => {
   })
 })
 
-describe('the module of torioki/nuxt', () => {
+describe('the module of getby.js/nuxt', () => {
   it('adds a plugin for the client of the app, and imports the composables', async () => {
     const { default: module } = (await import('../src/nuxt.js')) as unknown as {
       default: { setup(options: unknown, nuxt: unknown): Promise<void> }
     }
     const nuxt = { options: { build: { transpile: [] as string[] } } }
-    await module.setup({ client: '~/torioki', status: false }, nuxt)
+    await module.setup({ client: '~/getby', status: false }, nuxt)
     expect(nuxt.options.build.transpile).toEqual(['getby.js'])
     expect(kit.templates[0]!.getContents()).toBe(
-      'import * as given from "/app/torioki"\n' +
-        "import { toriokiPlugin } from 'getby.js/nuxt/runtime'\n" +
-        'export default toriokiPlugin(given, {"status":false})\n',
+      'import * as given from "/app/getby"\n' +
+        "import { getbyPlugin } from 'getby.js/nuxt/runtime'\n" +
+        'export default getbyPlugin(given, {"status":false})\n',
     )
     expect(kit.imports).toEqual([
       { name: 'query', from: 'getby.js/vue' },

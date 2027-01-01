@@ -160,7 +160,7 @@ function entry(Around?: typeof StrictMode): Entry {
 }
 
 contract('getby.js/re-runes/react', () => entry())
-contract('torioki/re-runes/react in StrictMode', () => entry(StrictMode))
+contract('getby.js/re-runes/react in StrictMode', () => entry(StrictMode))
 
 describe('getby.js/re-runes/react', () => {
   it('follows the state that a source reads, in a component that renders again by itself', async () => {
@@ -221,7 +221,7 @@ describe('getby.js/re-runes/react', () => {
 describe.each([
   ['a component', undefined],
   ['a component in StrictMode', StrictMode],
-] as const)('resource of bind(api), of torioki/re-runes/react, in %s', (_, Around) => {
+] as const)('resource of bind(api), of getby.js/re-runes/react, in %s', (_, Around) => {
   it('shows a write through the client, listens once, and leaves no listener behind', async () => {
     const { api, gets } = setup()
     let listeners = 0
@@ -258,7 +258,7 @@ describe.each([
   })
 })
 
-describe('resource of bind(api), of torioki/re-runes/react', () => {
+describe('resource of bind(api), of getby.js/re-runes/react', () => {
   it('is typed by the name, by `initial`, or by the call', () => {
     const { resource } = own.bind(setup().api)
     expectTypeOf(resource<Row[]>(() => '/todos').current).toEqualTypeOf<Row[] | undefined>()

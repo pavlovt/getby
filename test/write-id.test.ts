@@ -5,7 +5,7 @@ import { createQuery } from '../src/reactive.js'
 import { idle, type Row } from './contract.js'
 import { plain } from './support/plain.js'
 
-const HEADER = 'x-torioki-write'
+const HEADER = 'x-getby-write'
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 /**
@@ -302,12 +302,12 @@ describe('an event of a write of the client itself', () => {
     expect(events).toEqual([
       {
         type: 'invalidate',
-        tags: ['torioki:under:http://test/api/todos/1', 'torioki:exact:http://test/api/todos'],
+        tags: ['getby:under:http://test/api/todos/1', 'getby:exact:http://test/api/todos'],
       },
       {
         type: 'invalidate',
-        tags: ['torioki:under:http://test/api/todos/1', 'torioki:under:http://test/api/projects'],
-        except: ['torioki:under:http://test/api/todos/1', 'torioki:exact:http://test/api/todos'],
+        tags: ['getby:under:http://test/api/todos/1', 'getby:under:http://test/api/projects'],
+        except: ['getby:under:http://test/api/todos/1', 'getby:exact:http://test/api/todos'],
       },
     ])
   })
@@ -485,7 +485,7 @@ describe('nothing stays old', () => {
       delete: (key) => inner.delete(key),
       claim: inner.claim ? (key, ttl, tags) => inner.claim!(key, ttl, tags) : undefined,
       deleteTags(tags) {
-        if (!tags.includes('torioki:exact:http://test/api')) return inner.deleteTags(tags)
+        if (!tags.includes('getby:exact:http://test/api')) return inner.deleteTags(tags)
         // The drop of the write: it stays open, and then fails.
         return new Promise((_, reject) => {
           fail = () => reject(new Error('the store is down'))

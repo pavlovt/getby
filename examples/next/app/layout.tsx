@@ -5,7 +5,7 @@ import { serverApi } from '../lib/server.ts'
 import { Providers } from './providers.tsx'
 import { Shell } from './shell.tsx'
 
-export const metadata = { title: 'torioki in Next.js' }
+export const metadata = { title: 'getby in Next.js' }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Who is signed in, asked with the visitor's cookies. A `401` is nobody.

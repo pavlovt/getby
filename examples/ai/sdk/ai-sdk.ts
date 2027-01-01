@@ -1,4 +1,4 @@
-/** The AI SDK with torioki under it. */
+/** The AI SDK with getby under it. */
 import assert from 'node:assert/strict'
 import { createOpenAI } from '@ai-sdk/openai'
 import { generateText, streamText } from 'ai'

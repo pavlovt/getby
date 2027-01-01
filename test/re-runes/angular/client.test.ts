@@ -167,7 +167,7 @@ describe('getby.js/re-runes/angular', () => {
   })
 })
 
-describe('stream of torioki/re-runes/angular', () => {
+describe('stream of getby.js/re-runes/angular', () => {
   it('ends its request with what made it, also when nothing read it', async () => {
     const { api, open, text, call } = chat()
     const injector = createEnvironmentInjector([], app.injector)

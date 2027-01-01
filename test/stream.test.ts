@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type FollowOptions, followChanges } from '../src/browser.js'
 import {
   createClient,
+  GetbyError,
   memoryStore,
   readEvents,
   readLines,
   type ServerEvent,
-  ToriokiError,
 } from '../src/index.js'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -101,9 +101,9 @@ describe('readEvents', () => {
       }
     })().catch((error: unknown) => error)
     expect(read).toHaveLength(1)
-    expect(failed).toBeInstanceOf(ToriokiError)
+    expect(failed).toBeInstanceOf(GetbyError)
     expect(failed).toMatchObject({ kind: 'network' })
-    expect((failed as ToriokiError).request.url).toBe('https://example.test/chat')
+    expect((failed as GetbyError).request.url).toBe('https://example.test/chat')
   })
 
   it('throws an abort as it is', async () => {

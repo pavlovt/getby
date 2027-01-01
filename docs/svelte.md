@@ -1,6 +1,6 @@
 # Svelte
 
-`query()` from `torioki/svelte` makes a call reactive. It needs Svelte 5.7 or later.
+`query()` from `getby.js/svelte` makes a call reactive. It needs Svelte 5.7 or later.
 
 ```ts file=todos.svelte.ts
 import { query } from 'getby.js/svelte'

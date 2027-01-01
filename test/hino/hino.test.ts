@@ -98,7 +98,7 @@ describe('a call that Hino gives with `request()`', () => {
 })
 
 describe('the typed client of Hino on `api.fetch`', () => {
-  it('gets the cache of torioki', async () => {
+  it('gets the cache of getby', async () => {
     const app = await createTestApp({ controllers: [TodoController] })
     const seen: string[] = []
     const api = createClient({
@@ -133,7 +133,7 @@ describe('the typed client of Hino on `api.fetch`', () => {
       writeId: true,
       fetch: (request, init) => {
         seen.push(`${request.method} ${new URL(request.url).pathname}`)
-        if (request.method === 'POST') write = request.headers.get('x-torioki-write')
+        if (request.method === 'POST') write = request.headers.get('x-getby-write')
         return app.request(request, init)
       },
       cache: { staleTime: 60_000 },

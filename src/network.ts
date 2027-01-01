@@ -127,7 +127,7 @@ export function checkTimeout(timeout: unknown): void {
   if (timeout === undefined) return
   if (typeof timeout !== 'number' || !(timeout > 0) || timeout > LONGEST) {
     throw new TypeError(
-      `torioki: \`timeout\` is ${String(timeout)}. It is a number of milliseconds above 0, at most ${LONGEST}.`,
+      `getby: \`timeout\` is ${String(timeout)}. It is a number of milliseconds above 0, at most ${LONGEST}.`,
     )
   }
 }
@@ -137,7 +137,7 @@ export function checkRetry(retry: Retry | undefined): void {
   if (retry === undefined) return
   const attempts = typeof retry === 'number' ? retry : retry?.attempts
   if (!Number.isInteger(attempts) || attempts < 0) {
-    throw new TypeError(`torioki: \`retry\` is ${String(attempts)}. It is a number of retries, 0 or more.`)
+    throw new TypeError(`getby: \`retry\` is ${String(attempts)}. It is a number of retries, 0 or more.`)
   }
 }
 

@@ -10,10 +10,10 @@ import {
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Dehydrated } from '../src/index.js'
 import {
+  GetbyProvider,
   Hydrate,
   type Query,
   type RunOptions,
-  ToriokiProvider,
   useAction,
   useClient,
   useQuery,
@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 contract('getby.js/react', () => react())
-contract('torioki/react in StrictMode', () => react(StrictMode))
+contract('getby.js/react in StrictMode', () => react(StrictMode))
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -367,7 +367,7 @@ describe('`<Hydrate>` in a page that is shown', () => {
       return null
     }
     const page = (data: Dehydrated, more?: ReactNode) =>
-      h(StrictMode, null, h(ToriokiProvider, { client: api }, h(Watch), h(Hydrate, { data }, h(Reads), more)))
+      h(StrictMode, null, h(GetbyProvider, { client: api }, h(Watch), h(Hydrate, { data }, h(Reads), more)))
     const view = render(page(first))
     expect(reads).toEqual([{ at: '/todos', n: 1 }, false, { at: '/todos', n: 1 }, false])
     await sleep(10)

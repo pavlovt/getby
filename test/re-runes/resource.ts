@@ -1,6 +1,6 @@
 /**
- * What the `resource` of `bind(api)` does in every `torioki/re-runes/*` entry: the `resource` of
- * re-runes, with torioki under it. Each entry gives its own state and its own way to read in an effect.
+ * What the `resource` of `bind(api)` does in every `getby.js/re-runes/*` entry: the `resource` of
+ * re-runes, with getby under it. Each entry gives its own state and its own way to read in an effect.
  */
 import { bindResource } from '@re-runes/core/reactivity'
 import { describe, expect, it, vi } from 'vitest'
@@ -180,7 +180,7 @@ export function resourceContract(
     it('hears a drop of an answer that it keeps and does not show', async () => {
       const { api, resource, asked } = make()
       const path = state('/todos')
-      // The resource says itself that its answers stay fresh: torioki must still reach them.
+      // The resource says itself that its answers stay fresh: getby must still reach them.
       const shown = resource<unknown>(() => path.get(), { staleTime: 60_000 })
       const stop = watch(() => void shown.current)
       await settle()
@@ -437,7 +437,7 @@ export function resourceContract(
       })
     })
 
-    it('leaves what is fresh to torioki: a call that it keeps is not sent to the server again', async () => {
+    it('leaves what is fresh to getby: a call that it keeps is not sent to the server again', async () => {
       const { resource, gets } = make()
       const done = state(false)
       const todos = resource<Todo[]>(() => ({
@@ -499,7 +499,7 @@ export function resourceContract(
       stop()
     })
 
-    it('asks the server at `refetch()` and `invalidate()`, also where torioki keeps a fresh answer', async () => {
+    it('asks the server at `refetch()` and `invalidate()`, also where getby keeps a fresh answer', async () => {
       const { resource, gets, todos: rows } = make()
       const todos = resource<Todo[]>(() => ({ url: '/todos', cache: { staleTime: 60_000 } }))
       const stop = watch(() => void todos.current)
@@ -530,7 +530,7 @@ export function resourceContract(
       stop()
     })
 
-    it('does not go back to an answer of torioki from before `set()` or `update()`', async () => {
+    it('does not go back to an answer of getby from before `set()` or `update()`', async () => {
       const { resource, gets, todos: rows } = make()
       const call = (done: boolean) => ({ url: '/todos', query: { done }, cache: { staleTime: 60_000 } })
       const on = state(true)
@@ -551,7 +551,7 @@ export function resourceContract(
       await settle()
       stop()
 
-      // Another resource of the same client has no more than torioki's answer to start from.
+      // Another resource of the same client has no more than getby's answer to start from.
       rows[0]!.title = 'saved twice'
       todos.set([{ id: 1, title: 'saved twice', done: false }], { for: call(false) })
       const other = resource<Todo[]>(() => call(false))
@@ -571,7 +571,7 @@ export function resourceContract(
     it('takes an answer that `api.set` stored for a call that it keeps and does not show', async () => {
       const { api, resource, asked } = make()
       const path = state('/todos')
-      // The resource says itself that its answers stay fresh, so it asks torioki for nothing.
+      // The resource says itself that its answers stay fresh, so it asks getby for nothing.
       const shown = resource<unknown>(() => path.get(), { staleTime: 60_000 })
       const stop = watch(() => void shown.current)
       await settle()

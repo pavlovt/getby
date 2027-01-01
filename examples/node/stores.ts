@@ -6,7 +6,7 @@ import { baseURL, fakeServer } from './server.ts'
 
 const server = fakeServer(() => Response.json(1))
 
-// Counts what goes in, around the store of torioki. Redis or a file would be written the same way.
+// Counts what goes in, around the store of getby. Redis or a file would be written the same way.
 const memory = memoryStore({ max: 100 })
 let writes = 0
 const counting: Store = {

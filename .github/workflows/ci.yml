@@ -82,26 +82,26 @@ jobs:
           import { pageClient } from 'getby.js/sveltekit'
           import { requestClient } from 'getby.js/next'
           import { useActionDrops } from 'getby.js/next/client'
-          import { createTorioki } from 'getby.js/vue'
+          import { createGetby } from 'getby.js/vue'
           import nuxtModule from 'getby.js/nuxt'
-          import { provideTorioki } from 'getby.js/angular'
+          import { provideGetby } from 'getby.js/angular'
           import { query as reactRunes } from 'getby.js/re-runes/react'
           import { query as vueRunes } from 'getby.js/re-runes/vue'
           import { query as angularRunes } from 'getby.js/re-runes/angular'
           import { bind as anyRunes } from 'getby.js/re-runes'
-          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, useActionDrops, createTorioki, nuxtModule, provideTorioki, reactRunes, vueRunes, angularRunes, indexedDBStore]) assert.equal(typeof one, 'function')
+          for (const one of [groupPaths, useQuery, createQuery, pageClient, requestClient, useActionDrops, createGetby, nuxtModule, provideGetby, reactRunes, vueRunes, angularRunes, indexedDBStore]) assert.equal(typeof one, 'function')
           const api = createClient({ baseURL: 'https://test', fetch: async () => Response.json([1]) })
           assert.deepEqual(await api('/x'), [1])
           assert.equal(typeof query, 'function')
           // The plugin of re-runes puts the entry of a framework in its place, and there is none here.
-          assert.throws(() => anyRunes(api), /torioki\/re-runes ran in a file that was not compiled/)
+          assert.throws(() => anyRunes(api), /getby\.js\/re-runes ran in a file that was not compiled/)
           // It runs only in an app of Nuxt, which has its imports: here it has to be found.
           assert.ok(existsSync(new URL(import.meta.resolve('getby.js/nuxt/runtime'))))
           JS
           node try.mjs
           node -e "require('node:assert/strict').equal(typeof require('getby.js').createClient, 'function')"
           node -e "require('node:assert/strict').equal(typeof require('getby.js/re-runes').bind, 'function')"
-          npx --no-install torioki paths --help
+          npx --no-install getby paths --help
 
   # Every example, against the built package. No account, key or network.
   examples:

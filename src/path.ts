@@ -15,14 +15,14 @@ export function fillPath(url: string, params: Params | undefined): string {
   const filled = path.replace(NAME, (_match, name: string) => {
     const value = params && Object.hasOwn(params, name) ? params[name] : undefined
     if (value === undefined || value === null) {
-      throw new TypeError(`torioki: "${url}" needs \`params.${name}\`, the value of {${name}}.`)
+      throw new TypeError(`getby: "${url}" needs \`params.${name}\`, the value of {${name}}.`)
     }
     const text = String(value)
     // A URL drops "." and takes ".." as one segment up, and an empty value leaves "//": the
     // request would go to another path than the one that was called.
     if (text === '' || text === '.' || text === '..') {
       throw new TypeError(
-        `torioki: \`params.${name}\` for "${url}" cannot be empty, "." or "..": it would be another path.`,
+        `getby: \`params.${name}\` for "${url}" cannot be empty, "." or "..": it would be another path.`,
       )
     }
     used.add(name)
@@ -31,7 +31,7 @@ export function fillPath(url: string, params: Params | undefined): string {
   const extra = Object.keys(params ?? {}).find((name) => !used.has(name) && params?.[name] !== undefined)
   if (extra !== undefined) {
     throw new TypeError(
-      `torioki: \`params.${extra}\` has no {${extra}} in "${url}". \`params\` fills the path; the query is \`query\`.`,
+      `getby: \`params.${extra}\` has no {${extra}} in "${url}". \`params\` fills the path; the query is \`query\`.`,
     )
   }
   return end < 0 ? filled : filled + url.slice(end)

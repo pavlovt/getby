@@ -126,13 +126,13 @@ describe('step 1: build', () => {
       const api = createFetcher({ baseURL, fetch: serve().fetch })
       const failed = api.fetch('/users')
       await expect(failed).rejects.toThrow(TypeError)
-      await expect(failed).rejects.toThrow(`torioki: the \`baseURL\` "${baseURL}"`)
+      await expect(failed).rejects.toThrow(`getby: the \`baseURL\` "${baseURL}"`)
     }
   })
 
   it('refuses a function as `baseURL`, which would be joined as its source text', async () => {
     const baseURL = (() => 'https://api.test') as unknown as string
-    const told = 'torioki: `baseURL` is a text or a `URL`, not a function'
+    const told = 'getby: `baseURL` is a text or a `URL`, not a function'
     expect(() => createFetcher({ baseURL, fetch: serve().fetch })).toThrow(told)
     const api = createFetcher({ baseURL: 'https://api.test', fetch: serve().fetch })
     expect(() => api.create({ baseURL })).toThrow(told)
@@ -317,7 +317,7 @@ describe('step 3: can this request be cached', () => {
   })
 
   it.each([
-    ['JSON made by torioki', () => ({ q: 'a' }), () => ({ q: 'b' })],
+    ['JSON made by getby', () => ({ q: 'a' }), () => ({ q: 'b' })],
     ['a string', () => 'q=a', () => 'q=b'],
     ['a URLSearchParams', () => new URLSearchParams({ q: 'a' }), () => new URLSearchParams({ q: 'b' })],
   ] as [string, () => object | string, () => object | string][])(
@@ -408,7 +408,7 @@ describe('step 3: can this request be cached', () => {
         cache: { shared: true, key: null as never },
         fetch: async () => new Response('a'),
       })
-      expect((await api.keyOf('/a'))!.key).toBe('torioki:["","GET","http://test/a",[],""]')
+      expect((await api.keyOf('/a'))!.key).toBe('getby:["","GET","http://test/a",[],""]')
       expect(await api.keyOf('/a', { headers: { cookie: 'ann' } })).toBeUndefined()
       const own = api.create({ credentials: 'omit' })
       expect((await own.keyOf('/a', { cache: { key: null as never } }))!.key).toContain('omit')
@@ -760,12 +760,12 @@ describe('step 6: one request per key', () => {
     expect(key).toBe((await api.keyOf('/users/7?x=1', { cache: { tags: ['reports'] } }))!.key)
     expect(ttl).toBe(5000)
     expect(tags).toEqual([
-      'torioki',
-      'torioki:under:http://test',
-      'torioki:under:http://test/users',
-      'torioki:under:http://test/users/7',
-      'torioki:exact:http://test/users/7',
-      'torioki:tag:reports',
+      'getby',
+      'getby:under:http://test',
+      'getby:under:http://test/users',
+      'getby:under:http://test/users/7',
+      'getby:exact:http://test/users/7',
+      'getby:tag:reports',
     ])
     expect(fills).toHaveLength(1)
     expect(JSON.parse(fills[0]!)).toEqual({
@@ -1146,7 +1146,7 @@ describe('step 8: a write drops what it made old', () => {
     })
     expect(response.ok).toBe(true)
     expect(events).toEqual([
-      { type: 'invalidate', tags: ['torioki:under:http://test/users', 'torioki:exact:http://test'] },
+      { type: 'invalidate', tags: ['getby:under:http://test/users', 'getby:exact:http://test'] },
     ])
   })
 
@@ -1351,9 +1351,9 @@ describe('tags and dropping', () => {
     off()
     await api.invalidate()
     expect(events).toEqual([
-      { type: 'invalidate', tags: ['torioki:under:http://test/users'] },
-      { type: 'invalidate', tags: ['torioki:exact:http://test/a', 'torioki:tag:t'] },
-      { type: 'invalidate', tags: ['torioki'] },
+      { type: 'invalidate', tags: ['getby:under:http://test/users'] },
+      { type: 'invalidate', tags: ['getby:exact:http://test/a', 'getby:tag:t'] },
+      { type: 'invalidate', tags: ['getby'] },
     ])
   })
 
@@ -1376,7 +1376,7 @@ describe('tags and dropping', () => {
     await api.fetch('/img', { cache: false })
     const place = (await api.keyOf('/users/7', { cache: { tags: ['t'] } }))!
     expect(place.url).toBe('http://test/users/7')
-    expect(place.tags).toContain('torioki:tag:t')
+    expect(place.tags).toContain('getby:tag:t')
     expect(events).toEqual([
       {
         type: 'set',
@@ -1631,9 +1631,9 @@ describe('after the audit: `vary` and `tags` are joined', () => {
     })
     const place = (await made.keyOf('/a', call({})))!
     expect(place.tags.filter((tag) => tag.includes(':tag:'))).toEqual([
-      'torioki:tag:one',
-      'torioki:tag:two',
-      'torioki:tag:three',
+      'getby:tag:one',
+      'getby:tag:two',
+      'getby:tag:three',
     ])
     for (const name of ['x-one', 'x-two', 'x-three']) {
       expect((await made.keyOf('/a', call({ [name]: '1' })))!.key).not.toBe(place.key)

@@ -1,6 +1,6 @@
 # Angular
 
-`query()`, `action()` and `stream()` from `torioki/angular` make calls reactive, on signals. It needs Angular 22 or later.
+`query()`, `action()` and `stream()` from `getby.js/angular` make calls reactive, on signals. It needs Angular 22 or later.
 
 ```ts
 import { signal } from '@angular/core'
@@ -34,10 +34,10 @@ export class TodoPage {
 }
 ```
 
-`provideTorioki` gives the app its client. It is needed [on a server](#on-a-server); an app that runs in the browser only works without it.
+`provideGetby` gives the app its client. It is needed [on a server](#on-a-server); an app that runs in the browser only works without it.
 
 ```ts no-check
-bootstrapApplication(App, { providers: [provideTorioki({ client: api })] })
+bootstrapApplication(App, { providers: [provideGetby({ client: api })] })
 ```
 
 ## The source
@@ -159,13 +159,13 @@ await api.invalidate()
 
 ## On a server
 
-A client that a module exports serves every visitor of a server, so an app that renders a page needs one of its own. `provideTorioki` makes it for each request:
+A client that a module exports serves every visitor of a server, so an app that renders a page needs one of its own. `provideGetby` makes it for each request:
 
 ```ts
-import { provideTorioki } from 'getby.js/angular'
+import { provideGetby } from 'getby.js/angular'
 
 // In the config of the app: the browser and the server have it.
-const providers = [provideTorioki({ client: api })]
+const providers = [provideGetby({ client: api })]
 ```
 
 With `@angular/ssr` this is all there is to do: the client of a request takes its origin and the visitor's cookie from Angular's `REQUEST`.
@@ -173,8 +173,8 @@ With `@angular/ssr` this is all there is to do: the client of a request takes it
 - **A query is waited for**, with `PendingTasks`, and its answer is in the HTML. Also one whose source reads the answer of another, or an input.
 - **The answers go to the browser** in `TransferState`. The query of the browser shows them at its first read and asks for nothing.
 - **The HTML has only what is handed over.** A query that failed, or whose answer is [not handed over](server-rendering.md#what-is-not-in-the-html) (not cached, or of a call with headers other than `accept`, a `scope` or a `key` of its own), renders as the browser has it before it has asked: `initial`, no `error`, and `loading` true. A failure with a status that stays, such as a `404`, is [handed over as that status](server-rendering.md#a-failure-is-handed-over-as-its-status): the query has `error` in the HTML and at the first read in the browser, which does not ask again.
-- **`status: true` gives the page the status of a query that was refused:** `provideTorioki({ client: api, status: true })`. A status that is handed over, such as `404`, is that of the page, a `401` leaves it alone, and any other failure makes it `503`. It writes to Angular's `RESPONSE_INIT`, which `@angular/ssr` provides. Without it the page answers `200`.
-- **A session that is renewed while the page is rendered reaches the visitor.** An API may set a cookie with any answer, and here the server is the one that gets it. The providers put its `Set-Cookie` into `RESPONSE_INIT`, for a call that ends before the app is stable. It is one of a call to the site's own origin that carried the visitor's own cookie and no other credential: not of a call as another account, not of one with an `authorization` or an API key beside the cookie, as the session may be of the account that key names, and not of another site. A header that is not in [the list](server.md#the-rule) is not seen: a service that signs in by another name needs `credentials: 'omit'`. The answer of that page is then `private, no-store`, so that no cache gives the cookie to somebody else. It is on by default, because without it a visitor is signed out later and nothing says why. `cookies: false` of `provideTorioki` turns it off. The calls that the page still makes go with the cookie it came with.
+- **`status: true` gives the page the status of a query that was refused:** `provideGetby({ client: api, status: true })`. A status that is handed over, such as `404`, is that of the page, a `401` leaves it alone, and any other failure makes it `503`. It writes to Angular's `RESPONSE_INIT`, which `@angular/ssr` provides. Without it the page answers `200`.
+- **A session that is renewed while the page is rendered reaches the visitor.** An API may set a cookie with any answer, and here the server is the one that gets it. The providers put its `Set-Cookie` into `RESPONSE_INIT`, for a call that ends before the app is stable. It is one of a call to the site's own origin that carried the visitor's own cookie and no other credential: not of a call as another account, not of one with an `authorization` or an API key beside the cookie, as the session may be of the account that key names, and not of another site. A header that is not in [the list](server.md#the-rule) is not seen: a service that signs in by another name needs `credentials: 'omit'`. The answer of that page is then `private, no-store`, so that no cache gives the cookie to somebody else. It is on by default, because without it a visitor is signed out later and nothing says why. `cookies: false` of `provideGetby` turns it off. The calls that the page still makes go with the cookie it came with.
 - **Where it runs is what Angular says**, its `PLATFORM_ID`, not whether there is a `window`: a server that defines one, as with domino, is still a server.
 - **The cookie goes to the site's own origin and nowhere else**, and never over a `cookie` that a call has set.
 - **For another account, such as a service with a token,** make a client from this one: `injectClient().create({ headers: { authorization }, credentials: 'omit' })`. Its answers are kept apart from the visitor's and are not handed over with them. Without `credentials: 'omit'` the visitor's cookie goes along too. See [A call as somebody else](cache.md#a-call-as-somebody-else).
@@ -187,7 +187,7 @@ export const config = mergeApplicationConfig(appConfig, {
   providers: [
     provideServerRendering(withRoutes(serverRoutes)),
     // The API is in this process, so no request leaves it.
-    provideTorioki({ client: api, server: { fetch: (request) => backend.fetch(request) } }),
+    provideGetby({ client: api, server: { fetch: (request) => backend.fetch(request) } }),
   ],
 })
 ```
@@ -200,6 +200,6 @@ A server that renders with `renderApplication` of `@angular/platform-server` pro
 
 `injectClient()` gives the client of the providers, for a call of your own, and `query()`, `action()` and `stream()` use it by themselves when they are given `api`. See [Server rendering](server-rendering.md) for what is handed over and what is not.
 
-Without `provideTorioki`, a client that every visitor shares renders nothing but `initial`, with `loading` true, so no visitor's data can reach another through the HTML.
+Without `provideGetby`, a client that every visitor shares renders nothing but `initial`, with `loading` true, so no visitor's data can reach another through the HTML.
 
 It was tried with Angular's zoneless change detection, which is the default. With `zone.js` it was not.

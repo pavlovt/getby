@@ -1,6 +1,6 @@
 /**
- * What the `pages` of `bind(api)` does in every `torioki/re-runes/*` entry: the `pages` of re-runes,
- * a list that grows page by page, with torioki under it.
+ * What the `pages` of `bind(api)` does in every `getby.js/re-runes/*` entry: the `pages` of re-runes,
+ * a list that grows page by page, with getby under it.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { type Client, createClient } from '../../src/index.js'
@@ -131,7 +131,7 @@ export function pagesContract(
       expect([at('a'), at('b')]).toEqual([undefined, undefined])
     })
 
-    it('asks for the next page alone, and torioki keeps each page under its own key', async () => {
+    it('asks for the next page alone, and getby keeps each page under its own key', async () => {
       const { api, pages, asked } = make()
       const { list, stop } = await opened(pages, 1)
       expect([items(list), list.hasMore]).toEqual([['a1.0'], true])
@@ -174,7 +174,7 @@ export function pagesContract(
       await api.invalidate({ tags: ['page:2'] })
       await shows(list, ['a1.0', 'a2.1'])
       expect(sent).toEqual([1, 2])
-      // torioki still keeps the first page, so the server is asked for the second alone.
+      // getby still keeps the first page, so the server is asked for the second alone.
       expect(asked).toEqual([1, 2, 2])
       await api.invalidate({ tags: ['page:3'] })
       await settle()
@@ -319,7 +319,7 @@ export function pagesContract(
       stop()
     })
 
-    it('asks the server for every page at `refetch()`, also where torioki keeps a fresh answer', async () => {
+    it('asks the server for every page at `refetch()`, also where getby keeps a fresh answer', async () => {
       const { pages, asked, version } = make()
       const { list, stop } = await opened(pages, 2)
       version[1] = version[2] = 1
@@ -329,7 +329,7 @@ export function pagesContract(
       stop()
     })
 
-    it('does not go back to the pages of torioki from before `update()`', async () => {
+    it('does not go back to the pages of getby from before `update()`', async () => {
       const { pages, asked, version } = make()
       const on = tools.state(true)
       const list = pages(() => on.get() && search('a'), CURSOR)
@@ -343,7 +343,7 @@ export function pagesContract(
       on.set(true)
       for (let turn = 0; turn < 40 && asked.length < 3; turn++) await settle()
       await shows(list, ['a1.0', 'a2.1'])
-      // The first page was not written, so torioki still has it.
+      // The first page was not written, so getby still has it.
       expect(asked).toEqual([1, 2, 2])
       stop()
     })

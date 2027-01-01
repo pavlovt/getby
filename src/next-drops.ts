@@ -1,11 +1,11 @@
 /*
  * What the writes of a server action dropped, as the text of a cookie. No entry exports this file:
- * `torioki/next` writes it and `torioki/next/client` reads it, both of one version.
+ * `getby.js/next` writes it and `getby.js/next/client` reads it, both of one version.
  */
 import type { Invalidation, Tag } from './cache.js'
 
 /** What the name of such a cookie begins with. After it: an id, another for each action. */
-export const COOKIE = 'torioki-drops-'
+export const COOKIE = 'getby-drops-'
 /**
  * For how many seconds the browser has it. The page takes it when the action has ended there, which is
  * after Next.js has rendered the page again, and that takes as long as its slowest query.

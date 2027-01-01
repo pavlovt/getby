@@ -286,8 +286,8 @@ describe('what the writes of a server action dropped', () => {
     const bad = ['{', '{"a":1}', '[1]', '"x"', '[]', '["//evil.test/x"]']
     vi.stubGlobal('document', {
       cookie: [
-        ...bad.map((text, n) => `torioki-drops-${n}=${encodeURIComponent(text)}`),
-        'torioki-drops-x=%',
+        ...bad.map((text, n) => `getby-drops-${n}=${encodeURIComponent(text)}`),
+        'getby-drops-x=%',
       ].join('; '),
     })
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

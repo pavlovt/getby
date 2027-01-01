@@ -18,7 +18,7 @@ export {
   type ReadyOptions,
   type TypedClient,
 } from './client.js'
-export { type ErrorKind, ToriokiError } from './errors.js'
+export { type ErrorKind, GetbyError } from './errors.js'
 export type { ClientEvent, Listener } from './events.js'
 export type {
   ErrorHook,

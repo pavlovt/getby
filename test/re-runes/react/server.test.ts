@@ -15,7 +15,7 @@ function User() {
   return createElement('p', null, `${current?.at ?? 'none'} ${loading}`)
 }
 
-describe('torioki/re-runes/react on a server', () => {
+describe('getby.js/re-runes/react on a server', () => {
   it('renders what the browser has at its first read, and asks nothing', async () => {
     let asked = 0
     // As a module of an app makes it: on a server it is shared between visitors.

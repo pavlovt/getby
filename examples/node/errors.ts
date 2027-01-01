@@ -1,6 +1,6 @@
-/** A status outside 200 to 299, a timeout and a body that cannot be parsed throw a `ToriokiError`. */
+/** A status outside 200 to 299, a timeout and a body that cannot be parsed throw a `GetbyError`. */
 import assert from 'node:assert/strict'
-import { createClient, ToriokiError } from 'getby.js'
+import { createClient, GetbyError } from 'getby.js'
 import { baseURL, fakeServer } from './server.ts'
 
 const server = fakeServer(async (request) => {
@@ -13,13 +13,13 @@ try {
   await api('/users/9')
   assert.fail('it threw')
 } catch (error) {
-  assert(error instanceof ToriokiError)
+  assert(error instanceof GetbyError)
   assert.equal(error.kind, 'http')
   assert.equal(error.status, 404)
   assert.deepEqual(error.data, { message: 'No such user' })
 }
 
-await assert.rejects(api('/slow', { timeout: 20 }), (error: ToriokiError) => error.kind === 'timeout')
+await assert.rejects(api('/slow', { timeout: 20 }), (error: GetbyError) => error.kind === 'timeout')
 
 // Or ask for the status instead of an error, as with ofetch.
 const found = await api.raw('/users/9', { ignoreResponseError: true })

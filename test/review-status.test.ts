@@ -3,7 +3,7 @@ import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { type ClientOptions, createClient, type Dehydrated } from '../src/index.js'
 import { type CreateSubscriber, createQuery } from '../src/reactive.js'
-import { createTorioki, query } from '../src/vue.js'
+import { createGetby, query } from '../src/vue.js'
 
 /** What the review of the handed-over failure found. */
 
@@ -24,10 +24,10 @@ async function pageStatus(status: number, options: ClientOptions) {
       return () => h('p', one.error ? 'failed' : 'none')
     },
   })
-  const torioki = createTorioki({ client: api, server: { baseURL: 'http://site.test' } })
-  app.use(torioki)
+  const getby = createGetby({ client: api, server: { baseURL: 'http://site.test' } })
+  app.use(getby)
   await renderToString(app)
-  return torioki.status
+  return getby.status
 }
 
 describe('the status of a page', () => {

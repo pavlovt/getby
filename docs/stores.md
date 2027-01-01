@@ -16,14 +16,14 @@ const api = createClient({
 
 ## Redis
 
-The stores of [Hino](https://pavlovt.github.io/projects/hino/) are torioki stores as they are. `redisStore` is one that several servers can share:
+The stores of [Hino](https://pavlovt.github.io/projects/hino/) are getby stores as they are. `redisStore` is one that several servers can share:
 
 ```ts
 import { redisStore } from 'hinojs/cache'
 
 const api = createClient({
   baseURL: 'https://rates.example.com',
-  cache: { store: redisStore(redis, { prefix: 'torioki:' }), staleTime: 60_000 },
+  cache: { store: redisStore(redis, { prefix: 'getby:' }), staleTime: 60_000 },
 })
 ```
 

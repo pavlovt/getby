@@ -1,5 +1,5 @@
 /**
- * torioki in SvelteKit: a client for the `load` of a request, and the client of a page, which on a
+ * getby in SvelteKit: a client for the `load` of a request, and the client of a page, which on a
  * server knows what `load` fetched, so that the HTML has the data and the browser asks for nothing
  * while it takes the page over.
  */
@@ -7,7 +7,7 @@ import { getContext, setContext } from 'svelte'
 import { inBrowser } from './cache.js'
 import { type Client, type ClientOptions, createClient, forRequest, type TypedClient } from './client.js'
 
-const KEY = Symbol.for('torioki.client')
+const KEY = Symbol.for('getby.client')
 
 /** What a `load` of SvelteKit is given that the client needs. */
 export interface LoadEvent {
@@ -60,6 +60,6 @@ export function useClient(): Client
 export function useClient<Paths extends {}>(): TypedClient<Paths>
 export function useClient(): Client {
   const client = getContext<Client | undefined>(KEY)
-  if (!client) throw new Error('torioki: call `pageClient(api, page.url)` in the root layout first.')
+  if (!client) throw new Error('getby: call `pageClient(api, page.url)` in the root layout first.')
   return client
 }

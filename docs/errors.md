@@ -1,14 +1,14 @@
 # Errors, time limits and retries
 
-A call gives data or throws. A status outside 200 to 299, a failure of the network, a time limit and a body that cannot be parsed all throw a `ToriokiError`.
+A call gives data or throws. A status outside 200 to 299, a failure of the network, a time limit and a body that cannot be parsed all throw a `GetbyError`.
 
 ```ts
-import { ToriokiError } from 'getby.js'
+import { GetbyError } from 'getby.js'
 
 try {
   await api.post('/users', { email: 'taken@example.com' })
 } catch (error) {
-  if (error instanceof ToriokiError && error.status === 409) {
+  if (error instanceof GetbyError && error.status === 409) {
     console.log(error.data) // the parsed body of the response
   } else throw error
 }
@@ -25,7 +25,7 @@ try {
 
 The message has the method, the URL and the status.
 
-**An abort is not a `ToriokiError`.** When you stop a call with a `signal`, it rejects with the reason you gave.
+**An abort is not a `GetbyError`.** When you stop a call with a `signal`, it rejects with the reason you gave.
 
 `api.fetch` does not throw for a status, as `fetch` does not. It rejects with what `fetch` threw, or with a `TimeoutError`.
 
@@ -34,12 +34,12 @@ The message has the method, the URL and the status.
 `mapError` is the one place that makes a failure into the error your app works with. Give it to the client, or to a call, whose own then replaces the client's:
 
 ```ts
-import { ToriokiError } from 'getby.js'
+import { GetbyError } from 'getby.js'
 
 class Refused extends Error {
   status: number | undefined
   detail: unknown
-  constructor(error: ToriokiError) {
+  constructor(error: GetbyError) {
     super(error.message, { cause: error })
     this.status = error.status
     this.detail = error.data
@@ -48,11 +48,11 @@ class Refused extends Error {
 
 const mine = createClient({
   baseURL: '/api',
-  mapError: (error) => (error instanceof ToriokiError && error.kind === 'http' ? new Refused(error) : error),
+  mapError: (error) => (error instanceof GetbyError && error.kind === 'http' ? new Refused(error) : error),
 })
 ```
 
-- It gets the `ToriokiError` and the `Request`, for all four kinds: a bad status, a failure of the network, a time limit and a body that cannot be parsed.
+- It gets the `GetbyError` and the `Request`, for all four kinds: a bad status, a failure of the network, a time limit and a body that cannot be parsed.
 - What it returns is what the call rejects with, what the `onError` hooks get, and the `error` of a query and of an `action`. Return the error itself to leave it as it is.
 - It runs once for a call, after the last attempt of `retry`. Whether a call is made again is decided before it, by the status or by what `fetch` threw.
 - It does not run for an abort by the caller, for a status that `ignoreResponseError` lets through, or for what an `onResponse` hook throws.
@@ -60,7 +60,7 @@ const mine = createClient({
 - When it throws, the call rejects with what it threw, and `onError` does not hear of it.
 - It is not async: a promise that it returns is what the call rejects with.
 
-With `api.fetch` there is no `ToriokiError` and no status that fails. There, `mapError` gets what `fetch` threw or the `TimeoutError`, and also the reason of an abort.
+With `api.fetch` there is no `GetbyError` and no status that fails. There, `mapError` gets what `fetch` threw or the `TimeoutError`, and also the reason of an abort.
 
 ## Time limits
 

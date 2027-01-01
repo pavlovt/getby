@@ -1,9 +1,9 @@
-// The sizes of the entries, as the README lists them: each bundled with what it imports of torioki,
+// The sizes of the entries, as the README lists them: each bundled with what it imports of getby,
 // minified and gzipped. The frameworks are not counted, they are the app's.
 //
 //   node scripts/size.mjs          writes the table into README.md
 //   node scripts/size.mjs --check  fails if a size in README.md is off by more than 5%, or if an app of
-//                                  `limits` has more of torioki in it than its limit
+//                                  `limits` has more of getby in it than its limit
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
@@ -28,7 +28,7 @@ const entries = [
 ]
 
 /**
- * What an app has of torioki when it imports no more than this, in bytes, and the most it may be: the
+ * What an app has of getby when it imports no more than this, in bytes, and the most it may be: the
  * size of 2026-12-30 and a little. A feature that needs more raises the number in its own commit, so that
  * the growth is a decision. Raised on 2027-01-01 for the bugs found in three ports: a time limit without
  * `AbortSignal.any`, the parsed body of a failed download, one request at a tick, and `throw` of an action.
@@ -46,9 +46,9 @@ const limits = [
   {
     name: 'an app with a client, the provider of React and `useQuery`',
     code: `import { createClient } from './src/index.ts'
-      import { ToriokiProvider, useQuery } from './src/react.ts'
+      import { GetbyProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
-      export { ToriokiProvider, useQuery }`,
+      export { GetbyProvider, useQuery }`,
     limit: 22_350,
   },
 ]

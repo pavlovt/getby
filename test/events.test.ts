@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ToriokiError } from '../src/errors.js'
+import { GetbyError } from '../src/errors.js'
 import { type ClientEvent, createEvents } from '../src/events.js'
 
 const entry = {
@@ -40,19 +40,19 @@ describe('events', () => {
   })
 })
 
-describe('ToriokiError', () => {
+describe('GetbyError', () => {
   const request = new Request('http://test/users', { method: 'POST' })
 
   it('says the method, the URL and the status', () => {
     const response = new Response(null, { status: 404, statusText: 'Not Found' })
-    const error = new ToriokiError('http', request, { response, data: { title: 'no' } })
-    expect(error.message).toBe('torioki: POST http://test/users: 404 Not Found')
-    expect(error).toMatchObject({ name: 'ToriokiError', kind: 'http', status: 404, data: { title: 'no' } })
+    const error = new GetbyError('http', request, { response, data: { title: 'no' } })
+    expect(error.message).toBe('getby: POST http://test/users: 404 Not Found')
+    expect(error).toMatchObject({ name: 'GetbyError', kind: 'http', status: 404, data: { title: 'no' } })
   })
 
   it('keeps the cause of a failure without a response', () => {
     const cause = new TypeError('refused')
-    const error = new ToriokiError('network', request, { cause })
+    const error = new GetbyError('network', request, { cause })
     expect(error.cause).toBe(cause)
     expect(error.status).toBeUndefined()
     expect(error.message).toContain('network error')

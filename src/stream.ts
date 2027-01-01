@@ -136,7 +136,7 @@ export async function* eventsOf(from: Source, said: Said, held: Held = {}): Asyn
  * or its body. Comments and events without `data` are skipped. Leaving the loop closes the
  * connection, and so does `return()` on its iterator, also before the first part and while it waits
  * for the next. An abort is thrown as it is; a connection that is lost on the way throws a
- * `ToriokiError` of kind `'network'`.
+ * `GetbyError` of kind `'network'`.
  */
 export function readEvents(from: Response | ReadableStream<Uint8Array>): AsyncIterable<ServerEvent> {
   const held: Held = {}

@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** `torioki/re-runes`, which a rune file imports that is written once for React, Vue and Angular. */
+/** `getby.js/re-runes`, which a rune file imports that is written once for React, Vue and Angular. */
 import { readFileSync } from 'node:fs'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type * as angular from '../src/re-runes/angular.js'
@@ -51,7 +51,7 @@ describe('getby.js/re-runes', () => {
       }
       expect(thrown).toBeInstanceOf(Error)
       const { message } = thrown as Error
-      expect(message).toContain(`torioki: ${name} of torioki/re-runes ran in a file that was not compiled.`)
+      expect(message).toContain(`getby: ${name} of getby.js/re-runes ran in a file that was not compiled.`)
       for (const framework of ['react', 'vue', 'angular']) expect(message).toContain(`@re-runes/${framework}`)
       expect(message).toContain('0.19 or later')
     }

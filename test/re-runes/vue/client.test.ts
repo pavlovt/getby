@@ -97,7 +97,7 @@ describe('getby.js/re-runes/vue', () => {
   })
 })
 
-describe('stream of torioki/re-runes/vue', () => {
+describe('stream of getby.js/re-runes/vue', () => {
   it('ends its request with the scope that made it, also when nothing read it', async () => {
     const { api, open, text, call } = chat()
     const scope = effectScope()

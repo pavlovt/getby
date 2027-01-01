@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { followChanges } from 'getby.js/browser'
-import api, { type Todo } from '../torioki.ts'
+import api, { type Todo } from '../getby.ts'
 
 const status = ref('all')
 const title = ref('')

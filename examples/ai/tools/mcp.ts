@@ -1,4 +1,4 @@
-/** The MCP client with torioki's `fetch`, against the tools that Hino's `mcp()` serves. */
+/** The MCP client with getby's `fetch`, against the tools that Hino's `mcp()` serves. */
 import assert from 'node:assert/strict'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -13,7 +13,7 @@ const signIn = await createClient({ fetch }).raw('https://api.test/api/sign-in',
 })
 const cookie = signIn.headers.get('set-cookie')!.split(';')[0]!
 
-// A time limit and the retries of torioki, under the MCP client.
+// A time limit and the retries of getby, under the MCP client.
 const api = createClient({ fetch, invalidates: false, timeout: 10_000, retry: 2 })
 const client = new Client({ name: 'example', version: '1.0.0' })
 await client.connect(

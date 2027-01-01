@@ -2,7 +2,7 @@ import { createElement as h } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createClient, type Dehydrated } from '../src/index.js'
-import { Hydrate, type Query, ToriokiProvider, useClient, useQuery } from '../src/react.js'
+import { GetbyProvider, Hydrate, type Query, useClient, useQuery } from '../src/react.js'
 
 // The tests run in Node, which is a server: a client is one that serves every visitor, unless it says
 // otherwise. Here a page is rendered as a server renders it, to a string.
@@ -41,7 +41,7 @@ describe('the client of a render', () => {
       return h('p', null, text(mine), ' and ', text(theirs))
     }
     const page = (data?: Dehydrated) =>
-      renderToString(h(ToriokiProvider, { client: api }, h(Hydrate, { data }, h(Page))))
+      renderToString(h(GetbyProvider, { client: api }, h(Hydrate, { data }, h(Page))))
 
     expect(page(await visit('ann'))).toContain('is ann<!-- --> and <!-- -->is ann')
     expect(page(await visit('bob'))).toContain('is bob<!-- --> and <!-- -->is bob')
@@ -59,9 +59,9 @@ describe('the client of a render', () => {
     expect(renderToString(h(Page))).toContain('nobody')
 
     const data = await visit('ann')
-    expect(() => renderToString(h(Hydrate, { data, client: api }, h(Page)))).toThrow(/ToriokiProvider/)
-    expect(() => renderToString(h(Hydrate, { data }, h(Page)))).toThrow(/ToriokiProvider/)
-    expect(() => renderToString(h(() => h('p', null, String(useClient()))))).toThrow(/ToriokiProvider/)
+    expect(() => renderToString(h(Hydrate, { data, client: api }, h(Page)))).toThrow(/GetbyProvider/)
+    expect(() => renderToString(h(Hydrate, { data }, h(Page)))).toThrow(/GetbyProvider/)
+    expect(() => renderToString(h(() => h('p', null, String(useClient()))))).toThrow(/GetbyProvider/)
   })
 
   it('gives each client a provider was given its own, and leaves any other as it is', async () => {
@@ -76,9 +76,9 @@ describe('the client of a render', () => {
     }
     const html = renderToString(
       h(
-        ToriokiProvider,
+        GetbyProvider,
         { client: api },
-        h(ToriokiProvider, { client: second }, h(Hydrate, { data, client: second }, h(Page))),
+        h(GetbyProvider, { client: second }, h(Hydrate, { data, client: second }, h(Page))),
       ),
     )
     // The answers went to the client they were given for.
@@ -96,6 +96,6 @@ describe('the client of a render', () => {
     own.hydrate(await visit('ann'))
     const Page = () => h('p', null, text(useQuery<Me>(own, '/api/me')))
     expect(renderToString(h(Page))).toContain('is ann')
-    expect(renderToString(h(ToriokiProvider, { client: own }, h(Page)))).toContain('nobody')
+    expect(renderToString(h(GetbyProvider, { client: own }, h(Page)))).toContain('nobody')
   })
 })

@@ -1,11 +1,11 @@
 # Getting started
 
-torioki needs a runtime with `fetch`: a current browser, Node 22.12 or later, or Cloudflare Workers. It has no dependencies.
+getby needs a runtime with `fetch`: a current browser, Node 22.12 or later, or Cloudflare Workers. It has no dependencies.
 
 ## Install
 
 ```powershell
-npm install torioki
+npm install getby.js
 ```
 
 ## Make a client
@@ -26,9 +26,9 @@ In a browser `baseURL` can be left out: a relative URL is then resolved against 
 const users = await api<User[]>('/users', { query: { page: 1 } })
 ```
 
-`users` is the parsed body. There is no `.json()` to call and no status to check: a status outside 200 to 299 throws a [`ToriokiError`](errors.md).
+`users` is the parsed body. There is no `.json()` to call and no status to check: a status outside 200 to 299 throws a [`GetbyError`](errors.md).
 
-The type in `<User[]>` is what you say the answer is. torioki does not check it.
+The type in `<User[]>` is what you say the answer is. getby does not check it.
 
 ## Write something
 

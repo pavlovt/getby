@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * torioki in React: `useQuery`, `useAction` and `useStream`, and for a server that renders pages a provider that
+ * getby in React: `useQuery`, `useAction` and `useStream`, and for a server that renders pages a provider that
  * gives each render a client of its own, and `<Hydrate>` for what the server has fetched.
  */
 import {
@@ -66,10 +66,10 @@ const Context = createContext<Provided | undefined>(undefined)
  * On a server a path has no page to be resolved against. A query asks for nothing there, so the
  * address is only compared: the answers that the server hands over are named by their path.
  */
-const NOWHERE = 'http://torioki.invalid'
+const NOWHERE = 'http://getby.invalid'
 
-/** The props of `<ToriokiProvider client={api}>`. */
-export interface ToriokiProviderProps {
+/** The props of `<GetbyProvider client={api}>`. */
+export interface GetbyProviderProps {
   /** The client of the app, such as a module exports. */
   client: AnyClient
   /**
@@ -86,7 +86,7 @@ export interface ToriokiProviderProps {
  * client that a module exports serves every visitor, it is one of this render's own with the same
  * options, which starts with nothing: `<Hydrate>` gives it what the server has fetched.
  */
-export function ToriokiProvider({ client, baseURL, children }: ToriokiProviderProps): ReactNode {
+export function GetbyProvider({ client, baseURL, children }: GetbyProviderProps): ReactNode {
   const above = useContext(Context)
   const base = baseURL === undefined ? undefined : String(baseURL)
   const value = useMemo<Provided>(() => {
@@ -104,7 +104,7 @@ function useOwn<C extends AnyClient>(api: C): C {
 }
 
 /**
- * The client of the nearest `<ToriokiProvider>`. With a client, the one that a provider above
+ * The client of the nearest `<GetbyProvider>`. With a client, the one that a provider above
  * gives for it, or itself when there is none: what `useQuery` and `useAction` do with theirs.
  */
 export function useClient(): Client
@@ -113,7 +113,7 @@ export function useClient<C extends Client | TypedClient<any>>(api: C): C
 export function useClient(api?: AnyClient): AnyClient {
   const provided = useContext(Context)
   if (api) return provided?.of.get(api) ?? api
-  if (!provided) throw new Error('torioki: `useClient()` needs a `<ToriokiProvider client={api}>` above it.')
+  if (!provided) throw new Error('getby: `useClient()` needs a `<GetbyProvider client={api}>` above it.')
   return provided.client
 }
 
@@ -139,7 +139,7 @@ export function Hydrate({ data, client, children }: HydrateProps): ReactNode {
   const provided = useContext(Context)
   const target = client ? (provided?.of.get(client) ?? client) : provided?.client
   if (!target) {
-    throw new Error('torioki: `<Hydrate>` needs a `<ToriokiProvider client={api}>` above it, or a `client`.')
+    throw new Error('getby: `<Hydrate>` needs a `<GetbyProvider client={api}>` above it, or a `client`.')
   }
   if (data) {
     let seen = taken.get(target)
@@ -150,8 +150,8 @@ export function Hydrate({ data, client, children }: HydrateProps): ReactNode {
     if (!seen.has(data)) {
       if (sharedBetweenVisitors(target)) {
         throw new Error(
-          'torioki: `<Hydrate>` is rendered on a server with a client that serves every visitor. ' +
-            'Put a `<ToriokiProvider client={api}>` above it: it gives each render a client of its own.',
+          'getby: `<Hydrate>` is rendered on a server with a client that serves every visitor. ' +
+            'Put a `<GetbyProvider client={api}>` above it: it gives each render a client of its own.',
         )
       }
       // In a render, so that the queries below read it at once. A second time changes nothing.
@@ -209,7 +209,7 @@ const NONE: QueryOptions = {}
  * an object written in the component needs no `useMemo`.
  *
  * A render changes nothing, because React may throw it away: the query goes over to a new source
- * in an effect. Below a `<ToriokiProvider>` that was given `api`, it uses the client of the
+ * in an effect. Below a `<GetbyProvider>` that was given `api`, it uses the client of the
  * provider, which on a server is the render's own.
  */
 export const useQuery = ((api: AnyClient, source: QuerySource, options: QueryOptions = NONE) => {

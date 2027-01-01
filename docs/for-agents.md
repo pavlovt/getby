@@ -1,6 +1,6 @@
-# torioki for agents
+# getby for agents
 
-For a coding assistant, and for who checks its work. torioki looks like axios, ofetch and TanStack Query, and differs from each. Its docs are in the package, in `node_modules/torioki/docs/`, and they match the version in use. The types in `node_modules/torioki/dist/` say on each export and option what it does.
+For a coding assistant, and for who checks its work. getby looks like axios, ofetch and TanStack Query, and differs from each. Its docs are in the package, in `node_modules/getby.js/docs/`, and they match the version in use. The types in `node_modules/getby.js/dist/` say on each export and option what it does.
 
 ## The rules in short
 
@@ -27,7 +27,7 @@ const users = await api<User[]>('/users')
 const response = await api.raw<User[]>('/users') // with `status` and `headers`
 ```
 
-A bad status throws a `ToriokiError` with `status` and `data`. There is no `ok` to check. To make failures into the app's own error, give the client `mapError`: do not wrap every call and every `query.error`.
+A bad status throws a `GetbyError` with `status` and `data`. There is no `ok` to check. To make failures into the app's own error, give the client `mapError`: do not wrap every call and every `query.error`.
 
 ### The body is the second argument
 
@@ -121,7 +121,7 @@ A hook gets a `Request`, not a config object. To refresh a token after a `401`, 
 
 ### Retries are off
 
-ofetch and TanStack Query retry by default. torioki does not:
+ofetch and TanStack Query retry by default. getby does not:
 
 ```ts
 const client = createClient({ retry: 2 })
@@ -147,7 +147,7 @@ await api('/orders', { headers: { authorization: `Bearer ${userToken}` }, cache:
 
 Use the id of the user, not the token. Never set `cache: { shared: false }` on a client that lives longer than a request.
 
-A page is rendered by the client of the request, never by the client of a module: [`requestClient`](next.md) in Next.js, [`eventClient` and `pageClient`](sveltekit.md) in SvelteKit, [`<ToriokiProvider>`](react.md#on-a-server) in React, [`createTorioki`](vue.md#on-a-server) in Vue, which [`torioki/nuxt`](nuxt.md) does by itself, and [`provideTorioki`](angular.md#on-a-server) in Angular.
+A page is rendered by the client of the request, never by the client of a module: [`requestClient`](next.md) in Next.js, [`eventClient` and `pageClient`](sveltekit.md) in SvelteKit, [`<GetbyProvider>`](react.md#on-a-server) in React, [`createGetby`](vue.md#on-a-server) in Vue, which [`getby.js/nuxt`](nuxt.md) does by itself, and [`provideGetby`](angular.md#on-a-server) in Angular.
 
 ### A stream is read, and never kept
 
@@ -163,9 +163,9 @@ An answer of `text/event-stream` or of lines of JSON is a stream without saying 
 Into `AGENTS.md`, `CLAUDE.md` or the rules of an editor:
 
 ```text
-## torioki (HTTP client)
+## getby (HTTP client)
 
-Docs: node_modules/torioki/docs/ (start with for-agents.md). Types: node_modules/torioki/dist/.
+Docs: node_modules/getby.js/docs/ (start with for-agents.md). Types: node_modules/getby.js/dist/.
 - `await api('/x')` gives the data: no `.data`, no `.json()`. A bad status throws.
 - `api.post(url, body, options)`: the body is the second argument.
 - No query keys, no `queryFn`, no `invalidateQueries`: a write drops its path by itself.

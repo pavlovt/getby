@@ -23,7 +23,7 @@ const reRunesAngular = {
       : null,
 }
 
-/** The tests of `torioki/re-runes/*`: each framework compiles its rune files in its own way. */
+/** The tests of `getby.js/re-runes/*`: each framework compiles its rune files in its own way. */
 const reRunes = Object.entries({
   react: [reRunesReact()],
   vue: [reRunesVue()],

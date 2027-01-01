@@ -232,7 +232,7 @@ const callOf = (value: QuerySource): QueryCall | undefined =>
   value ? (typeof value === 'string' || value instanceof URL ? { url: value } : value) : undefined
 
 const UNSTABLE =
-  'torioki: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
+  'getby: the source of a query gives a new object each time it runs (a signal, a Blob, an instance of a class), ' +
   'so every read would be another query. Make the object once, outside the source. For a time limit there is `timeout`.'
 
 /** The `cache` of a call: that of the source over the options of the query. `vary` and `tags` are joined. */
@@ -342,7 +342,7 @@ const RESTLESS = 100
 const REST = 1000
 
 const NEVER_STAYS =
-  `torioki: the source of a query was another one ${RESTLESS} times in a row, and none stayed until its answer was read. ` +
+  `getby: the source of a query was another one ${RESTLESS} times in a row, and none stayed until its answer was read. ` +
   'A source that differs on every run by time or chance, such as `query: { t: Date.now() }`, would ask without end. ' +
   'The query asks again when its source has stayed the same for a while.'
 
@@ -2056,7 +2056,7 @@ export interface Bound<
   stream: BoundStream<More>
   /**
    * `resource<Todo[]>(() => ({ url: '/todos', query: { done: filter.done } }))`: the `resource` of
-   * re-runes with no fetcher. The source gives the call, torioki sends it, and a write through the
+   * re-runes with no fetcher. The source gives the call, getby sends it, and a write through the
    * client that drops it has it asked for again.
    */
   resource: Resource

@@ -1,6 +1,6 @@
 # Nuxt
 
-`torioki/nuxt` is a module for Nuxt 4: queries in components, server rendering, and a client of its own for each request on the server.
+`getby.js/nuxt` is a module for Nuxt 4: queries in components, server rendering, and a client of its own for each request on the server.
 
 ```ts no-check
 // nuxt.config.ts
@@ -9,24 +9,24 @@ export default defineNuxtConfig({
 })
 ```
 
-The module takes the client from `app/torioki.ts`, its default export:
+The module takes the client from `app/getby.ts`, its default export:
 
 ```ts
-// app/torioki.ts
+// app/getby.ts
 import { createClient } from 'getby.js'
 
 export default createClient({ cache: { staleTime: 10_000 } })
 ```
 
-Another file is named with the option `torioki: { client: '~/api' }`.
+Another file is named with the option `getby: { client: '~/api' }`.
 
 ## In a page
 
-`query`, `action`, `stream` and `useClient` of [`torioki/vue`](vue.md) are imported by themselves. A query is made in `setup`, as [in Vue](vue.md#make-it-in-setup):
+`query`, `action`, `stream` and `useClient` of [`getby.js/vue`](vue.md) are imported by themselves. A query is made in `setup`, as [in Vue](vue.md#make-it-in-setup):
 
 ```vue
 <script setup lang="ts">
-import api from '../torioki'
+import api from '../getby'
 
 const route = useRoute()
 const todo = query<Todo>(api, () => ({ url: '/api/todos/{id}', params: { id: route.params.id } }))
@@ -48,15 +48,15 @@ Nothing has to be written for it:
 - **A query of a `setup` is waited for**, and its answer is in the HTML.
 - **The answers go to the browser in the payload** of Nuxt. The browser shows them at its first read and asks for nothing while it takes the page over.
 - **The HTML has only what is in the payload.** A query that failed, or whose answer is [not handed over](server-rendering.md#what-is-not-in-the-html), renders as the browser has it before it has asked: `initial`, no `error`, and `loading` true. A failure with a status that stays, such as a `404`, is [handed over as that status](server-rendering.md#a-failure-is-handed-over-as-its-status): the page above shows "Not found" for a todo that is not there, in the HTML and in the browser, which does not ask again.
-- **`status: true` gives the page the status of a query that was refused.** In `nuxt.config`: `torioki: { status: true }`. A status that is handed over, such as `404`, is that of the page, a `401` leaves it alone, and any other failure makes it `503`. Without it the page answers `200`. The page is still yours: for Nuxt's error page, throw `createError` yourself.
-- **A session that is renewed while the page is rendered reaches the visitor.** An API may set a cookie with any answer, and here the server is the one that gets it. The module puts its `Set-Cookie` on the answer of the page, unless that is on its way already. It is one of a call to the site's own origin that carried the visitor's own cookie and no other credential: not of a call as another account, not of one with an `authorization` or an API key beside the cookie, as the session may be of the account that key names, and not of another site. A header that is not in [the list](server.md#the-rule) is not seen: a service that signs in by another name needs `credentials: 'omit'`. The answer of that page is then `private, no-store`, so that no cache gives the cookie to somebody else. It is on by default, because without it a visitor is signed out later and nothing says why. `torioki: { cookies: false }` in `nuxt.config` turns it off. The calls that the page still makes go with the cookie it came with.
+- **`status: true` gives the page the status of a query that was refused.** In `nuxt.config`: `getby: { status: true }`. A status that is handed over, such as `404`, is that of the page, a `401` leaves it alone, and any other failure makes it `503`. Without it the page answers `200`. The page is still yours: for Nuxt's error page, throw `createError` yourself.
+- **A session that is renewed while the page is rendered reaches the visitor.** An API may set a cookie with any answer, and here the server is the one that gets it. The module puts its `Set-Cookie` on the answer of the page, unless that is on its way already. It is one of a call to the site's own origin that carried the visitor's own cookie and no other credential: not of a call as another account, not of one with an `authorization` or an API key beside the cookie, as the session may be of the account that key names, and not of another site. A header that is not in [the list](server.md#the-rule) is not seen: a service that signs in by another name needs `credentials: 'omit'`. The answer of that page is then `private, no-store`, so that no cache gives the cookie to somebody else. It is on by default, because without it a visitor is signed out later and nothing says why. `getby: { cookies: false }` in `nuxt.config` turns it off. The calls that the page still makes go with the cookie it came with.
 - **For another account, such as a service with a token,** make a client from this one: `useClient().create({ headers: { authorization }, credentials: 'omit' })`. Its answers are kept apart from the visitor's and are not handed over with them. Without `credentials: 'omit'` the visitor's cookie goes along too. See [A call as somebody else](cache.md#a-call-as-somebody-else).
 - **Where it runs is what Nuxt says**, not whether there is a `window`: a server that defines one is still a server.
 
 A call to the app's own origin goes through `event.fetch` of Nuxt, so a server route answers it in the same process. For an API that the app holds in another way, such as a Hino app that is not a route, export `serverFetch` beside the client. It gets the request with the cookie, on the server only:
 
 ```ts no-check
-// app/torioki.ts
+// app/getby.ts
 export default createClient({ baseURL: '/api' })
 export const serverFetch = import.meta.server ? (request: Request) => hinoApp.fetch(request) : undefined
 ```

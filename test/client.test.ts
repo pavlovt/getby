@@ -5,11 +5,11 @@ import {
   type ClientOptions,
   cacheInfo,
   createClient,
+  GetbyError,
   memoryStore,
   type ReadyCall,
   type ReadyOptions,
   type RequestHook,
-  ToriokiError,
 } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
@@ -36,8 +36,8 @@ const failure = async (promise: Promise<unknown>) => {
     () => undefined,
     (error) => error,
   )
-  expect(error).toBeInstanceOf(ToriokiError)
-  return error as ToriokiError
+  expect(error).toBeInstanceOf(GetbyError)
+  return error as GetbyError
 }
 
 describe('the answer', () => {
@@ -138,7 +138,7 @@ describe('what is thrown', () => {
     }
     // A failure that is itself a file is read as the call says, and so is a text that was asked for.
     const file = client(() => reply('x', 'application/pdf', 400), { responseType: 'arrayBuffer' }).api
-    expect(((await failure(file('/export'))) as ToriokiError).data).toBeInstanceOf(ArrayBuffer)
+    expect(((await failure(file('/export'))) as GetbyError).data).toBeInstanceOf(ArrayBuffer)
     const plain = client(() => json(refused, { status: 400 }), { responseType: 'text' }).api
     expect(await failure(plain('/a'))).toMatchObject({ data: JSON.stringify(refused) })
   })
@@ -153,7 +153,7 @@ describe('what is thrown', () => {
     expect(await failure(api('/a'))).toMatchObject({ kind: 'timeout' })
   })
 
-  it('is the reason of the caller after an abort, not a ToriokiError', async () => {
+  it('is the reason of the caller after an abort, not a GetbyError', async () => {
     const onError = vi.fn()
     const { api } = client(() => json(1), { onError })
     const reason = new Error('left')
@@ -231,7 +231,7 @@ describe('hooks', () => {
     ['a status', () => json(1, { status: 500 }), 'http'],
     ['the network', () => Promise.reject(new TypeError('x')), 'network'],
     ['a body', () => reply('{', 'application/json'), 'parse'],
-  ])('give `onError` the ToriokiError of %s, once', async (_, answer, kind) => {
+  ])('give `onError` the GetbyError of %s, once', async (_, answer, kind) => {
     const onError = vi.fn()
     const { api } = client(answer, { onError })
     const error = await failure(api('/a'))
@@ -430,7 +430,7 @@ describe('a call that is ready to be sent', () => {
     const refused = createClient({
       baseURL: 'http://test',
       fetch: async () => new Response(null, { status: 403 }),
-      mapError: (error) => new Error(`mapped ${(error as ToriokiError).status}`),
+      mapError: (error) => new Error(`mapped ${(error as GetbyError).status}`),
     })
     await expect(refused.send({ url: '/todos', method: 'POST' })).rejects.toThrow('mapped 403')
   })
@@ -531,7 +531,7 @@ describe('a call that is sent as another account', () => {
   it('does not put a credential into a key, and leaves the keys of all other calls as they were', async () => {
     const { api } = setup()
     const plain = await api.keyOf('/me')
-    expect(plain!.key).toBe('torioki:["","GET","http://test/me",[],""]')
+    expect(plain!.key).toBe('getby:["","GET","http://test/me",[],""]')
     expect((await api.keyOf('/me', { headers: { 'x-page': '1' } }))!.key).toBe(plain!.key)
     const own = await api.keyOf('/me', { headers: { cookie: 'of-bob' } })
     expect(own!.key).not.toBe(plain!.key)

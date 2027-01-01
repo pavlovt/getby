@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import api, { type Visitor } from './torioki.ts'
+import api, { type Visitor } from './getby.ts'
 
 // A `401` is a failure: nobody is signed in. The answer before stays beside it, so the error is asked first.
 const me = query<Visitor>(api, () => '/api/me')

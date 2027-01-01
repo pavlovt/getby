@@ -57,7 +57,7 @@ export function render(element: ReactNode) {
 }
 
 /**
- * `torioki/react` for the contract: a component for each query, which runs its source at each
+ * `getby.js/react` for the contract: a component for each query, which runs its source at each
  * render. `Around` is put around each of them: `StrictMode`, or nothing.
  */
 export function react(Around?: ComponentType<{ children?: ReactNode }>): Entry {

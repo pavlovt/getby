@@ -1,10 +1,10 @@
-# torioki
+# getby
 
-An HTTP client built on `fetch`, for the browser and the server, with a cache inside it. "Torioki" (取り置き) is Japanese for something taken off the shelf and held for you.
+An HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
 
 You ask for a URL and get the parsed data. The client knows from the method and the URL what an answer is, so the cache needs no keys, and a write drops the answers it made old.
 
-New here? Read [Getting started](getting-started.md), then [How the cache works](cache.md). A coding assistant starts at [torioki for agents](for-agents.md). If your code runs on a server, read [Caching on a server](server.md) before you turn a cache on there.
+New here? Read [Getting started](getting-started.md), then [How the cache works](cache.md). A coding assistant starts at [getby for agents](for-agents.md). If your code runs on a server, read [Caching on a server](server.md) before you turn a cache on there.
 
 ## Start
 
@@ -26,17 +26,17 @@ New here? Read [Getting started](getting-started.md), then [How the cache works]
 
 - [Svelte](svelte.md): `query()`, which gives `current`, `loading` and `error`.
 - [React](react.md): `useQuery()` and `useAction()`, and a provider for a page that a server renders.
-- [Next.js](next.md): `torioki/next`, the client of a request for Server Components, with server rendering.
-- [SvelteKit](sveltekit.md): `torioki/sveltekit`, the client of a `load` and of a page, with server rendering.
+- [Next.js](next.md): `getby.js/next`, the client of a request for Server Components, with server rendering.
+- [SvelteKit](sveltekit.md): `getby.js/sveltekit`, the client of a `load` and of a page, with server rendering.
 - [Vue](vue.md): `query()` and `action()`, and a plugin for a page that a server renders.
-- [Nuxt](nuxt.md): the module `torioki/nuxt`, with server rendering.
+- [Nuxt](nuxt.md): the module `getby.js/nuxt`, with server rendering.
 - [Angular](angular.md): `query()` and `action()` on signals, with server rendering.
 - [In the browser](browser.md): a store that survives a reload, and drops that reach the other tabs.
 - [Server rendering](server-rendering.md): `dehydrate()` and `hydrate()`, and what a query does on a server.
 - [Hino](hino.md): the cache under Hino's typed client, and Hino's stores.
 - [OpenAPI](openapi.md): a client that knows its API from an OpenAPI document, and its paths in one place.
 - [re-runes](re-runes.md): `query`, `action` and `stream` for rune files in React, Vue and Angular, and `bind`, which gives them and a `resource` for one client. Also one rune file for all three.
-- [Another framework](reactive.md): `createQuery` of `torioki/reactive`.
+- [Another framework](reactive.md): `createQuery` of `getby.js/reactive`.
 
 ## With language models
 
@@ -44,7 +44,7 @@ New here? Read [Getting started](getting-started.md), then [How the cache works]
 
 ## For coding assistants
 
-- [torioki for agents](for-agents.md): the rules in short, what habit writes and what to write, and lines to paste.
+- [getby for agents](for-agents.md): the rules in short, what habit writes and what to write, and lines to paste.
 
 ## Reference
 

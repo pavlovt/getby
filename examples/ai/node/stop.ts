@@ -1,6 +1,6 @@
 /** A stop in the middle, and a connection that is lost there: what each throws. */
 import assert from 'node:assert/strict'
-import { createClient, readEvents, ToriokiError } from 'getby.js'
+import { createClient, GetbyError, readEvents } from 'getby.js'
 import { fakeModel } from '../model/model.ts'
 
 const model = fakeModel()
@@ -29,9 +29,9 @@ await assert.rejects(
 )
 assert.equal(model.calls.at(-1)!.left, true)
 
-// The connection goes: a `ToriokiError`, as of every call.
+// The connection goes: a `GetbyError`, as of every call.
 await assert.rejects(
   read('Tell me [cut]'),
-  (error) => error instanceof ToriokiError && error.kind === 'network',
+  (error) => error instanceof GetbyError && error.kind === 'network',
 )
 console.log('stop: ok')

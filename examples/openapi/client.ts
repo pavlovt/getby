@@ -1,7 +1,7 @@
 /**
- * A client made from an OpenAPI document, with torioki under it. openapi-fetch takes a `fetch`:
+ * A client made from an OpenAPI document, with getby under it. openapi-fetch takes a `fetch`:
  * given `api.fetch`, its typed calls get the cache, the shared requests, the time limit and the
- * retries of torioki, and a write drops what it made old.
+ * retries of getby, and a write drops what it made old.
  *
  * `openapi.json` describes the example API, and `schema.d.ts` is made from it: see `generate.ts`.
  */
@@ -40,7 +40,7 @@ let before = asked
 await typed.GET('/api/todos', all)
 assert.equal(asked, before)
 
-// `fetch`'s own `cache` of a call reaches torioki: this one asks again.
+// `fetch`'s own `cache` of a call reaches getby: this one asks again.
 await typed.GET('/api/todos', { ...all, cache: 'reload' })
 assert.equal(asked, before + 1)
 
@@ -50,7 +50,7 @@ const [me] = await Promise.all([typed.GET('/api/me'), typed.GET('/api/me'), type
 assert.equal(me.data?.name, 'ada')
 assert.equal(asked, before + 1)
 
-// openapi-fetch fills in `{id}` before torioki sees the request, so a write drops by the URL that
+// openapi-fetch fills in `{id}` before getby sees the request, so a write drops by the URL that
 // was sent: the todo, and the lists above it.
 const second = { params: { path: { id: 2 } } }
 assert.equal((await typed.GET('/api/todos/{id}', second)).data?.done, false)
@@ -64,7 +64,7 @@ assert.equal(missing.response.status, 404)
 assert.equal(missing.error?.status, 404)
 assert.equal(missing.data, undefined)
 
-// torioki's own calls find the same answers, because the URL is the same. The document names the type.
+// getby's own calls find the same answers, because the URL is the same. The document names the type.
 type Todos = paths['/api/todos']['get']['responses'][200]['content']['application/json']
 before = asked
 const same = await api<Todos>('/api/todos', { query: { status: 'all' } })

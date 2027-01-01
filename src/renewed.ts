@@ -2,7 +2,7 @@ import { credentialsOf } from './cache.js'
 
 /*
  * A cookie that the API sets while a page is rendered, such as of a session that it renews. No
- * entry exports this file: `torioki/nuxt` and `torioki/angular` put it on the answer of the page.
+ * entry exports this file: `getby.js/nuxt` and `getby.js/angular` put it on the answer of the page.
  */
 
 /** What the answer of a page says once it has a cookie: it is that visitor's, for every cache on the way. */

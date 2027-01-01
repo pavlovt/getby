@@ -13,7 +13,7 @@ import {
 import type { AnyStream, Entry, Options, Seen, SeenStream } from '../contract.js'
 
 /**
- * `torioki/reactive` with no framework: a `createSubscriber` and readers for it, written here.
+ * `getby.js/reactive` with no framework: a `createSubscriber` and readers for it, written here.
  * A reader runs again after every update and after every change of state. As Svelte does, it
  * refuses an update while a value is being read.
  */

@@ -1,8 +1,8 @@
-// Generates the torioki section of the website from docs/, README.md and CHANGELOG.md:
+// Generates the getby section of the website from docs/, README.md and CHANGELOG.md:
 //
 //   pnpm website <folder of pavlovt.github.io>
 //
-// It writes projects/torioki/ there: a landing page with the banner of the README, a page per file in
+// It writes projects/getby/ there: a landing page with the banner of the README, a page per file in
 // docs/, the markdown of each, and llms.txt and llms-full.txt. The header, with the site's navigation, is taken from the site's
 // home page, and the layout from the site's docs.css, which every project's documentation shares. It
 // fails if a link in what it wrote leads nowhere. It publishes nothing.
@@ -15,9 +15,9 @@ import { Marked } from 'marked'
 import { createHighlighter } from 'shiki'
 import { sections as indexSections, llmsFullTxt, llmsTxt, markdownOf, plain, TAGLINE } from './llms.mjs'
 
-const GITHUB = 'https://github.com/pavlovt/torioki'
-const NPM = 'https://www.npmjs.com/package/torioki'
-const COVER = 'torioki.png?v=1'
+const GITHUB = 'https://github.com/pavlovt/getby'
+const NPM = 'https://www.npmjs.com/package/getby.js'
+const COVER = 'getby.png?v=1'
 const BANNER = 'banner.png?v=1'
 const ORIGIN = 'https://pavlovt.github.io/'
 
@@ -84,7 +84,7 @@ function render(markdown, page) {
     .replaceAll('</table>', '</table></div>')
 }
 
-/** The site's header, seen from `depth` folders down, with torioki current. */
+/** The site's header, seen from `depth` folders down, with getby current. */
 function header(depth) {
   const found = /<header class="site-header">[\s\S]*?<\/header>/.exec(home)
   if (!found) throw new Error('no header in the home page of the site')
@@ -92,18 +92,18 @@ function header(depth) {
   const html = found[0]
     .replaceAll(' aria-current="page"', '')
     .replace(/href="(?![a-z]+:|#)([^"]*)"/g, (_, href) => `href="${up}${href.replace(/^\.\//, '')}"`)
-  const current = `href="${up}projects/torioki/"`
-  if (!html.includes(current)) throw new Error('the home page navigation has no link to projects/torioki/')
+  const current = `href="${up}projects/getby/"`
+  if (!html.includes(current)) throw new Error('the home page navigation has no link to projects/getby/')
   return html.replace(current, `${current} aria-current="page"`)
 }
 
 // A docs page names its markdown copy and llms.txt, for AI tools. The index page's copy is README.md.
 function aiLinks(path) {
-  const page = /^projects\/torioki\/docs\/(?:([\w-]+)\/)?$/.exec(path)
+  const page = /^projects\/getby\/docs\/(?:([\w-]+)\/)?$/.exec(path)
   if (!page) return ''
   return `
-<link rel="alternate" type="text/markdown" href="${ORIGIN}projects/torioki/docs/${page[1] ?? 'README'}.md">
-<link rel="describedby" type="text/plain" href="${ORIGIN}projects/torioki/llms.txt" title="llms.txt">`
+<link rel="alternate" type="text/markdown" href="${ORIGIN}projects/getby/docs/${page[1] ?? 'README'}.md">
+<link rel="describedby" type="text/plain" href="${ORIGIN}projects/getby/llms.txt" title="llms.txt">`
 }
 
 function document_(depth, title, description, body, path) {
@@ -169,8 +169,8 @@ function docsPage(name) {
   const isIndex = name === 'README'
   return document_(
     isIndex ? 3 : 4,
-    isIndex ? 'torioki documentation' : `${title} · torioki`,
-    isIndex ? `torioki documentation. ${TAGLINE}` : `torioki, ${title}: ${pages[index].blurb}`,
+    isIndex ? 'getby documentation' : `${title} · getby`,
+    isIndex ? `getby documentation. ${TAGLINE}` : `getby, ${title}: ${pages[index].blurb}`,
     `<div class="wrap docs">
 <details class="docs-menu">
 <summary>Documentation pages</summary>
@@ -183,7 +183,7 @@ ${sidebar(name)}
 ${render(markdown, name)}${turns}
 </main>
 </div>`,
-    isIndex ? 'projects/torioki/docs/' : `projects/torioki/docs/${name}/`,
+    isIndex ? 'projects/getby/docs/' : `projects/getby/docs/${name}/`,
   )
 }
 
@@ -204,28 +204,27 @@ await api('/reports', { cache: { staleTime: 300_000 } }) // no request for five 
 `
   return document_(
     2,
-    'torioki: fetch with a cache inside',
+    'getby: fetch with a cache inside',
     TAGLINE,
     `<main class="wrap">
-  <img src="${BANNER}" width="2400" height="800" alt="torioki: fetch with a cache inside. Four calls in an editor: a read from the network, the same read from the cache, a write that drops it, and the read asked again." style="display: block; width: 100%; height: auto; margin-bottom: 2rem; border-radius: var(--radius); outline: 1px solid light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.16)); outline-offset: -1px;">
+  <img src="${BANNER}" width="2400" height="800" alt="getby: fetch with a cache inside. Four calls in an editor: a read from the network, the same read from the cache, a write that drops it, and the read asked again." style="display: block; width: 100%; height: auto; margin-bottom: 2rem; border-radius: var(--radius); outline: 1px solid light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.16)); outline-offset: -1px;">
   <div class="hero">
     <div>
-    <h1>torioki</h1>
+    <h1>getby</h1>
     <p class="lead"><strong>An HTTP client built on <code>fetch</code>, with a cache inside it.</strong> For the browser and the server. You ask for a URL and get the data. The cache needs no keys, and a write drops what it made old. No dependencies. MIT licensed. Before 1.0; these pages describe version ${JSON.parse(read('package.json')).version}.</p>
-    <p>"Torioki" (<span lang="ja">取り置き</span>) is Japanese for something taken off the shelf and held for you.</p>
     <div class="actions">
       <a class="button" href="docs/">Documentation</a>
       <a class="button secondary" href="docs/getting-started/">Getting started</a>
       <a class="button secondary" href="${NPM}">npm</a>
       <a class="button secondary" href="${GITHUB}">Source on GitHub</a>
     </div>
-    <p>A coding assistant should start at <a href="docs/for-agents/">torioki for agents</a>.</p>
+    <p>A coding assistant should start at <a href="docs/for-agents/">getby for agents</a>.</p>
     </div>
     <img class="hero-cover" src="../../covers/${COVER}" width="300" height="450" alt="">
   </div>
 
   <h2>Install</h2>
-${highlight('npm install torioki\n', 'powershell')}
+${highlight('npm install getby.js\n', 'powershell')}
   <h2>Calls give data</h2>
   <p>JSON is parsed and a status outside 200 to 299 throws, so there is no <code>.json()</code> to call and no <code>ok</code> to check.</p>
 ${highlight(calls, 'ts')}
@@ -241,15 +240,15 @@ ${sample('svelte', 'todos.svelte.ts')}${sample('svelte', 'Todos.svelte')}
     <li><strong><a href="docs/stores/">Stores:</a></strong> memory, IndexedDB in the browser, Redis through Hino, or your own.</li>
     <li><strong><a href="docs/hino/">Works with Hino</a>, <a href="docs/openapi/">OpenAPI clients</a> and <a href="docs/re-runes/">re-runes:</a></strong> <code>api.fetch</code> fits any library that takes a <code>fetch</code>.</li>
   </ul>
-  <p>torioki is new. Read its <a href="docs/limits/">limits</a> before you rely on it.</p>
+  <p>getby is new. Read its <a href="docs/limits/">limits</a> before you rely on it.</p>
 </main>`,
-    'projects/torioki/',
+    'projects/getby/',
   )
 }
 
 const written = new Map()
 function write(file, text) {
-  const path = join(site, 'projects', 'torioki', file)
+  const path = join(site, 'projects', 'getby', file)
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, text)
   written.set(path, text)
@@ -257,7 +256,7 @@ function write(file, text) {
 
 write('index.html', landing())
 // The banner of the README, which the landing page shows.
-copyFileSync(join(repo, 'docs/banner.png'), join(site, 'projects', 'torioki', 'banner.png'))
+copyFileSync(join(repo, 'docs/banner.png'), join(site, 'projects', 'getby', 'banner.png'))
 write('docs/index.html', docsPage('README'))
 write('docs/README.md', markdownOf('README'))
 for (const { name } of pages) {
@@ -274,7 +273,7 @@ write(
   'llms.txt',
   llmsTxt().replace(
     '\n## ',
-    `\nEverything in one file: ${ORIGIN}projects/torioki/llms-full.txt (${size} MB)\n\n## `,
+    `\nEverything in one file: ${ORIGIN}projects/getby/llms-full.txt (${size} MB)\n\n## `,
   ),
 )
 
@@ -310,4 +309,4 @@ const unlisted = [...written.keys()]
   .map((file) => `${ORIGIN}${relative(site, dirname(file)).replaceAll('\\', '/')}/`)
   .filter((url) => !sitemap.includes(`<loc>${url}</loc>`))
 if (unlisted.length) console.warn(`not in sitemap.xml of the site:\n${unlisted.join('\n')}`)
-console.log(`${written.size} files in ${join(site, 'projects', 'torioki')}, no broken links`)
+console.log(`${written.size} files in ${join(site, 'projects', 'getby')}, no broken links`)

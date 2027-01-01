@@ -1,5 +1,5 @@
 /**
- * What every `torioki/re-runes/*` entry does on a server, where there is no `document` and
+ * What every `getby.js/re-runes/*` entry does on a server, where there is no `document` and
  * re-runes follows nothing. Not for a test that has imported `page.js`.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'

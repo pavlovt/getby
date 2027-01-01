@@ -145,7 +145,7 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   /** What a write drops: at and below its path and its parent's lists, nothing, or a list. */
   invalidates?: 'auto' | false | readonly Invalidation[]
   /**
-   * Gives each write an id of its own, in the header `x-torioki-write` or the one named here, so
+   * Gives each write an id of its own, in the header `x-getby-write` or the one named here, so
    * that the server can put it into the event it sends for the write: `followChanges` with its
    * `writeId`, or `api.invalidate(target, { writeId })`, then leaves out what the write has dropped
    * itself. Only a write to the origin of the client's `baseURL`, or of the page, carries it.
@@ -320,9 +320,9 @@ export interface Fetcher {
  * that runs already will do. A query that asks by itself has it, so that several queries of one
  * address send one request. A `reload` that somebody asked for has a request that began after it.
  */
-export const JOINS = Symbol('torioki.joins')
+export const JOINS = Symbol('getby.joins')
 
-/** The names that are options of torioki and not fields of `RequestInit`. */
+/** The names that are options of getby and not fields of `RequestInit`. */
 const OWN = [
   'baseURL',
   'headers',
@@ -393,7 +393,7 @@ interface Write {
 }
 
 /** The header of the id of a write, unless `writeId` names another. */
-const WRITE_HEADER = 'x-torioki-write'
+const WRITE_HEADER = 'x-getby-write'
 /** How many writes are remembered. One that is forgotten is dropped twice, as without an id. */
 const MAX_WRITES = 100
 /** How long after its answer the event of a write is still taken for its own. */
@@ -600,7 +600,7 @@ const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
 function refuseFunction(baseURL: unknown): void {
   if (typeof baseURL !== 'function') return
   throw new TypeError(
-    'torioki: `baseURL` is a text or a `URL`, not a function. Where it depends on the call, give it with the call.',
+    'getby: `baseURL` is a text or a `URL`, not a function. Where it depends on the call, give it with the call.',
   )
 }
 
@@ -617,7 +617,7 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
   const base = baseURL ?? location?.origin
   if (base === undefined) {
     throw new TypeError(
-      `torioki: "${input}" is a relative URL, and there is no \`baseURL\` to resolve it against.`,
+      `getby: "${input}" is a relative URL, and there is no \`baseURL\` to resolve it against.`,
     )
   }
   let root: URL
@@ -625,7 +625,7 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
     root = new URL(String(base), location?.href)
   } catch {
     throw new TypeError(
-      `torioki: the \`baseURL\` "${base}" is no whole URL, and there is no page to resolve it against.`,
+      `getby: the \`baseURL\` "${base}" is no whole URL, and there is no page to resolve it against.`,
     )
   }
   const folder = root.origin + root.pathname.replace(/\/+$/, '')
@@ -639,7 +639,7 @@ function placed<T extends FetchInput>(input: T, params: Params | undefined): T {
   if (typeof input === 'string') return fillPath(input, params) as T
   if (params !== undefined) {
     throw new TypeError(
-      'torioki: `params` fills the {name} of a URL that is a string, not of a `URL` or a `Request`.',
+      'getby: `params` fills the {name} of a URL that is a string, not of a `URL` or a `Request`.',
     )
   }
   return input
@@ -757,7 +757,7 @@ async function build(input: FetchInput, resolved: Resolved, own: number): Promis
     } else if (!isBody(given)) {
       // `fetch` would send the text `[object Object]` for it.
       throw new TypeError(
-        `torioki: the body is an instance of ${given.constructor?.name || 'a class'}, which is not sent as JSON ` +
+        `getby: the body is an instance of ${given.constructor?.name || 'a class'}, which is not sent as JSON ` +
           'and is no body of `fetch`. Give a plain object or an array, or give the class a `toJSON()`.',
       )
     }
@@ -863,7 +863,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
   if (!warned && cache.shared === undefined && options.cache !== false && serverWithPage()) {
     warned = true
     console.warn(
-      "torioki: a `window` and a `document` are defined, so this client counts as one visitor's. " +
+      "getby: a `window` and a `document` are defined, so this client counts as one visitor's. " +
         'On a server say `cache: { shared: true }`, otherwise `shared: false`.',
     )
   }

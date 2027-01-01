@@ -1,6 +1,6 @@
 # Next.js
 
-`torioki/next` has the client of a request, for Server Components of the App Router. With `<ToriokiProvider>` and `<Hydrate>` of [`torioki/react`](react.md#on-a-server), the HTML of the server has the data, and the browser asks for nothing while it takes the page over. The [example](https://github.com/pavlovt/torioki/tree/main/examples/next) is a whole app.
+`getby.js/next` has the client of a request, for Server Components of the App Router. With `<GetbyProvider>` and `<Hydrate>` of [`getby.js/react`](react.md#on-a-server), the HTML of the server has the data, and the browser asks for nothing while it takes the page over. The [example](https://github.com/pavlovt/getby/tree/main/examples/next) is a whole app.
 
 It needs Next.js 16 and React 19. Only the App Router is served.
 
@@ -14,28 +14,28 @@ import { requestClient } from 'getby.js/next'
 export const serverApi = requestClient({ origin: process.env.ORIGIN ?? 'http://localhost:3000' })
 ```
 
-- **`origin` is where the server reaches the site itself.** A path is resolved against it. You say it, in a setting of the server: the `Host` of a request is the visitor's word, and torioki does not read it.
+- **`origin` is where the server reaches the site itself.** A path is resolved against it. You say it, in a setting of the server: the `Host` of a request is the visitor's word, and getby does not read it.
 - **The visitor's cookies go to that origin and to no other.** A call to a URL of another origin, or with a `baseURL` elsewhere, is sent without them. Nothing else of the visitor's request is passed on. A `cookie` header that a call sets itself is left as it is.
 - **For another account, such as a service with a token,** make a client from this one: `serverApi().create({ headers: { authorization }, credentials: 'omit' })`. Its answers are kept apart from the visitor's and are not handed over with them. Without `credentials: 'omit'` the visitor's cookie goes along too. See [A call as somebody else](cache.md#a-call-as-somebody-else).
 - **What it keeps is this request's alone.** It needs no `scope`, and a `store` in its options is left out.
 - It takes the other options of `createClient`, such as `headers`. With `openapi-typescript`, `requestClient<paths>(options)` is typed by the paths.
 
-- **A cookie that the API sets does not reach the visitor.** An API that renews a session does so with any answer, and a Server Component can set no cookie: Next.js has no way for it, so torioki cannot pass it on as it does in Nuxt and Angular. Renew the session in `proxy.ts`, which runs before the page and may set cookies, or let the browser make the call that renews it.
+- **A cookie that the API sets does not reach the visitor.** An API that renews a session does so with any answer, and a Server Component can set no cookie: Next.js has no way for it, so getby cannot pass it on as it does in Nuxt and Angular. Renew the session in `proxy.ts`, which runs before the page and may set cookies, or let the browser make the call that renews it.
 
 A redirect of the site to another origin is followed without the cookies: Node's `fetch` takes them off.
 
 ## The provider
 
-The Client Components use the client of the app, which a module exports. On a server that client serves every visitor, so `<ToriokiProvider>` gives each render one of its own in its place. A client cannot be a prop of a Client Component, so the provider is rendered in a `'use client'` file:
+The Client Components use the client of the app, which a module exports. On a server that client serves every visitor, so `<GetbyProvider>` gives each render one of its own in its place. A client cannot be a prop of a Client Component, so the provider is rendered in a `'use client'` file:
 
 ```tsx file=app/providers.tsx
 'use client'
 
 import type { ReactNode } from 'react'
-import { ToriokiProvider } from 'getby.js/react'
+import { GetbyProvider } from 'getby.js/react'
 
 export function Providers({ children }: { children: ReactNode }) {
-  return <ToriokiProvider client={api}>{children}</ToriokiProvider>
+  return <GetbyProvider client={api}>{children}</GetbyProvider>
 }
 ```
 
@@ -115,7 +115,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
 
 Next.js replaces `fetch` on the server. Read in Next.js 16.5.3:
 
-- **It gives a second `GET` of one render the answer of the first**, when the URL and the headers are the same. A signal in the options of `fetch` turns that off, and the client of a request always gives one: torioki decides by itself what is asked again, so a call after a write reaches the server.
+- **It gives a second `GET` of one render the answer of the first**, when the URL and the headers are the same. A signal in the options of `fetch` turns that off, and the client of a request always gives one: getby decides by itself what is asked again, so a call after a write reaches the server.
 - **It keeps an answer for other requests only where it is told to**: `cache: 'force-cache'` or `next: { revalidate }` of a call, or `fetchCache` of a route. The client of a request sends `cache: 'no-store'` with every call that names neither, so a `fetchCache` that makes keeping the default does not reach a visitor's answer. A call that names one is passed as it is: `api('/api/prices', { cache: 'force-cache' })`. Next.js then keeps the answer by the URL and the headers, the cookie among them. `fetchCache = 'force-cache'` overrules `no-store`, and with `'only-cache'` Next.js refuses the call.
 - **A page that asks for the client is rendered for each request.** `serverApi()` reads the headers of the request, which is what tells Next.js that the page cannot be made ahead.
 
@@ -145,7 +145,7 @@ export async function add(state: State, form: FormData) {
 }
 ```
 
-And `useActionDrops` of `torioki/next/client` drops the same in the browser when the action has ended:
+And `useActionDrops` of `getby.js/next/client` drops the same in the browser when the action has ended:
 
 ```tsx file=app/add-form.tsx
 'use client'
@@ -170,7 +170,7 @@ export function AddForm() {
 - `followChanges` alone is not enough: a feed that does not deliver leaves the old answers.
 - **With `followChanges` as well, a page asks twice after its own action.** The write is made on the server, so the browser has no `writeId` to know its own change by when the feed tells of it: what is shown is asked for once for the action and once for the feed.
 
-The [example](https://github.com/pavlovt/torioki/tree/main/examples/next/app/actions) has both kinds of action.
+The [example](https://github.com/pavlovt/getby/tree/main/examples/next/app/actions) has both kinds of action.
 
 ## With `cacheComponents`
 

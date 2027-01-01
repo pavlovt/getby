@@ -1,5 +1,5 @@
 /**
- * A server in memory for the scripts, given to torioki as its `fetch`: no network is used.
+ * A server in memory for the scripts, given to getby as its `fetch`: no network is used.
  * `asked` is every request that reached it.
  */
 export function fakeServer(answer: (request: Request) => Response | Promise<Response>) {

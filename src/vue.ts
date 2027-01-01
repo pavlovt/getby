@@ -1,5 +1,5 @@
 /**
- * torioki in Vue: `query`, `action` and `stream`, and for an app that a server renders a plugin that gives it
+ * getby in Vue: `query`, `action` and `stream`, and for an app that a server renders a plugin that gives it
  * a client of its own.
  */
 import {
@@ -236,16 +236,16 @@ interface Provided {
 /** The clients that a plugin made for the app of one request. */
 const ours = new WeakSet<AnyClient>()
 
-const KEY: InjectionKey<Provided> = Symbol.for('torioki.client')
+const KEY: InjectionKey<Provided> = Symbol.for('getby.client')
 
 /**
  * On a server a path has no page to be resolved against. An app that renders there gives its origin
  * as `server.baseURL`; without it the answers that the server hands over are still named by path.
  */
-const NOWHERE = 'http://torioki.invalid'
+const NOWHERE = 'http://getby.invalid'
 
-/** The options of `createTorioki({ client: api })`. */
-export interface ToriokiOptions<C extends AnyClient = Client> {
+/** The options of `createGetby({ client: api })`. */
+export interface GetbyOptions<C extends AnyClient = Client> {
   /** The client of the app, such as a module exports. */
   client: C
   /**
@@ -261,8 +261,8 @@ export interface ToriokiOptions<C extends AnyClient = Client> {
   onServer?: boolean | undefined
 }
 
-/** The plugin that `createTorioki` makes. */
-export interface Torioki<C extends AnyClient = Client> {
+/** The plugin that `createGetby` makes. */
+export interface Getby<C extends AnyClient = Client> {
   /** What `app.use` calls. */
   install(app: App): void
   /**
@@ -280,15 +280,15 @@ export interface Torioki<C extends AnyClient = Client> {
 }
 
 /**
- * The plugin: `app.use(createTorioki({ client: api }))`. On a server, where a client that a module
+ * The plugin: `app.use(createGetby({ client: api }))`. On a server, where a client that a module
  * exports serves every visitor, the app gets one of its own with the same options. So make an app,
  * and this, for each request.
  */
-export function createTorioki<C extends AnyClient = Client>({
+export function createGetby<C extends AnyClient = Client>({
   client,
   server,
   onServer = !inBrowser(),
-}: ToriokiOptions<C>): Torioki<C> {
+}: GetbyOptions<C>): Getby<C> {
   let own = client
   let status: number | undefined
   if (onServer) {
@@ -332,16 +332,16 @@ export function useClient(api?: AnyClient): AnyClient {
   const given = provided()
   if (!given) {
     throw new Error(
-      'torioki: `useClient()` needs `app.use(createTorioki({ client: api }))`, and is called in `setup`.',
+      'getby: `useClient()` needs `app.use(createGetby({ client: api }))`, and is called in `setup`.',
     )
   }
   return given.client
 }
 
 const UNSAID =
-  'torioki: this app is rendered on a server that defines `window` and `document`, so it was taken for a browser, ' +
+  'getby: this app is rendered on a server that defines `window` and `document`, so it was taken for a browser, ' +
   'where every visitor would get the client of the module. Say where it runs: ' +
-  '`createTorioki({ client: api, onServer: true })`, or `onServer: import.meta.env.SSR` in Vite.'
+  '`createGetby({ client: api, onServer: true })`, or `onServer: import.meta.env.SSR` in Vite.'
 
 /**
  * Whether what is made here is for a page that a server renders: what the plugin says, or without

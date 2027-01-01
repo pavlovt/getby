@@ -16,7 +16,7 @@ import { renderToString } from 'vue/server-renderer'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import type { OpenStream, QueryOptions, QuerySource, Stream, StreamOptions } from '../src/reactive.js'
-import { action, createTorioki, type Query, query, stream, useClient } from '../src/vue.js'
+import { action, createGetby, type Query, query, stream, useClient } from '../src/vue.js'
 import { type AnyStream, contract, type Options, type Seen, type SeenStream, setup } from './contract.js'
 import { component, mount } from './support/vue.js'
 
@@ -370,7 +370,7 @@ describe('query in Vue', () => {
   })
 })
 
-describe('torioki/vue on a server', () => {
+describe('getby.js/vue on a server', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   /** A client as a module exports it, which answers with the cookie it was sent. */
@@ -392,12 +392,12 @@ describe('torioki/vue on a server', () => {
 
   async function render(api: Client, cookie: string) {
     const app = createSSRApp(Page(api))
-    const torioki = createTorioki({
+    const getby = createGetby({
       client: api,
       server: { baseURL: 'http://site.test', headers: { cookie } },
     })
-    app.use(torioki)
-    return { html: await renderToString(app), torioki }
+    app.use(getby)
+    return { html: await renderToString(app), getby }
   }
 
   it('waits for a query of a `setup`, with a client of the app and the visitor of each', async () => {
@@ -409,8 +409,8 @@ describe('torioki/vue on a server', () => {
       'http://site.test/api/me',
       'http://site.test/api/me',
     ])
-    expect(ann.torioki.client).not.toBe(api)
-    const answers = ann.torioki.client.dehydrate()
+    expect(ann.getby.client).not.toBe(api)
+    const answers = ann.getby.client.dehydrate()
     expect(JSON.stringify(answers)).toContain('ann')
     expect(JSON.stringify(answers)).not.toContain('bob')
 
@@ -448,12 +448,12 @@ describe('torioki/vue on a server', () => {
         return () => h('p')
       },
     })
-    const torioki = createTorioki({ client: api })
-    app.use(torioki)
+    const getby = createGetby({ client: api })
+    app.use(getby)
     await renderToString(app)
-    expect(got).toBe(torioki.client)
-    expect(own).toBe(torioki.client)
-    expect(() => useClient()).toThrow(/createTorioki/)
+    expect(got).toBe(getby.client)
+    expect(own).toBe(getby.client)
+    expect(() => useClient()).toThrow(/createGetby/)
     expect(useClient(api)).toBe(api)
   })
 
@@ -497,20 +497,20 @@ describe('torioki/vue on a server', () => {
   it('renders only what is handed over: a failure that stays as its status, and no answer that `dehydrate()` leaves out', async () => {
     const { api, requests } = varied()
     const app = createSSRApp(Varied(api))
-    const torioki = createTorioki({ client: api, server: { baseURL: 'http://site.test' } })
-    app.use(torioki)
+    const getby = createGetby({ client: api, server: { baseURL: 'http://site.test' } })
+    app.use(getby)
     const html = await renderToString(app)
     // Each was asked for, and only the one that the browser gets is in the HTML.
     expect(requests).toHaveLength(SOURCES.length)
     expect(html).toBe('<p>kept failed loading loading loading loading loading loading loading</p>')
-    const answers = torioki.client.dehydrate()
+    const answers = getby.client.dehydrate()
     expect(answers.answers.map((one) => one.url)).toEqual(['/api/kept'])
     // The status, and nothing of the answer: not its body, and not a `500` or a call that says whose it is.
     expect(answers.failures).toEqual([
       { name: expect.any(String), url: '/api/gone', status: 404, at: expect.any(Number) },
     ])
     // For the answer of the page: the failure that stays, before the one that may pass.
-    expect(torioki.status).toBe(404)
+    expect(getby.status).toBe(404)
 
     // The browser shows the same at its first read, before it has asked for anything.
     browser()
@@ -539,10 +539,10 @@ describe('torioki/vue on a server', () => {
           return () => h('p', textOf(one))
         },
       })
-      const torioki = createTorioki({ client: api, server: { baseURL: 'http://site.test' } })
-      app.use(torioki)
+      const getby = createGetby({ client: api, server: { baseURL: 'http://site.test' } })
+      app.use(getby)
       await renderToString(app)
-      return torioki.status
+      return getby.status
     }
     expect(await statusOf(() => Response.json({ name: 'a' }))).toBeUndefined()
     expect(await statusOf(() => new Response(null, { status: 410 }))).toBe(410)
@@ -552,7 +552,7 @@ describe('torioki/vue on a server', () => {
     expect(await statusOf(() => new Response(null, { status: 401 }))).toBeUndefined()
     // In a browser there is no page to answer.
     browser()
-    expect(createTorioki({ client: createClient() }).status).toBeUndefined()
+    expect(createGetby({ client: createClient() }).status).toBeUndefined()
   })
 
   it('says `loading` on a server for a query that it does not wait for, as the browser does', async () => {
@@ -585,19 +585,19 @@ describe('torioki/vue on a server', () => {
       expect(() => api.dehydrate()).not.toThrow()
       const serve = async (cookie: string) => {
         const app = createSSRApp(Me(api))
-        const torioki = createTorioki({
+        const getby = createGetby({
           client: api,
           server: { baseURL: 'http://site.test', headers: { cookie } },
           onServer: true,
         })
-        app.use(torioki)
-        return { html: await renderToString(app), torioki }
+        app.use(getby)
+        return { html: await renderToString(app), getby }
       }
       const ann = await serve('ann')
       const bob = await serve('bob')
       expect(ann.html).toBe('<p>ann</p>')
       expect(bob.html).toBe('<p>bob</p>')
-      expect(JSON.stringify(bob.torioki.client.dehydrate())).not.toContain('ann')
+      expect(JSON.stringify(bob.getby.client.dehydrate())).not.toContain('ann')
       expect(api.known('/me')).toBeUndefined()
     })
 
@@ -606,15 +606,15 @@ describe('torioki/vue on a server', () => {
       const { api } = shared()
       const other = shared()
       const app = createSSRApp(Me(other.api))
-      app.use(createTorioki({ client: api, onServer: true }))
+      app.use(createGetby({ client: api, onServer: true }))
       expect(await renderToString(app)).toBe('<p>nobody</p>')
       expect(other.requests).toHaveLength(0)
     })
 
     it('follows a query in a browser that is told so, whatever the globals', async () => {
       const { api, requests } = shared()
-      const torioki = createTorioki({ client: api, onServer: false })
-      expect(torioki.client).toBe(api)
+      const getby = createGetby({ client: api, onServer: false })
+      expect(getby.client).toBe(api)
       browser()
       vi.stubGlobal('location', new URL('http://site.test/'))
       const scope = effectScope()
@@ -631,7 +631,7 @@ describe('torioki/vue on a server', () => {
       const { api, requests } = shared()
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       const app = createSSRApp(Me(api))
-      app.use(createTorioki({ client: api }))
+      app.use(createGetby({ client: api }))
       await expect(renderToString(app)).rejects.toThrow(/onServer/)
       await expect(renderToString(createSSRApp(Me(api)))).rejects.toThrow(/onServer/)
       expect(requests).toHaveLength(0)

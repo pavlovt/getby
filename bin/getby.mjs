@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The `torioki` command: `torioki paths <document> -o <file>`. What it does is in src/command.ts;
+// The `getby` command: `getby paths <document> -o <file>`. What it does is in src/command.ts;
 // this gives it the files, the network and the terminal.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'

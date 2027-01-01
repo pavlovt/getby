@@ -1,6 +1,6 @@
 /*
  * The types that `query()` and `useQuery()` share. No entry exports this file: they are not part of
- * what torioki promises.
+ * what getby promises.
  */
 import type { TypedClient } from './client.js'
 import type { QuerySource } from './reactive.js'

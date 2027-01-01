@@ -30,7 +30,7 @@ function connections() {
 }
 
 /** What lies in the database, by a connection of its own. */
-async function names(of: 'marks' | 'entries', name = 'torioki'): Promise<IDBValidKey[]> {
+async function names(of: 'marks' | 'entries', name = 'getby'): Promise<IDBValidKey[]> {
   const result = <T>(request: IDBRequest<T>) =>
     new Promise<T>((resolve) => {
       request.onsuccess = () => resolve(request.result)
@@ -125,7 +125,7 @@ describe('indexedDBStore', () => {
     const store = indexedDBStore()
     await store.set('k', 'v', minute, [])
     await new Promise((resolve) => {
-      indexedDB.deleteDatabase('torioki').onsuccess = resolve
+      indexedDB.deleteDatabase('getby').onsuccess = resolve
     })
     expect(await store.get('k')).toBeUndefined()
     await store.set('k', 'w', minute, [])
@@ -293,7 +293,7 @@ describe('syncTabs', () => {
 
     await one.invalidate('/users')
     await settle()
-    expect(atTwo).toEqual([{ type: 'invalidate', tags: ['torioki:under:https://site.test/users'] }])
+    expect(atTwo).toEqual([{ type: 'invalidate', tags: ['getby:under:https://site.test/users'] }])
     // Not sent back: the first tab hears its own drop only.
     expect(atOne).toHaveLength(1)
     expect(await two('/users/1')).not.toEqual(first)
@@ -333,7 +333,7 @@ describe('syncTabs', () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     const stop = syncTabs({ subscribe: () => () => {} } as never, { channel: name })
     const other = new BroadcastChannel(name)
-    other.postMessage(['torioki'])
+    other.postMessage(['getby'])
     await settle()
     expect(errors).toHaveBeenCalled()
     other.close()

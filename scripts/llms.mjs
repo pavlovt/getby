@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => readFileSync(join(repo, file), 'utf8').replaceAll('\r\n', '\n')
 
-export const SITE_DOCS = 'https://pavlovt.github.io/projects/torioki/docs/'
+export const SITE_DOCS = 'https://pavlovt.github.io/projects/getby/docs/'
 export const TAGLINE =
   'An HTTP client built on fetch, for the browser and the server, with a cache inside it.'
 
@@ -53,7 +53,7 @@ function forAssistants() {
   return [...found.splice(first, 1), ...found]
 }
 
-const HEAD = `# torioki\n\n> ${TAGLINE}\n\n`
+const HEAD = `# getby\n\n> ${TAGLINE}\n\n`
 
 export function llmsTxt() {
   const list = ({ title, pages }) =>

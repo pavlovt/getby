@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { createClient, ToriokiError } from '../src/index.js'
+import { createClient, GetbyError } from '../src/index.js'
 
 /** A fetch that answers with what `answer` gives, and keeps what it was asked. */
 function server(answer: (request: Request, n: number) => Response | Promise<Response>) {
@@ -27,10 +27,10 @@ describe('ignoreResponseError', () => {
   it('is off by default, can be on for one call, and off again for one call', async () => {
     const { fetch } = server(() => new Response('gone', { status: 410 }))
     const api = createClient({ baseURL: 'https://a.test', fetch })
-    await expect(api('/x')).rejects.toThrow(ToriokiError)
+    await expect(api('/x')).rejects.toThrow(GetbyError)
     expect(await api('/x', { ignoreResponseError: true })).toBe('gone')
     const lenient = api.create({ ignoreResponseError: true })
-    await expect(lenient('/x', { ignoreResponseError: false })).rejects.toThrow(ToriokiError)
+    await expect(lenient('/x', { ignoreResponseError: false })).rejects.toThrow(GetbyError)
   })
 
   it('does not tell onError', async () => {
@@ -183,7 +183,7 @@ describe('idempotencyKey', () => {
   it('is off unless asked for: a POST is then sent once', async () => {
     const { fetch, asked } = server(() => new Response('', { status: 503 }))
     const api = createClient({ baseURL: 'https://a.test', fetch, retry: { attempts: 2, delay: 0 } })
-    await expect(api.post('/pay', {})).rejects.toThrow(ToriokiError)
+    await expect(api.post('/pay', {})).rejects.toThrow(GetbyError)
     expect(asked).toHaveLength(1)
     expect(asked[0]!.request.headers.has('idempotency-key')).toBe(false)
   })

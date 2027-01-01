@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identityOf } from '../src/identity.js'
-import { createClient, type ToriokiError } from '../src/index.js'
+import { createClient, type GetbyError } from '../src/index.js'
 import { type CreateSubscriber, createQuery } from '../src/reactive.js'
 import { memoryStore } from '../src/store.js'
 
@@ -188,7 +188,7 @@ describe('an answer that was dropped while a request ran', () => {
     failing()
     const pending = api.raw('/a').then(
       (answer) => answer.data,
-      (error: ToriokiError) => error.kind,
+      (error: GetbyError) => error.kind,
     )
     await later(5)
     await api.invalidate()

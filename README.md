@@ -1,9 +1,8 @@
-<p align="center"><img src="docs/banner.png" alt="torioki: fetch with a cache inside" width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="getby: fetch with a cache inside" width="100%"></p>
 
-# torioki
+# getby
 
 An HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
-"Torioki" (取り置き) is Japanese for something taken off the shelf and held for you.
 
 - **You get the data.** JSON is parsed, a status outside 200 to 299 throws. No `.json()`.
 - **The cache needs no keys.** The method and the URL say what an answer is. A write drops what it made old.
@@ -11,13 +10,13 @@ An HTTP client built on `fetch`, for the browser and the server, with a cache in
 - **It runs anywhere `fetch` does**, and has no dependencies.
 
 ```powershell
-npm install torioki
+npm install getby.js
 ```
 
-**[Documentation](https://pavlovt.github.io/projects/torioki/docs/)**
+**[Documentation](https://pavlovt.github.io/projects/getby/docs/)**
 
-A coding assistant should start at [torioki for agents](https://pavlovt.github.io/projects/torioki/docs/for-agents/),
-or at `node_modules/torioki/docs/for-agents.md`, which matches the version in use.
+A coding assistant should start at [getby for agents](https://pavlovt.github.io/projects/getby/docs/for-agents/),
+or at `node_modules/getby.js/docs/for-agents.md`, which matches the version in use.
 
 ## Calls
 
@@ -45,12 +44,12 @@ There are no retries unless you set `retry`, and no time limit unless you set `t
 ### Errors
 
 ```ts
-import { ToriokiError } from 'getby.js'
+import { GetbyError } from 'getby.js'
 
 try {
   await api.post('/users', { email: 'taken@example.com' })
 } catch (error) {
-  if (error instanceof ToriokiError && error.status === 409) {
+  if (error instanceof GetbyError && error.status === 409) {
     console.log(error.kind, error.data) // 'http', and the parsed body of the response
   }
 }
@@ -106,7 +105,7 @@ await api('/orders', {
 })
 ```
 
-The same holds for a `fetch` that may add cookies that torioki cannot see: one given to `create()` or to a
+The same holds for a `fetch` that may add cookies that getby cannot see: one given to `create()` or to a
 call, or one given together with a `store`. A service that calls another API with one key for everyone says so:
 
 ```ts
@@ -115,7 +114,7 @@ import { redisStore } from 'hinojs/cache'
 const rates = createClient({
   baseURL: 'https://rates.example.com',
   headers: { authorization: `Bearer ${serviceKey}` },
-  cache: { store: redisStore(redis, { prefix: 'torioki:' }), scope: 'service', staleTime: 60_000 },
+  cache: { store: redisStore(redis, { prefix: 'getby:' }), scope: 'service', staleTime: 60_000 },
 })
 ```
 
@@ -187,8 +186,8 @@ export function Todos() {
 The source is a value given at each render, and equal values are one source, so it needs no `useMemo`.
 `useQuery` has everything that `query()` has, and `useAction(api, write)` is `action`. A render changes
 nothing, so `StrictMode` and a render that React throws away start no request. For a page that a server
-renders, `<ToriokiProvider>` gives each render a client of its own, and `<Hydrate>` gives it the answers of
-the server ([React](https://pavlovt.github.io/projects/torioki/docs/react/)).
+renders, `<GetbyProvider>` gives each render a client of its own, and `<Hydrate>` gives it the answers of
+the server ([React](https://pavlovt.github.io/projects/getby/docs/react/)).
 
 ## Vue
 
@@ -204,9 +203,9 @@ const todos = query<Todo[]>(api, () => ({ url: '/todos', query: { status: status
 
 The source runs again when the refs it reads change. A query is read by components and effect scopes, and
 `action(api, write)` gives a form its `pending` and `error`. For a page that a server renders,
-`createTorioki({ client: api })` gives each app a client of its own
-([Vue](https://pavlovt.github.io/projects/torioki/docs/vue/)). In Nuxt, `modules: ['getby.js/nuxt']` does that by
-itself and hands the answers to the browser ([Nuxt](https://pavlovt.github.io/projects/torioki/docs/nuxt/)).
+`createGetby({ client: api })` gives each app a client of its own
+([Vue](https://pavlovt.github.io/projects/getby/docs/vue/)). In Nuxt, `modules: ['getby.js/nuxt']` does that by
+itself and hands the answers to the browser ([Nuxt](https://pavlovt.github.io/projects/getby/docs/nuxt/)).
 
 ## Angular
 
@@ -223,8 +222,8 @@ class ListPage {
 ```
 
 The source runs again when the signals it reads change, and the query lives as long as the component or
-service that made it. `provideTorioki({ client: api })` gives a server a client for each request and hands
-its answers to the browser ([Angular](https://pavlovt.github.io/projects/torioki/docs/angular/)).
+service that made it. `provideGetby({ client: api })` gives a server a client for each request and hands
+its answers to the browser ([Angular](https://pavlovt.github.io/projects/getby/docs/angular/)).
 
 ## With Hino
 
@@ -239,9 +238,9 @@ const client = createTypedClient<Api>(manifest, { fetch: api.fetch })
 
 `api.fetch` behaves as `fetch` does: a status of 400 or above is a `Response`, not an error.
 
-Every store of `hinojs/cache` is a torioki store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
+Every store of `hinojs/cache` is a getby store as it is: `cache: { store: memoryStore() }` or `redisStore(redis)`.
 
-With the types of an [OpenAPI document](https://pavlovt.github.io/projects/torioki/docs/openapi/), a client
+With the types of an [OpenAPI document](https://pavlovt.github.io/projects/getby/docs/openapi/), a client
 knows its API: a wrong path, parameter or body does not compile, and the type of an answer is not named.
 Hino writes such a document, so a front end in another repository gets the types of the server:
 
@@ -252,10 +251,10 @@ const typed = createClient<paths>({ baseURL: 'https://api.example.com' })
 const todo = await typed.get('/api/todos/{id}', { params: { id: 7 } }) // { id, title, done }
 ```
 
-`npx torioki paths` writes the paths of the document as one object, to keep in a configuration.
+`npx getby paths` writes the paths of the document as one object, to keep in a configuration.
 
-In SvelteKit, `torioki/sveltekit` has the client of a `load` and the client of a page, so that the HTML has the
-data and the browser asks for nothing while it takes the page over ([SvelteKit](https://pavlovt.github.io/projects/torioki/docs/sveltekit/)):
+In SvelteKit, `getby.js/sveltekit` has the client of a `load` and the client of a page, so that the HTML has the
+data and the browser asks for nothing while it takes the page over ([SvelteKit](https://pavlovt.github.io/projects/getby/docs/sveltekit/)):
 
 ```ts
 import { eventClient } from 'getby.js/sveltekit'
@@ -267,9 +266,9 @@ export async function load(event: { url: URL; fetch: typeof fetch }) {
 }
 ```
 
-In Next.js, `torioki/next` has the client of a request for Server Components, with the visitor's cookies, and
-`<Hydrate>` of `torioki/react` gives its answers to the Client Components
-([Next.js](https://pavlovt.github.io/projects/torioki/docs/next/)):
+In Next.js, `getby.js/next` has the client of a request for Server Components, with the visitor's cookies, and
+`<Hydrate>` of `getby.js/react` gives its answers to the Client Components
+([Next.js](https://pavlovt.github.io/projects/getby/docs/next/)):
 
 ```tsx
 import { requestClient } from 'getby.js/next'
@@ -286,13 +285,13 @@ export default async function Page() {
 
 ## With re-runes
 
-`torioki/re-runes/react`, `torioki/re-runes/vue` and `torioki/re-runes/angular` have `query()`, `action()` and
+`getby.js/re-runes/react`, `getby.js/re-runes/vue` and `getby.js/re-runes/angular` have `query()`, `action()` and
 `stream()` for rune files: a source reads `$state`, and a component renders again with it. `bind(api)` gives
 them for one client, so that a rune file names none, `pages` for a list that grows, and a `resource`: the
 [`resource`](https://github.com/pavlovt/re-runes/blob/main/docs/resource.md) of re-runes with no fetcher,
 which shows a write through the client with no `refetch()`
-([re-runes](https://pavlovt.github.io/projects/torioki/docs/re-runes/)). A rune file that is written once for all
-three frameworks imports from `torioki/re-runes`.
+([re-runes](https://pavlovt.github.io/projects/getby/docs/re-runes/)). A rune file that is written once for all
+three frameworks imports from `getby.js/re-runes`.
 
 ```ts no-check
 export const { query, action, stream, resource } = bind(api)
@@ -304,19 +303,19 @@ export const todos = resource<Todo[]>(() => ({ url: '/todos', query: { done: fil
 
 `readEvents()` and `readLines()` read an answer that comes in parts, `stream()` (`useStream()` in React) shows
 it as it comes, as for the answer of a language model, and `followChanges()` of
-`torioki/browser` drops what a feed of the server says has changed
-([Streams](https://pavlovt.github.io/projects/torioki/docs/streams/)).
+`getby.js/browser` drops what a feed of the server says has changed
+([Streams](https://pavlovt.github.io/projects/getby/docs/streams/)).
 
 ## In the browser
 
-`indexedDBStore()` of `torioki/browser` keeps answers across a reload, and `syncTabs(api)` brings the drops of
+`indexedDBStore()` of `getby.js/browser` keeps answers across a reload, and `syncTabs(api)` brings the drops of
 one tab to the others, so signing out in one empties them all
-([In the browser](https://pavlovt.github.io/projects/torioki/docs/browser/)).
+([In the browser](https://pavlovt.github.io/projects/getby/docs/browser/)).
 
 ## Size
 
-Each entry with all of torioki that it imports. An entry of a framework takes the client that you made, so
-it adds to `torioki`; `sveltekit` and `next` have it in them. The frameworks are not counted.
+Each entry with all of getby that it imports. An entry of a framework takes the client that you made, so
+it adds to `getby.js`; `sveltekit` and `next` have it in them. The frameworks are not counted.
 There are no dependencies.
 
 <!-- sizes -->

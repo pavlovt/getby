@@ -1,6 +1,6 @@
 # Server rendering
 
-A page that a server renders has its data in the HTML. The browser must then show the same data at its first read, and ask for nothing while it takes the page over. torioki does this in one way for every framework:
+A page that a server renders has its data in the HTML. The browser must then show the same data at its first read, and ask for nothing while it takes the page over. getby does this in one way for every framework:
 
 1. Make a client for the request.
 2. Await the calls that the page needs, before it is rendered.
@@ -23,9 +23,9 @@ export async function answersOf(request: { origin: string; fetch: typeof fetch }
 api.hydrate(answers)
 ```
 
-In SvelteKit, [`torioki/sveltekit`](sveltekit.md) does the first two and keeps the client of the page. In React, [`<ToriokiProvider>` and `<Hydrate>`](react.md#on-a-server) do the last two, and in Next.js [`torioki/next`](next.md) has the client of a request for them. In Vue, [`createTorioki`](vue.md#on-a-server) gives each app a client of its own, and the queries of a `setup` are waited for; the answers are handed over by hand. In Nuxt, [`torioki/nuxt`](nuxt.md) does all of it, and in Angular [`provideTorioki`](angular.md#on-a-server).
+In SvelteKit, [`getby.js/sveltekit`](sveltekit.md) does the first two and keeps the client of the page. In React, [`<GetbyProvider>` and `<Hydrate>`](react.md#on-a-server) do the last two, and in Next.js [`getby.js/next`](next.md) has the client of a request for them. In Vue, [`createGetby`](vue.md#on-a-server) gives each app a client of its own, and the queries of a `setup` are waited for; the answers are handed over by hand. In Nuxt, [`getby.js/nuxt`](nuxt.md) does all of it, and in Angular [`provideGetby`](angular.md#on-a-server).
 
-**A cookie that the API sets while a page is rendered does not reach the browser by itself.** In [Nuxt](nuxt.md#what-happens-on-a-server) and [Angular](angular.md#on-a-server) torioki puts it on the answer of the page, for a call to the site's own origin with the visitor's own cookie, unless `cookies: false` turns that off. SvelteKit does so for a route of the app that is called through `event.fetch`, as `eventClient` does. Everywhere else it is lost. So do not renew a session there: renew it before the page is rendered, as in a middleware, or give the client of the request `onUnauthorized: false`. With refresh tokens that change at each use, the browser would keep a used one.
+**A cookie that the API sets while a page is rendered does not reach the browser by itself.** In [Nuxt](nuxt.md#what-happens-on-a-server) and [Angular](angular.md#on-a-server) getby puts it on the answer of the page, for a call to the site's own origin with the visitor's own cookie, unless `cookies: false` turns that off. SvelteKit does so for a route of the app that is called through `event.fetch`, as `eventClient` does. Everywhere else it is lost. So do not renew a session there: renew it before the page is rendered, as in a middleware, or give the client of the request `onUnauthorized: false`. With refresh tokens that change at each use, the browser would keep a used one.
 
 ## What the client knows
 
@@ -64,21 +64,21 @@ export function clientOf(request: Request) {
 
 A call that the server was refused, such as one for a todo that is not there, is handed over too: its status, and nothing else. The body and the headers of the failure stay on the server.
 
-- **The query has `error` at its first read**, on the server and in the browser: a `ToriokiError` of kind `'http'` with that `status`, no `data`, and a `response` that is empty. The [`mapError`](errors.md#an-error-of-your-own) of the call or of the client gets it, as it gets the failure of a call. `current` is `initial`, and `loading` is false.
+- **The query has `error` at its first read**, on the server and in the browser: a `GetbyError` of kind `'http'` with that `status`, no `data`, and a `response` that is empty. The [`mapError`](errors.md#an-error-of-your-own) of the call or of the client gets it, as it gets the failure of a call. `current` is `initial`, and `loading` is false.
 - **The browser does not ask again**, for as long as it would not for an answer: five seconds, when the server asked in the last minute. After that a drop asks, and so does `refetch()`. The failure of a page that was built long ago is shown, and asked for.
 - **Only a status that says the same when it is asked again:** `400`, `403`, `404`, `405`, `406`, `410`, `414`, `422` and `451`. Not `401`: the browser asks, so that [`onUnauthorized`](errors.md#signing-in-again) can sign in again. Not `408`, `429`, or `500` and above, not a failure of the network and not a time limit: those may pass, so the browser asks, and nothing is stuck on the page.
 - **Under the rules of an answer.** The call has to be one that is cached, without headers other than `accept`, a `cache.scope` or a `cache.key` of its own, and the failure must not say `Cache-Control: no-store`. That is read from the answer of the server, before an `onResponse` hook can give another. Otherwise nothing is handed over, and the browser asks.
 - **`hydrate()` takes no other status**, whatever the page says.
 
 ```ts
-import type { ToriokiError } from 'getby.js'
+import type { GetbyError } from 'getby.js'
 
 const todo = query<Todo>(api, () => '/api/todos/999')
 // In the HTML, and at the first read in the browser:
-const missing = (todo.error as ToriokiError | undefined)?.status === 404
+const missing = (todo.error as GetbyError | undefined)?.status === 404
 ```
 
-**The status of the page** is another thing: the HTML above says "not found" under a `200`, unless the answer of the server is told. Where the framework has a way of its own, use it: `error(404)` in a `load` of SvelteKit, `notFound()` in a Server Component of Next.js, both after the call with the client of the request has failed. In [Nuxt](nuxt.md#what-happens-on-a-server) and [Angular](angular.md#on-a-server) `status: true` does it, and in [Vue](vue.md#on-a-server) `torioki.status` has the number, by one rule:
+**The status of the page** is another thing: the HTML above says "not found" under a `200`, unless the answer of the server is told. Where the framework has a way of its own, use it: `error(404)` in a `load` of SvelteKit, `notFound()` in a Server Component of Next.js, both after the call with the client of the request has failed. In [Nuxt](nuxt.md#what-happens-on-a-server) and [Angular](angular.md#on-a-server) `status: true` does it, and in [Vue](vue.md#on-a-server) `getby.status` has the number, by one rule:
 
 - A status that is handed over is the status of the page. Also when the failure itself is not handed over, as of a call with headers of its own: the answer of the page goes to the visitor alone.
 - A `401` leaves the page as it is, a `200`: the browser may sign in again and show it.
@@ -126,7 +126,7 @@ const list = await todos.load()
 
 The client that renders a page on a server must be the request's own, made with `cache: { shared: false }`. A client that a module exports is read by the next visitor.
 
-torioki holds to this by itself: a client whose cache is [shared between visitors](server.md) remembers nothing. Outside a browser that is every client without `shared: false`. On such a client a query shows no answer before it has loaded it, `known()` gives nothing, and `dehydrate()` and `hydrate()` throw.
+getby holds to this by itself: a client whose cache is [shared between visitors](server.md) remembers nothing. Outside a browser that is every client without `shared: false`. On such a client a query shows no answer before it has loaded it, `known()` gives nothing, and `dehydrate()` and `hydrate()` throw.
 
 A client made with `api.create()` has a memory of its own.
 
@@ -148,9 +148,9 @@ A query that is followed, as in a browser or in a test that reads it in an effec
 
 ### A server that looks like a browser
 
-Whether a client is in a browser is decided by whether there is a `window` and a `document`. A server that defines both, as some do with jsdom or domino, is taken for a browser: a client that a module exports there would remember one visitor's answers for the next. torioki says so once, with `console.warn`, when a client is made in a process of Node that has both and is no test and no Electron. A client that says `shared`, `true` or `false`, is not warned about.
+Whether a client is in a browser is decided by whether there is a `window` and a `document`. A server that defines both, as some do with jsdom or domino, is taken for a browser: a client that a module exports there would remember one visitor's answers for the next. getby says so once, with `console.warn`, when a client is made in a process of Node that has both and is no test and no Electron. A client that says `shared`, `true` or `false`, is not warned about.
 
-- **Angular and Nuxt are not misled.** `torioki/angular` goes by the platform that Angular names, and `torioki/nuxt` by what Nuxt says of the build.
-- **In Vue, say it:** `createTorioki({ client: api, onServer: true })`, or `onServer: import.meta.env.SSR` in Vite. A render to a string that was taken for a browser is refused with an error that says so.
+- **Angular and Nuxt are not misled.** `getby.js/angular` goes by the platform that Angular names, and `getby.js/nuxt` by what Nuxt says of the build.
+- **In Vue, say it:** `createGetby({ client: api, onServer: true })`, or `onServer: import.meta.env.SSR` in Vite. A render to a string that was taken for a browser is refused with an error that says so.
 - **On such a server Vue and Angular fetch only with a client that they made for the request.** A query with another client renders `initial`.
 - **The core, and the entries for SvelteKit, React and Next.js, go by the two globals.** There is nothing else that tells such a server from a test that runs in jsdom. So on such a server make the client of the module with `cache: { shared: true }`: it then remembers nothing, and `hydrate()` and `<Hydrate>` throw, where they would have shared it.

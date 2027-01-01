@@ -1,5 +1,5 @@
 /**
- * All a framework has to give `torioki/reactive`: a way to hear that a value was read, and to say
+ * All a framework has to give `getby.js/reactive`: a way to hear that a value was read, and to say
  * that it changed. Here a `view` draws a part of the page, and draws it again after a change.
  */
 import { type CreateSubscriber, createQuery, createStream } from 'getby.js/reactive'

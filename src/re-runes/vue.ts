@@ -1,5 +1,5 @@
 /**
- * torioki for the rune files of Vue, through `@re-runes/vue`: `query`, `action` and `stream`, made with its
+ * getby for the rune files of Vue, through `@re-runes/vue`: `query`, `action` and `stream`, made with its
  * `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
 import {

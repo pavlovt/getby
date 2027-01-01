@@ -1,7 +1,7 @@
 import { type OpenApiDocument, pathsIn, pathsSource } from './openapi.js'
 
 /*
- * The `torioki` command, without the machine it runs on: `bin/torioki.mjs` gives it the files, the
+ * The `getby` command, without the machine it runs on: `bin/getby.mjs` gives it the files, the
  * network and the terminal.
  */
 
@@ -17,7 +17,7 @@ export interface CommandIo {
   note(text: string): void
 }
 
-export const HELP = `torioki paths <document> [options]
+export const HELP = `getby paths <document> [options]
 
 Writes the paths of an OpenAPI document as one object, a level for each segment, to keep in a
 configuration: api.get(apiPaths.todos.$id.$, { params: { id: 7 } }).
@@ -151,23 +151,23 @@ export async function run(args: readonly string[], io: CommandIo): Promise<numbe
     const present = await io.read(asked.output)
     const same = present !== undefined && essence(present) === essence(source)
     if (!asked.check) {
-      if (present?.replaceAll('\r\n', '\n') === source) io.note(`torioki: ${asked.output} is up to date.`)
+      if (present?.replaceAll('\r\n', '\n') === source) io.note(`getby: ${asked.output} is up to date.`)
       else {
         await io.write(asked.output, source)
-        io.note(`torioki: wrote ${asked.output}, ${pathsIn(source).length} paths.`)
+        io.note(`getby: wrote ${asked.output}, ${pathsIn(source).length} paths.`)
       }
       return 0
     }
     if (same) {
-      io.note(`torioki: ${asked.output} is up to date.`)
+      io.note(`getby: ${asked.output} is up to date.`)
       return 0
     }
-    if (present === undefined) io.note(`torioki: there is no ${asked.output} yet.`)
+    if (present === undefined) io.note(`getby: there is no ${asked.output} yet.`)
     else {
       const [old, now] = [new Set(pathsIn(present)), new Set(pathsIn(source))]
       const added = [...now].filter((path) => !old.has(path))
       const gone = [...old].filter((path) => !now.has(path))
-      io.note(`torioki: ${asked.output} is behind the document.`)
+      io.note(`getby: ${asked.output} is behind the document.`)
       for (const path of added) io.note(`  + ${path}`)
       for (const path of gone) io.note(`  - ${path}`)
       if (added.length + gone.length === 0)
@@ -177,10 +177,10 @@ export async function run(args: readonly string[], io: CommandIo): Promise<numbe
     return 1
   } catch (error) {
     if (error instanceof Usage) {
-      io.note(`torioki: ${error.message}\n\n${HELP}`)
+      io.note(`getby: ${error.message}\n\n${HELP}`)
       return 2
     }
-    io.note(`torioki: ${error instanceof Error ? error.message : String(error)}`)
+    io.note(`getby: ${error instanceof Error ? error.message : String(error)}`)
     return 1
   }
 }

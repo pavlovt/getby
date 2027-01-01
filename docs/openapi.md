@@ -25,7 +25,7 @@ const todo = await api.get('/api/todos/{id}', { params: { id: 7 } })
 await api.patch('/api/todos/{id}', { done: true }, { params: { id: 7 } })
 ```
 
-It is the same client: only its types are other ones. Nothing more is installed, and torioki does not read the document while the app runs.
+It is the same client: only its types are other ones. Nothing more is installed, and getby does not read the document while the app runs.
 
 | Of a call | Its type |
 |---|---|
@@ -85,10 +85,10 @@ The URL, `params` and the `query` are checked as in a call. A name that is not a
 
 ## The paths in one place
 
-`torioki paths` writes the paths of the document as one object, a level for each segment, to keep in the configuration of an app:
+`getby paths` writes the paths of the document as one object, a level for each segment, to keep in the configuration of an app:
 
 ```powershell
-npx torioki paths https://api.example.com/openapi.json -o src/api-paths.ts
+npx getby paths https://api.example.com/openapi.json -o src/api-paths.ts
 ```
 
 From the paths `/api/sign-in`, `/api/me`, `/api/todos`, `/api/todos/{id}`, `/api/todos/{id}/comments` and `/api/users/{userId}/avatar` it writes:
@@ -138,7 +138,7 @@ When the server adds a path below one that had none, the text becomes an object:
 | `--prefix <path>` | The start of the paths that is not a level, such as `/api`. `''` keeps every segment. |
 | `-H`, `--header <line>` | A header for the request of a URL, such as `'authorization: Bearer ...'`, for a document that is [protected](https://pavlovt.github.io/projects/hino/docs/openapi/). |
 
-The document is a JSON file or the URL of one. `groupPaths(document)` and `pathsSource(document)` of `torioki/openapi` do the same in a script of your own.
+The document is a JSON file or the URL of one. `groupPaths(document)` and `pathsSource(document)` of `getby.js/openapi` do the same in a script of your own.
 
 ## Keeping the files up to date
 
@@ -149,17 +149,17 @@ Both files are a copy of the server's document at the moment they were written. 
 ```json
 {
   "scripts": {
-    "api": "openapi-typescript https://api.example.com/openapi.json -o src/schema.d.ts && torioki paths https://api.example.com/openapi.json -o src/api-paths.ts",
+    "api": "openapi-typescript https://api.example.com/openapi.json -o src/schema.d.ts && getby paths https://api.example.com/openapi.json -o src/api-paths.ts",
     "predev": "pnpm api",
     "prebuild": "pnpm api"
   }
 }
 ```
 
-**Check them where the code is checked, and every night.** When the files are committed, write them again and fail if that changed anything: `pnpm api && git diff --exit-code src/schema.d.ts src/api-paths.ts`. For the paths alone, `torioki paths ... -o src/api-paths.ts --check` writes nothing and names what is new and what is gone:
+**Check them where the code is checked, and every night.** When the files are committed, write them again and fail if that changed anything: `pnpm api && git diff --exit-code src/schema.d.ts src/api-paths.ts`. For the paths alone, `getby paths ... -o src/api-paths.ts --check` writes nothing and names what is new and what is gone:
 
 ```text
-torioki: src/api-paths.ts is behind the document.
+getby: src/api-paths.ts is behind the document.
   + /api/todos/{id}/comments
   - /api/me
 ```
@@ -182,7 +182,7 @@ await api.invalidate('/api/stock')
 
 ## Another typed client
 
-A client that is made from an OpenAPI document by another library works over torioki when it takes a `fetch`. Give it `api.fetch`. [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) is one:
+A client that is made from an OpenAPI document by another library works over getby when it takes a `fetch`. Give it `api.fetch`. [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) is one:
 
 ```ts
 import createTypedClient from 'openapi-fetch'
@@ -196,11 +196,11 @@ const { data, error } = await typed.GET('/api/todos/{id}', { params: { path: { i
 await typed.PATCH('/api/todos/{id}', { params: { path: { id: 7 } }, body: { done: true } })
 ```
 
-The typed calls get the cache, the shared requests, the time limit and the retries. The types, the path, the query and the body stay those of openapi-fetch. It fills `{id}` before torioki sees the request, so a write drops as above.
+The typed calls get the cache, the shared requests, the time limit and the retries. The types, the path, the query and the body stay those of openapi-fetch. It fills `{id}` before getby sees the request, so a write drops as above.
 
 `api.fetch` gives a `Response` whatever its status, so a bad status is what the typed client makes of it: openapi-fetch gives it as `error`, and does not throw. An answer with a bad status is not kept. A failure of the network or a [time limit](errors.md#time-limits) is thrown, as `fetch` throws it.
 
-The options of torioki are those of the client that gave the `fetch`. A typed call can change two things. It can give one of [the `cache` strings of `fetch`](cache.md#turning-it-off):
+The options of getby are those of the client that gave the `fetch`. A typed call can change two things. It can give one of [the `cache` strings of `fetch`](cache.md#turning-it-off):
 
 ```ts
 await typed.GET('/api/todos', { cache: 'reload' }) // asks the server, and keeps the answer

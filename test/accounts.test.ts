@@ -173,7 +173,7 @@ const HELD: Record<string, (key: string | undefined) => void> = {
   'not cached': (key) => expect(key).toBeUndefined(),
   'a hash': (key) => expect(key).toMatch(/"[0-9a-f]{64}"\]$/),
   'the option': (key) => expect(key).toMatch(/"include"\]$/),
-  nothing: (key) => expect(key).toBe('torioki:["","GET","http://test/key",[],""]'),
+  nothing: (key) => expect(key).toBe('getby:["","GET","http://test/key",[],""]'),
   'what the app says': (key) => {
     expect(key).toContain('all')
     expect(key).not.toMatch(/[0-9a-f]{64}/)

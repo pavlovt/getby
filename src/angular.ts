@@ -1,5 +1,5 @@
 /**
- * torioki in Angular: `query`, `action` and `stream` on signals, `provideTorioki` and `injectClient`, and for
+ * getby in Angular: `query`, `action` and `stream` on signals, `provideGetby` and `injectClient`, and for
  * an app that a server renders a client for each request, whose answers go to the browser in
  * `TransferState`.
  */
@@ -90,7 +90,7 @@ export type CreateAction = <A extends Client | TypedClient<any>, Input = void, O
 export type CreateStream = CoreCreateStream<InjectorOption>
 
 /** What the client of a server gets besides the options of the app's client. */
-export interface ToriokiServerOptions extends ClientOptions {
+export interface GetbyServerOptions extends ClientOptions {
   /**
    * The address at which this server reaches the site itself, such as `http://localhost:4000`. A
    * path is resolved against it, and the visitor's cookie goes to it and nowhere else. By default
@@ -105,15 +105,15 @@ export interface ToriokiServerOptions extends ClientOptions {
   fetch?: ClientOptions['fetch']
 }
 
-/** The options of `provideTorioki({ client: api })`. */
-export interface ToriokiOptions<C extends Client | TypedClient<any> = Client> {
+/** The options of `provideGetby({ client: api })`. */
+export interface GetbyOptions<C extends Client | TypedClient<any> = Client> {
   /** The client of the app, such as a module exports. */
   client: C
   /**
    * On a server only, for the client of one request. Given again for the same client, as in the
    * config of the server, it replaces what was given before.
    */
-  server?: ToriokiServerOptions | undefined
+  server?: GetbyServerOptions | undefined
   /**
    * On a server, the answer of the page has the status of a query that was refused: a status that
    * is handed to the browser, such as `404`, as it is, and `503` for any other failure but a
@@ -148,10 +148,10 @@ interface Provided {
   of: Map<AnyClient, AnyClient>
 }
 
-const GIVEN = new InjectionToken<ToriokiOptions<any>[]>('torioki.given')
-const PROVIDED = new InjectionToken<Provided>('torioki.client')
+const GIVEN = new InjectionToken<GetbyOptions<any>[]>('getby.given')
+const PROVIDED = new InjectionToken<Provided>('getby.client')
 /** Numbers the clients of one app, which makes them in the same order on a server and in a browser. */
-const COUNT = new InjectionToken<{ next: number }>('torioki.count', {
+const COUNT = new InjectionToken<{ next: number }>('getby.count', {
   providedIn: 'root',
   factory: () => ({ next: 0 }),
 })
@@ -160,7 +160,7 @@ const COUNT = new InjectionToken<{ next: number }>('torioki.count', {
  * On a server a path has no page to be resolved against. A page that is built ahead has no request:
  * `server.origin` says where it reaches the site, or a `server.fetch` answers its paths.
  */
-const NOWHERE = 'http://torioki.invalid'
+const NOWHERE = 'http://getby.invalid'
 
 /**
  * Whether the app of `injector` is rendered on a server: what Angular says of its platform, and not
@@ -187,7 +187,7 @@ function originOf(address: string | URL): string {
   const url = new URL(address)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new TypeError(
-      'torioki: `server.origin` is the address at which the server reaches the site, such as `http://localhost:4000`.',
+      'getby: `server.origin` is the address at which the server reaches the site, such as `http://localhost:4000`.',
     )
   }
   return url.origin
@@ -196,7 +196,7 @@ function originOf(address: string | URL): string {
 /** A client of one request: the app's options, its origin, and a `fetch` that sends the visitor's cookie there. */
 function ofRequest(
   client: AnyClient,
-  server: ToriokiServerOptions = {},
+  server: GetbyServerOptions = {},
   request: Request | null,
   response: ResponseInit | null,
 ): AnyClient {
@@ -237,7 +237,7 @@ function provided(): Provided {
   const of = new Map(above?.of)
   let last!: AnyClient
   for (const [client, options] of given) {
-    const key = makeStateKey<Dehydrated>(`torioki:${count.next++}`)
+    const key = makeStateKey<Dehydrated>(`getby:${count.next++}`)
     let own = client
     if (server) {
       const made = ofRequest(client, options.server, request, options.cookies === false ? null : response)
@@ -268,14 +268,14 @@ function provided(): Provided {
 }
 
 /**
- * The providers: `bootstrapApplication(App, { providers: [provideTorioki({ client: api })] })`. In
+ * The providers: `bootstrapApplication(App, { providers: [provideGetby({ client: api })] })`. In
  * a browser `query`, `action` and `injectClient` use the client that was given. On a server, where
  * a client that a module exports serves every visitor, each request gets one of its own with the
  * same options, which sends the visitor's cookie to the site's own origin. What it fetched is
  * handed over in `TransferState`, and the browser asks for none of it while it takes the page over.
  */
-export function provideTorioki<C extends Client | TypedClient<any> = Client>(
-  options: ToriokiOptions<C>,
+export function provideGetby<C extends Client | TypedClient<any> = Client>(
+  options: GetbyOptions<C>,
 ): EnvironmentProviders {
   return makeEnvironmentProviders([
     { provide: GIVEN, multi: true, useValue: options },
@@ -300,7 +300,7 @@ export function injectClient(api?: AnyClient): AnyClient {
   assertInInjectionContext(injectClient)
   const given = inject(PROVIDED, { optional: true })
   if (api) return given?.of.get(api) ?? api
-  if (!given) throw new Error('torioki: `injectClient()` needs `provideTorioki({ client: api })`.')
+  if (!given) throw new Error('getby: `injectClient()` needs `provideGetby({ client: api })`.')
   return given.client
 }
 

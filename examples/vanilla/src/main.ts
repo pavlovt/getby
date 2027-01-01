@@ -1,4 +1,4 @@
-/** `torioki/reactive` with no framework: the pages of the examples, drawn by hand. */
+/** `getby.js/reactive` with no framework: the pages of the examples, drawn by hand. */
 import { api, visitor } from './api.ts'
 import { chatPage, listPage, todoPage } from './pages.ts'
 

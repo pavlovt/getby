@@ -18,7 +18,7 @@ it(`shows the todos in ${framework}`, async () => {
   await vi.waitFor(() => expect(shown()).toEqual(['Write the rune file']))
   click('done')
   click('add')
-  // One write, and both hear it: the resource of re-runes and the query of torioki.
+  // One write, and both hear it: the resource of re-runes and the query of getby.
   await vi.waitFor(() => expect(shown()).toEqual(['Read it from a component', 'Ship it']))
   await vi.waitFor(() => expect(left()).toBe('2 to do'))
   stop()

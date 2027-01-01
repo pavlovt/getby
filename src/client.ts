@@ -1,6 +1,6 @@
 import { failureOf, ofFailure, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
 import { cacheInfo, type Entry } from './cache.js'
-import { ToriokiError } from './errors.js'
+import { GetbyError } from './errors.js'
 import type { Changes, Listener } from './events.js'
 import {
   createFetcher,
@@ -20,7 +20,7 @@ export interface ClientOptions extends FetchOptions, ParseOptions {
   ignoreResponseError?: boolean
   /**
    * Makes the failure of a call into an error of your own: `mapError: (error) => new AppError(error)`.
-   * It gets the `ToriokiError` of a bad status, a failure of the network, a time limit or a body
+   * It gets the `GetbyError` of a bad status, a failure of the network, a time limit or a body
    * that cannot be parsed. What it returns is what the call rejects with, what `onError` gets and
    * the `error` of a query. Not for an abort by the caller, and not for what an `onResponse` hook throws. A call's
    * own replaces the client's. With `api.fetch` it gets what `fetch` threw, an abort too.
@@ -159,7 +159,7 @@ interface Tools {
 }
 
 /**
- * Called, it gives the parsed body, and rejects with a `ToriokiError` outside 200 to 299, or
+ * Called, it gives the parsed body, and rejects with a `GetbyError` outside 200 to 299, or
  * gives the body of the failure with `ignoreResponseError`.
  */
 export interface Client extends Call, Tools {
@@ -242,7 +242,7 @@ const makers = new WeakMap<object, (first: ClientOptions) => Client>()
  */
 export function forRequest<C extends object>(api: C, first: ClientOptions): C {
   const make = makers.get(api)
-  if (!make) throw new TypeError('torioki: this is not a client of torioki.')
+  if (!make) throw new TypeError('getby: this is not a client of getby.')
   return make(first) as C
 }
 
@@ -316,21 +316,21 @@ export function scopeNow(api: object, options?: ClientOptions): string | undefin
  */
 export async function dropTagged(api: object, tags: readonly string[]): Promise<void> {
   const fetcher = fetchers.get(api)
-  if (!fetcher) throw new TypeError('torioki: this is not a client of torioki.')
+  if (!fetcher) throw new TypeError('getby: this is not a client of getby.')
   return fetcher.drop(tags)
 }
 
 /** The namespace of `api`, which is also the name of a drop of everything. */
 export function namespaceOf(api: object): string {
   const fetcher = fetchers.get(api)
-  if (!fetcher) throw new TypeError('torioki: this is not a client of torioki.')
+  if (!fetcher) throw new TypeError('getby: this is not a client of getby.')
   return fetcher.namespace
 }
 
 /** The origin of the `baseURL` of `api`, or of the page: that of a path. */
 export function homeOf(api: object): string {
   const fetcher = fetchers.get(api)
-  if (!fetcher) throw new TypeError('torioki: this is not a client of torioki.')
+  if (!fetcher) throw new TypeError('getby: this is not a client of getby.')
   return new URL(fetcher.address('').href).origin
 }
 
@@ -364,7 +364,7 @@ export interface Refusal {
 }
 
 /**
- * The failure that `api` knows of a call: its status, as a `ToriokiError` that the `mapError` of
+ * The failure that `api` knows of a call: its status, as a `GetbyError` that the `mapError` of
  * the call has seen, with no body and no header of the answer. `page`: for a page that a server
  * renders with this client, one of its own calls that `dehydrate()` gives; otherwise only what
  * `hydrate()` brought. For the layers above.
@@ -431,7 +431,7 @@ export function sharedBetweenVisitors(api: object): boolean {
 }
 
 const SHARED =
-  'torioki: this client may be shared between visitors (it is not in a browser, and has no `cache: { shared: false }`), ' +
+  'getby: this client may be shared between visitors (it is not in a browser, and has no `cache: { shared: false }`), ' +
   'so it remembers no answers to hand over. Make a client for each request, with `cache: { shared: false }`.'
 
 /** Whether a call with this `cache` reads what is kept. */
@@ -492,7 +492,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     [...layers, call].reduce((value, layer) => layer.ignoreResponseError ?? value, false)
 
   /**
-   * What makes a failure into what the call rejects with. The failure is a `ToriokiError` first,
+   * What makes a failure into what the call rejects with. The failure is a `GetbyError` first,
    * and then the `mapError` of the call or of the client gets it. An abort by the caller is no
    * failure: it stays the reason that was given.
    */
@@ -557,9 +557,9 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         } catch (error) {
           if (request.signal.aborted) throw error
           // The status is what matters: a body that cannot be parsed is given as it came.
-          data = (error as ToriokiError).data
+          data = (error as GetbyError).data
         }
-        if (!ignores(call)) throw new ToriokiError('http', request, { response, data })
+        if (!ignores(call)) throw new GetbyError('http', request, { response, data })
         return answer(data as T, false)
       }
       const data = (await parsed(response, request, parse)) as T
@@ -694,7 +694,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         const { method, href } = fetcher.address(url as string | URL, options)
         const request = new Request(href, { method })
         const answer = new Response(null, { status: found.status })
-        const error = mapping(options)(new ToriokiError('http', request, { response: answer }), request)
+        const error = mapping(options)(new GetbyError('http', request, { response: answer }), request)
         return { error, until: found.until }
       } catch {
         // A `mapError` that throws: nothing is known.

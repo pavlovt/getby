@@ -290,7 +290,7 @@ describe('the time limit of a call', () => {
       )
     for (const cache of [true, false]) {
       const done = client(slow, cache)('/a')
-      const failed = expect(done).rejects.toMatchObject({ name: 'ToriokiError', kind: 'timeout' })
+      const failed = expect(done).rejects.toMatchObject({ name: 'GetbyError', kind: 'timeout' })
       await vi.advanceTimersByTimeAsync(timeout)
       await failed
     }

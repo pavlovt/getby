@@ -1,7 +1,7 @@
-/** An agent loop whose tools call the example API through torioki. */
+/** An agent loop whose tools call the example API through getby. */
 import assert from 'node:assert/strict'
 import { buildApp } from 'example-api'
-import { createClient, ToriokiError } from 'getby.js'
+import { createClient, GetbyError } from 'getby.js'
 import { type Completion, fakeModel, type Message } from '../model/model.ts'
 
 const app = await buildApp()
@@ -39,7 +39,7 @@ async function use(name: string, args: Args): Promise<string> {
     return JSON.stringify(await tools[name]!(args))
   } catch (error) {
     // The model can do something about a 404: give it the words, not a stack.
-    if (!(error instanceof ToriokiError) || !error.status) throw error
+    if (!(error instanceof GetbyError) || !error.status) throw error
     return `Error ${error.status}: ${(error.data as { detail?: string }).detail ?? error.statusText}`
   }
 }

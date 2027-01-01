@@ -36,7 +36,7 @@ const admin = api.create({ headers: { 'x-role': 'admin' } })
 
 What one of them has asked for, the other is given. Not where the new one is another account, with a `cookie`, a token or an API key of its own: then each keeps [its own answers](cache.md#a-call-as-somebody-else). A header of another name, such as `x-role` here, does not say that: name it in `vary` if the answer depends on it.
 
-Every option that is not torioki's own goes to `fetch`: `signal`, `credentials`, `mode`, `redirect` and the others.
+Every option that is not getby's own goes to `fetch`: `signal`, `credentials`, `mode`, `redirect` and the others.
 
 ## The URL
 
@@ -107,13 +107,13 @@ An answer is parsed by its content type:
 The table reads what the server sent, not what the call expects. A site that answers a session that has ended with a redirect to its sign-in page gives that page, as text and with the status 200: `fetch` follows the redirect. `res.json()` failed on it; `api<User[]>('/users')` gives the HTML as a string, whatever type was named. Where every answer is JSON, say so on the client, and such an answer is a failure:
 
 ```ts
-import { createClient, ToriokiError } from 'getby.js'
+import { createClient, GetbyError } from 'getby.js'
 
 const strict = createClient({ baseURL: '/api', responseType: 'json' })
 
 const users = await strict<User[]>('/users').catch((error: unknown) => {
   // `kind` is 'parse', `status` is 200, and `data` is the text that came.
-  if (error instanceof ToriokiError && error.kind === 'parse') return undefined
+  if (error instanceof GetbyError && error.kind === 'parse') return undefined
   throw error
 })
 ```
@@ -192,4 +192,4 @@ const search = api('/search', { query: { q: 'ada' }, signal: controller.signal }
 controller.abort()
 ```
 
-The promise rejects with the reason of your abort, not with a `ToriokiError`.
+The promise rejects with the reason of your abort, not with a `GetbyError`.

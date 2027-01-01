@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createClient, memoryStore, ToriokiError } from '../src/index.js'
+import { createClient, GetbyError, memoryStore } from '../src/index.js'
 
 /** A server that takes one token at a time, and a client that keeps the one it has. */
 function setup(options: { refreshFails?: boolean; delay?: number } = {}) {
@@ -110,7 +110,7 @@ describe('onUnauthorized', () => {
     const asked = vi.fn(async () => new Response('', { status: 401 }))
     const signIn = vi.fn()
     const api = createClient({ baseURL: 'https://a.test', fetch: asked, onUnauthorized: signIn })
-    await expect(api('/a')).rejects.toThrow(ToriokiError)
+    await expect(api('/a')).rejects.toThrow(GetbyError)
     expect(asked).toHaveBeenCalledTimes(2)
     expect(signIn).toHaveBeenCalledTimes(1)
   })

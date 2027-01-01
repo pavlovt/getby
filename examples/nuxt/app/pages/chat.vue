@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { readEvents } from 'getby.js'
-import api from '../torioki.ts'
+import api from '../getby.ts'
 
 const message = ref('')
 // The messages of the conversation are the app's own state.

@@ -1,7 +1,7 @@
 /**
- * torioki in Next.js: the client of a request, for Server Components. It is one for each request,
+ * getby in Next.js: the client of a request, for Server Components. It is one for each request,
  * through React's `cache()`, and sends the visitor's cookies to the site's own origin. What it
- * fetched goes to the Client Components with `<Hydrate data={api.dehydrate()}>` of `torioki/react`.
+ * fetched goes to the Client Components with `<Hydrate data={api.dehydrate()}>` of `getby.js/react`.
  */
 import { cookies, headers } from 'next/headers.js'
 import { cache as once } from 'react'
@@ -25,7 +25,7 @@ export interface RequestClientOptions extends ClientOptions {
   origin: string | URL
   /**
    * Tells the browser what the writes of a server action dropped, for `useActionDrops` of
-   * `torioki/next/client`. It is a cookie of the answer that the page can read, for a minute: the
+   * `getby.js/next/client`. It is a cookie of the answer that the page can read, for a minute: the
    * paths and the `tags` that were dropped, and nothing of an answer. Next.js renders the page again
    * after an action that sets a cookie. Off by default.
    */
@@ -114,7 +114,7 @@ function makeClient(options: RequestClientOptions): Client {
   const own = originOf(origin)
   if (!own) {
     throw new TypeError(
-      'torioki: `requestClient` needs `origin`, the address at which the server reaches the site itself, ' +
+      'getby: `requestClient` needs `origin`, the address at which the server reaches the site itself, ' +
         'such as `http://localhost:3000`.',
     )
   }

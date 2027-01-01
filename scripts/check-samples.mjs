@@ -9,7 +9,7 @@ rmSync(dir, { recursive: true, force: true })
 mkdirSync(dir, { recursive: true })
 // The samples of an OpenAPI client use the types of the example's document.
 copyFileSync('examples/openapi/schema.d.ts', `${dir}/schema.d.ts`)
-// And the paths that the OpenAPI page shows, as `torioki paths` writes them.
+// And the paths that the OpenAPI page shows, as `getby paths` writes them.
 const shown = ['sign-in', 'me', 'todos', 'todos/{id}', 'todos/{id}/comments', 'users/{userId}/avatar']
 writeFileSync(
   `${dir}/api-paths.ts`,

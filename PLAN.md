@@ -1,4 +1,7 @@
-# torioki: plan
+# getby: plan
+
+getby was called torioki until 0.32.0. This plan keeps the names of the time it was written: read `torioki/x` as
+`getby.js/x`, and `ToriokiError` and the like as `GetbyError`.
 
 torioki is an HTTP client built on `fetch`, for the browser and the server, with a cache inside it.
 "Torioki" (取り置き) is Japanese for something taken off the shelf and held for you.
@@ -2329,8 +2332,7 @@ Built on 2026-12-29 by Fable, as the user asked for every step; 0.27.0.
 
 ## Open bugs after the ports (2027-01-01, not started)
 
-To be fixed later, as the user decided. getby is the new name of torioki; its messages and stored names still
-say torioki. The bugs were found by the ports of Umami (`U-n`), Chartbrew (`C-n`) and Docmost (`D-n`) to
+To be fixed later, as the user decided. The bugs were found by the ports of Umami (`U-n`), Chartbrew (`C-n`) and Docmost (`D-n`) to
 re-runes and torioki, and by the work after them (`G-n`, named here). Each was checked against the code of
 b20f476. What is fixed since is left out (D-65: a `POST` over plain http is cached). The bugs of re-runes are
 in its `ROADMAP.md`, Phase 12.

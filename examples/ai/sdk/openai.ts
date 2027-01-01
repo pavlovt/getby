@@ -1,4 +1,4 @@
-/** OpenAI's SDK with torioki under it: its `fetch` is a wrapper of one line. */
+/** OpenAI's SDK with getby under it: its `fetch` is a wrapper of one line. */
 import assert from 'node:assert/strict'
 import { createClient } from 'getby.js'
 import OpenAI from 'openai'
@@ -13,7 +13,7 @@ const api = createClient({
 const openai = new OpenAI({
   apiKey: 'test',
   baseURL: 'https://model.test/v1',
-  // One side retries, not both: torioki does.
+  // One side retries, not both: getby does.
   maxRetries: 0,
   // Only what depends on the body alone is kept: under an SDK every call of it goes through here.
   fetch: (input, init) => {
@@ -46,7 +46,7 @@ for (const _ of [1, 2]) {
 }
 assert.equal(model.calls.length, 4)
 
-// A stream that the reader leaves is closed at the model, through the SDK and through torioki.
+// A stream that the reader leaves is closed at the model, through the SDK and through getby.
 const long = await openai.chat.completions.create({
   model: 'fake',
   messages: [{ role: 'user', content: 'A long story [slow]' }],
@@ -55,7 +55,7 @@ const long = await openai.chat.completions.create({
 for await (const _ of long) break
 assert.equal(model.calls.at(-1)!.left, true)
 
-// Busy twice: tried again by torioki alone, so three requests and not nine.
+// Busy twice: tried again by getby alone, so three requests and not nine.
 await ask('Busy [429 x2]')
 assert.equal(model.calls.length, 8)
 console.log('sdk openai: ok')

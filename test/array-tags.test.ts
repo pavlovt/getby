@@ -55,9 +55,9 @@ describe('a list in `tags`', () => {
     const { api } = site({ tags: [['a']] })
     const where = await api.where('/x', { cache: { tags: [['a', 1], 'b'] } })
     expect(where.tags.filter((tag) => tag.includes(':tag:'))).toEqual([
-      'torioki:tag:~["a"]',
-      'torioki:tag:~["a",1]',
-      'torioki:tag:b',
+      'getby:tag:~["a"]',
+      'getby:tag:~["a",1]',
+      'getby:tag:b',
     ])
   })
 
@@ -85,7 +85,7 @@ describe('a list in `tags`', () => {
     const { api } = site({ store })
     await api('/x', { cache: { tags: ['b', ['a', 1]] } })
     expect(seen[0]!.every((tag) => typeof tag === 'string')).toBe(true)
-    expect(seen[0]!.slice(-3)).toEqual(['torioki:tag:b', 'torioki:tag:~["a"]', 'torioki:tag:~["a",1]'])
+    expect(seen[0]!.slice(-3)).toEqual(['getby:tag:b', 'getby:tag:~["a"]', 'getby:tag:~["a",1]'])
     // A call with a name above it finds the answer fresh, and one with a name that it lacks asks.
     expect((await api.peek('/x', { cache: { tags: [['a']] } }))?.stale).toBe(false)
     expect((await api.peek('/x', { cache: { tags: [['a', 2]] } }))?.stale).toBe(true)
@@ -128,7 +128,7 @@ describe('a list in `tags`', () => {
     const names = new Set<string>()
     server.subscribe((event) => {
       if (event.type === 'invalidate')
-        for (const name of namesOf('torioki', 'http://test', event.tags)) names.add(name)
+        for (const name of namesOf('getby', 'http://test', event.tags)) names.add(name)
     })
     await server.invalidate(target)
     const { drops } = site()

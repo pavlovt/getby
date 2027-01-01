@@ -130,7 +130,7 @@ export type Invalidation =
 export const MAX_TTL = 24 * 24 * 60 * 60 * 1000
 export const GC_TIME = 300_000
 export const MAX_BODY_SIZE = 2_000_000
-export const NAMESPACE = 'torioki'
+export const NAMESPACE = 'getby'
 
 const information = new WeakMap<Response, CacheInfo>()
 
@@ -382,7 +382,7 @@ export const tagNames = (tags: readonly Tag[] | undefined): readonly string[] | 
 function dropName(tag: Tag): string {
   // No answer has it, so the drop would do nothing and say nothing.
   if (typeof tag !== 'string' && tag.length === 0)
-    throw new TypeError('torioki: an empty list in `tags` names nothing.')
+    throw new TypeError('getby: an empty list in `tags` names nothing.')
   return nameOfTag(tag)
 }
 

@@ -2,7 +2,7 @@
 import '@angular/compiler'
 import { computed, createEnvironmentInjector, effect, runInInjectionContext, signal } from '@angular/core'
 import { afterAll, afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { action, injectClient, provideTorioki, type Query, query, stream } from '../src/angular.js'
+import { action, injectClient, provideGetby, type Query, query, stream } from '../src/angular.js'
 import { type Client, createClient } from '../src/index.js'
 import type { OpenStream, QueryOptions, QuerySource, Stream, StreamOptions } from '../src/reactive.js'
 import {
@@ -288,15 +288,15 @@ describe('query in Angular', () => {
   it('has `injectClient()` for the client of the providers, or else what it is given', async () => {
     const { api } = setup()
     const { api: other } = setup()
-    const own = await application([provideTorioki({ client: api })])
+    const own = await application([provideGetby({ client: api })])
     runInInjectionContext(own.injector, () => {
       expect(injectClient()).toBe(api)
       expect(injectClient(api)).toBe(api)
       expect(injectClient(other)).toBe(other)
     })
-    expect(() => runInInjectionContext(app.injector, () => injectClient())).toThrow(/provideTorioki/)
+    expect(() => runInInjectionContext(app.injector, () => injectClient())).toThrow(/provideGetby/)
     // As the providers of a route: they add their client, and those above stay.
-    const route = createEnvironmentInjector([provideTorioki({ client: other })], own.injector)
+    const route = createEnvironmentInjector([provideGetby({ client: other })], own.injector)
     runInInjectionContext(route, () => {
       expect(injectClient()).toBe(other)
       expect(injectClient(api)).toBe(api)

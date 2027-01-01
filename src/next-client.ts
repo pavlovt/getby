@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * torioki in Next.js, for the browser: what the writes of a server action dropped on the server is
+ * getby in Next.js, for the browser: what the writes of a server action dropped on the server is
  * dropped here too. The client of the request sends it, with `actionDrops: true` of `requestClient`.
  */
 import { useEffect } from 'react'

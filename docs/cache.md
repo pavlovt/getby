@@ -54,7 +54,7 @@ They go in `cache`, on the client or on a call. The call's option is used in pla
 | `key` | none | A function `(request) => string` in place of the built-in key. A call for which it gives nothing is not cached. |
 | `store` | memory | Where answers are kept. Client only. See [Stores](stores.md). |
 | `shared` | `true` outside a browser | Whether the store is read for more than one user. Client only. |
-| `namespace` | `'torioki'` | Begins every key. Client only. |
+| `namespace` | `'getby'` | Begins every key. Client only. |
 | `maxBodySize` | `2_000_000` | A longer text is not kept, nor read whole. In characters. Client only. |
 
 If the answer depends on a header, name the header in `vary`, and each value of it has an answer of its own:
@@ -139,7 +139,7 @@ What the headers say, the last two of that list, is also read from a `304 Not Mo
 
 ## The `Vary` of an answer
 
-A server says with `Vary` which headers of the request its answer depends on. torioki keeps, with the answer, what the request had of each of them, and gives the answer only to a request with the same values:
+A server says with `Vary` which headers of the request its answer depends on. getby keeps, with the answer, what the request had of each of them, and gives the answer only to a request with the same values:
 
 ```ts
 import { createClient } from 'getby.js'
@@ -189,6 +189,6 @@ The key has a SHA-256 of the body. On a page that is not served securely (`http:
 
 - Only in the memory of the page. With a `store` that you gave, also a `memoryStore()`, on a server, and with `shared: true`, such a call is not cached there.
 - Only up to 2,000 characters, with the content type. A longer one is not cached.
-- torioki does not write the key to a store, another tab, the HTML or the console. It is in what `api.keyOf` gives, in the `key` of `api.where`, `api.peek` and a `set` event, and in `cacheInfo(response).place.key`, though: do not log or send that key when a body may hold a password.
+- getby does not write the key to a store, another tab, the HTML or the console. It is in what `api.keyOf` gives, in the `key` of `api.where`, `api.peek` and a `set` event, and in `cacheInfo(response).place.key`, though: do not log or send that key when a body may hold a password.
 
 A `key` of your own stands in place of the body, so a call that has one needs no SHA-256, with any store.

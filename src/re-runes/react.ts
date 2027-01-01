@@ -1,5 +1,5 @@
 /**
- * torioki for the rune files of React, through `@re-runes/react`: `query`, `action` and `stream`, made with
+ * getby for the rune files of React, through `@re-runes/react`: `query`, `action` and `stream`, made with
  * its `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
 import {

@@ -1,6 +1,6 @@
 # Limits
 
-torioki is new, and has had little use outside its own tests. Read this list before you rely on it.
+getby is new, and has had little use outside its own tests. Read this list before you rely on it.
 
 ## What to watch for
 
@@ -27,12 +27,12 @@ torioki is new, and has had little use outside its own tests. Read this list bef
 
 ## What is not there
 
-- A server part for `query()` in the rune files of React, Vue and Angular: [`torioki/re-runes/*`](re-runes.md) is for the browser. Its bound [`resource`](re-runes.md#a-resource-on-a-server) has `load()` and `dehydrate()`, with a client of one visitor. Without re-runes React has [`useQuery()`](react.md), Vue [`query()`](vue.md) and Angular [`query()`](angular.md).
+- A server part for `query()` in the rune files of React, Vue and Angular: [`getby.js/re-runes/*`](re-runes.md) is for the browser. Its bound [`resource`](re-runes.md#a-resource-on-a-server) has `load()` and `dehydrate()`, with a client of one visitor. Without re-runes React has [`useQuery()`](react.md), Vue [`query()`](vue.md) and Angular [`query()`](angular.md).
 - Suspense and `use()` in React, and answers that are streamed from the server.
 - Events between servers. Between tabs there is [`syncTabs`](browser.md#between-tabs).
 - Devtools, and infinite queries outside re-runes. With re-runes there is [`pages`](re-runes.md#a-list-that-grows-pages), which has no window of pages and no page before the first.
 - A query of several calls, such as a list and one request for each of its items. A query has one source. Make the calls in a function of your own, each with the cache, or give the list and each item a query.
-- An entry that hands the server's answers over for Vue outside Nuxt. SvelteKit has [`torioki/sveltekit`](sveltekit.md), Nuxt has [`torioki/nuxt`](nuxt.md), Angular has [`provideTorioki`](angular.md#on-a-server), React has [`<Hydrate>`](react.md#on-a-server) and Next.js has [`torioki/next`](next.md), for the App Router; elsewhere [`dehydrate()` and `hydrate()`](server-rendering.md) are carried by hand.
+- An entry that hands the server's answers over for Vue outside Nuxt. SvelteKit has [`getby.js/sveltekit`](sveltekit.md), Nuxt has [`getby.js/nuxt`](nuxt.md), Angular has [`provideGetby`](angular.md#on-a-server), React has [`<Hydrate>`](react.md#on-a-server) and Next.js has [`getby.js/next`](next.md), for the App Router; elsewhere [`dehydrate()` and `hydrate()`](server-rendering.md) are carried by hand.
 - Checking an answer against a schema.
 - Reading `Expires`, `stale-while-revalidate` and the other directives of `Cache-Control`. `max-age` is read [when asked for](cache.md#let-the-server-say-for-how-long).
 - Caching of binary answers.

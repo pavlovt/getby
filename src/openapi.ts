@@ -1,7 +1,7 @@
 /*
  * The paths of an OpenAPI document as one object, a level for each segment, to keep in a
  * configuration: `api.get(paths.todos.$id.$, { params: { id: 7 } })`. Nothing here reads a file or
- * the network: the `torioki` command does.
+ * the network: the `getby` command does.
  */
 
 /** As much of an OpenAPI document as is read here. */
@@ -156,9 +156,9 @@ const RESERVED = new Set(
 export function pathsSource(document: OpenApiDocument, options: SourceOptions = {}): string {
   const name = options.name ?? 'apiPaths'
   if (!IDENTIFIER.test(name) || RESERVED.has(name))
-    throw new TypeError(`torioki: "${name}" cannot be the name of a constant.`)
+    throw new TypeError(`getby: "${name}" cannot be the name of a constant.`)
   return (
-    '// Written by `torioki paths` from an OpenAPI document. Do not change it by hand: run the command again.\n' +
+    '// Written by `getby paths` from an OpenAPI document. Do not change it by hand: run the command again.\n' +
     `export const ${name} = ${write(groupPaths(document, options), '')} as const\n`
   )
 }

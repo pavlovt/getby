@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { createClient } from '../src/index.js'
-import { Hydrate, ToriokiProvider, useQuery } from '../src/react.js'
+import { GetbyProvider, Hydrate, useQuery } from '../src/react.js'
 import { eventClient } from '../src/sveltekit.js'
 
 /** A server that refuses the token `old`, and takes the next one. */
@@ -56,7 +56,7 @@ describe('found in the read of step 21', () => {
     const api = createClient({ baseURL: '/api', fetch: fetch as never })
     const Page = () => createElement('p', null, String(useQuery(api, '/todos', { initial: 'none' }).current))
     const html = renderToString(
-      createElement(ToriokiProvider, { client: api, baseURL: 'http://site.test' }, createElement(Page)),
+      createElement(GetbyProvider, { client: api, baseURL: 'http://site.test' }, createElement(Page)),
     )
     expect(html).toBe('<p>none</p>')
   })
@@ -71,9 +71,9 @@ describe('found in the read of step 21', () => {
     await server('/a', { cache: true })
     const answers = server.dehydrate()
     const Page = () => createElement('p', null, String(useQuery<string>(api, '/a').current))
-    const inner = createElement(ToriokiProvider, { client: api }, createElement(Page))
+    const inner = createElement(GetbyProvider, { client: api }, createElement(Page))
     const html = renderToString(
-      createElement(ToriokiProvider, { client: api }, createElement(Hydrate, { data: answers }, inner)),
+      createElement(GetbyProvider, { client: api }, createElement(Hydrate, { data: answers }, inner)),
     )
     expect(html).toBe('<p>handed</p>')
   })

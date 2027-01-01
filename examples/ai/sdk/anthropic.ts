@@ -1,4 +1,4 @@
-/** Anthropic's SDK with torioki under it. Its key is in `x-api-key`, so a shared cache needs a scope. */
+/** Anthropic's SDK with getby under it. Its key is in `x-api-key`, so a shared cache needs a scope. */
 import assert from 'node:assert/strict'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from 'getby.js'

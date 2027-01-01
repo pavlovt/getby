@@ -8,14 +8,14 @@ import { action, api, query, resource, stream } from './api.ts'
 export const filter = $state({ done: false })
 
 /**
- * A resource of re-runes with torioki under it: the source gives the call. Fetched when a component
+ * A resource of re-runes with getby under it: the source gives the call. Fetched when a component
  * reads it, and again for another `filter.done` or after a write, with no `refetch()`.
  */
 export const todos = resource<Todo[]>(() => ({ url: '/todos', query: { done: filter.done } }), {
   initial: [],
 })
 
-/** A query of torioki, of the same client: how many are left to do, whatever the filter shows. */
+/** A query of getby, of the same client: how many are left to do, whatever the filter shows. */
 export const open = query<Todo[]>(() => ({ url: '/todos', query: { done: false } }))
 
 export const add = action(async (title: string) => {

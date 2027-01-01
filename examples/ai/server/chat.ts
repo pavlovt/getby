@@ -1,10 +1,10 @@
 /**
- * Routes that call a language model, with torioki between the server and the model: a chat that
+ * Routes that call a language model, with getby between the server and the model: a chat that
  * streams, a summary that is kept for everyone, and an advice that is kept for each user. The key
  * of the model stays on the server, and a page calls these routes. `examples/api` mounts them.
  */
 
-import { createClient, readEvents, ToriokiError } from 'getby.js'
+import { createClient, GetbyError, readEvents } from 'getby.js'
 import { Controller, Get, type Input, Post, Sse, ssePing, TooManyRequestsException } from 'hinojs'
 import { memoryStore } from 'hinojs/cache'
 import { ApiExcludeController } from 'hinojs/openapi'
@@ -60,7 +60,7 @@ export class ModelController {
       answer = await chat.post<ReadableStream<Uint8Array>>('/v1/chat/completions', request, { signal })
     } catch (error) {
       // Nothing was sent yet, so the status can still say it.
-      if (error instanceof ToriokiError && (error.status === 429 || error.status === 529)) {
+      if (error instanceof GetbyError && (error.status === 429 || error.status === 529)) {
         throw new TooManyRequestsException('The model is busy. Try again.')
       }
       throw error

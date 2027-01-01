@@ -1,4 +1,4 @@
-import { createClient, ToriokiError } from 'getby.js'
+import { createClient, GetbyError } from 'getby.js'
 
 export interface Todo {
   id: number
@@ -14,7 +14,7 @@ export async function optional<T>(call: Promise<T>): Promise<T | null> {
   try {
     return await call
   } catch (error) {
-    if (error instanceof ToriokiError && (error.status === 401 || error.status === 404)) return null
+    if (error instanceof GetbyError && (error.status === 401 || error.status === 404)) return null
     throw error
   }
 }

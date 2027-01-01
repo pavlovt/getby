@@ -1,4 +1,4 @@
-import { ToriokiError } from './errors.js'
+import { GetbyError } from './errors.js'
 
 /** What a body is read as, in place of what its content type says: `responseType: 'blob'`. */
 export type ResponseType = 'json' | 'text' | 'blob' | 'arrayBuffer' | 'stream'
@@ -33,12 +33,12 @@ export function ofFailure(response: Response, options: ParseOptions): ParseOptio
 
 /** Reading the body failed: the time limit or the network. An abort by the caller stays as it is. */
 export function failureOf(error: unknown, request: Request, response?: Response): unknown {
-  if (request.signal.aborted || error instanceof ToriokiError) return error
+  if (request.signal.aborted || error instanceof GetbyError) return error
   const kind = (error as { name?: unknown } | undefined)?.name === 'TimeoutError' ? 'timeout' : 'network'
-  return new ToriokiError(kind, request, { response, cause: error })
+  return new GetbyError(kind, request, { response, cause: error })
 }
 
-/** The value of an answer. Rejects with a `ToriokiError` when the body cannot be read or parsed. */
+/** The value of an answer. Rejects with a `GetbyError` when the body cannot be read or parsed. */
 export async function parseAnswer(
   response: Response,
   request: Request,
@@ -73,6 +73,6 @@ export async function parseAnswer(
   try {
     return parseJson(read as string)
   } catch (error) {
-    throw new ToriokiError('parse', request, { response, data: read, cause: error })
+    throw new GetbyError('parse', request, { response, data: read, cause: error })
   }
 }

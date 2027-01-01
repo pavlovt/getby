@@ -1,6 +1,6 @@
 /**
- * Hino's typed client with torioki under it: the calls stay typed by the controllers, and get the
- * cache, the shared requests, the time limit and the retries of torioki. A query takes a typed call
+ * Hino's typed client with getby under it: the calls stay typed by the controllers, and get the
+ * cache, the shared requests, the time limit and the retries of getby. A query takes a typed call
  * as its source.
  */
 import assert from 'node:assert/strict'

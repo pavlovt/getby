@@ -1,5 +1,5 @@
 /**
- * torioki for the rune files of Angular, through `@re-runes/angular`: `query`, `action` and `stream`, made
+ * getby for the rune files of Angular, through `@re-runes/angular`: `query`, `action` and `stream`, made
  * with its `createSubscriber`. They are for the browser: in a render on a server nothing is fetched.
  */
 import { DestroyRef, inject } from '@angular/core'

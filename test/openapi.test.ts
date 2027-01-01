@@ -15,7 +15,7 @@ const shown = doc(
 )
 
 const HEAD =
-  '// Written by `torioki paths` from an OpenAPI document. Do not change it by hand: run the command again.\n'
+  '// Written by `getby paths` from an OpenAPI document. Do not change it by hand: run the command again.\n'
 
 describe('the paths of a document', () => {
   it('are one object, a level for each segment', () => {
@@ -102,7 +102,7 @@ describe('the paths of a document', () => {
   })
 })
 
-describe('torioki paths', () => {
+describe('getby paths', () => {
   /** The command with files, answers of the network and what it said. */
   function machine(files: Record<string, string> = {}, answers: Record<string, Response> = {}) {
     const printed: string[] = []
@@ -132,10 +132,10 @@ describe('torioki paths', () => {
     expect(m.printed).toEqual([written])
     expect(await m.run('paths', 'openapi.json', '-o', 'src/api-paths.ts')).toBe(0)
     expect(m.files['src/api-paths.ts']).toBe(written)
-    expect(m.noted).toEqual(['torioki: wrote src/api-paths.ts, 2 paths.'])
+    expect(m.noted).toEqual(['getby: wrote src/api-paths.ts, 2 paths.'])
     // A second time there is nothing to write.
     expect(await m.run('paths', 'openapi.json', '--output=src/api-paths.ts')).toBe(0)
-    expect(m.noted[1]).toBe('torioki: src/api-paths.ts is up to date.')
+    expect(m.noted[1]).toBe('getby: src/api-paths.ts is up to date.')
   })
 
   it('takes a name and a prefix', async () => {
@@ -160,7 +160,7 @@ describe('torioki paths', () => {
     expect(await m.run('paths', 'openapi.json', '-o', 'paths.ts', '--check')).toBe(1)
     expect(m.files['paths.ts']).toBe(written)
     expect(m.noted.slice(1)).toEqual([
-      'torioki: paths.ts is behind the document.',
+      'getby: paths.ts is behind the document.',
       '  + /api/todos/{id}',
       '  + /api/users',
       '  - /api/todos',
@@ -213,7 +213,7 @@ describe('torioki paths', () => {
   it('fails a check of a file that is not there, or whose names changed', async () => {
     const m = machine({ 'openapi.json': json, 'paths.ts': written.replace('apiPaths', 'routes') })
     expect(await m.run('paths', 'openapi.json', '-o', 'missing.ts', '--check')).toBe(1)
-    expect(m.noted[0]).toBe('torioki: there is no missing.ts yet.')
+    expect(m.noted[0]).toBe('getby: there is no missing.ts yet.')
     expect(await m.run('paths', 'openapi.json', '-o', 'paths.ts', '--check')).toBe(1)
     expect(m.noted).toContain('  The paths are the same; their names or their order changed.')
   })
@@ -229,10 +229,10 @@ describe('torioki paths', () => {
     expect(await m.run('paths', 'other.json')).toBe(1)
     expect(await m.run('paths', url)).toBe(1)
     expect(m.noted).toEqual([
-      'torioki: There is no file none.json.',
-      'torioki: text.json is not JSON. An OpenAPI document in YAML has to be made JSON first.',
-      'torioki: other.json has no `paths`: it is not an OpenAPI document.',
-      `torioki: ${url} answered 401.`,
+      'getby: There is no file none.json.',
+      'getby: text.json is not JSON. An OpenAPI document in YAML has to be made JSON first.',
+      'getby: other.json has no `paths`: it is not an OpenAPI document.',
+      `getby: ${url} answered 401.`,
     ])
     expect(m.printed).toEqual([])
   })
@@ -241,7 +241,7 @@ describe('torioki paths', () => {
     const m = machine({ 'openapi.json': json })
     expect(await m.run('--help')).toBe(0)
     expect(await m.run()).toBe(0)
-    expect(m.printed[0]).toContain('torioki paths <document> [options]')
+    expect(m.printed[0]).toContain('getby paths <document> [options]')
     for (const [args, message] of [
       [['types', 'openapi.json'], 'There is no command "types".'],
       [['paths'], 'Which document?'],
@@ -294,6 +294,6 @@ describe('after the audit', () => {
     expect(await run(['paths', 'openapi.json', '-o', 'a.ts', '--check=false'], io)).toBe(2)
     expect(noted[0]).toContain('--check takes no value.')
     expect(await run(['paths', 'openapi.json'], io)).toBe(1)
-    expect(noted[1]).toBe('torioki: openapi.json has no `paths`: it is not an OpenAPI document.')
+    expect(noted[1]).toBe('getby: openapi.json has no `paths`: it is not an OpenAPI document.')
   })
 })

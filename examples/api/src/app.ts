@@ -148,7 +148,7 @@ export class TodoController {
     const list = this.lists.of(user)
     const todo = { id: Math.max(0, ...list.map((entry) => entry.id)) + 1, title: body.title, done: false }
     list.push(todo)
-    this.lists.changed(user, c.req.header('x-torioki-write'))
+    this.lists.changed(user, c.req.header('x-getby-write'))
     return todo
   }
 
@@ -159,7 +159,7 @@ export class TodoController {
     const user = Caller.get(c)
     const todo = this.find(user, params.id)
     todo.done = body.done
-    this.lists.changed(user, c.req.header('x-torioki-write'))
+    this.lists.changed(user, c.req.header('x-getby-write'))
     return todo
   }
 

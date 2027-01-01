@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import api, { type Todo } from '../../torioki.ts'
+import api, { type Todo } from '../../getby.ts'
 
 // Read once: the page of another `id` is another component.
 const id = String(useRoute().params.id)

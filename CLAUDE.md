@@ -1,7 +1,8 @@
-# torioki
+# getby
 
 An HTTP client built on `fetch`, with a cache inside it, for the browser and the server. The npm package is
-`torioki` and the repository is `pavlovt/torioki`. The folder is still called `zapas`, the name until 0.2.0.
+`getby.js` and the repository is `pavlovt/getby`; everywhere else the name is getby. It was torioki until 0.32.0, and
+`PLAN.md` and the old changelog entries still say so.
 
 This file has what a new session gets wrong without it. The design and its reasons are in `PLAN.md`: read the
 section named below before you change that part, and do not copy it here.
@@ -22,7 +23,7 @@ section named below before you change that part, and do not copy it here.
 
 ## Rules that must hold
 
-- **One visitor's answer never reaches another.** This is the worst thing torioki can do. Where a rule is
+- **One visitor's answer never reaches another.** This is the worst thing getby can do. Where a rule is
   silent, take the side that cannot give a wrong answer or another visitor's: a miss, a new request, nothing
   stored. The safety rule is in `PLAN.md`, "The caching fetch, step by step".
 - **Three layers, and each calls only the one below:** a query (`src/reactive.ts` and the framework entries),
@@ -47,7 +48,7 @@ Each was chosen on purpose. Do not "fix" one. The reasons are in `PLAN.md`.
 - The cache is on with `staleTime: 0`: a plain call still goes to the network every time.
 - `gcTime` counts from when an answer was stored, not from its last use: Redis only knows a lifetime from
   the write.
-- There is no `torioki/hino` adapter, and no option to add names of credential headers: `scope` is that
+- There is no `getby/hino` adapter, and no option to add names of credential headers: `scope` is that
   option.
 - `peek`, `set`, `keyOf` and `where` run the `onRequest` hooks, so one hook may run three times for one load.
 - `api.set` writes what a caller sees, and no `onResponse` hook runs on an entry written by hand (`byHand`).

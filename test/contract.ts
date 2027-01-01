@@ -3,9 +3,9 @@ import {
   type Client,
   type ClientOptions,
   createClient,
+  type GetbyError,
   readEvents,
   type ServerEvent,
-  type ToriokiError,
 } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import type {
@@ -20,7 +20,7 @@ import type {
 } from '../src/reactive.js'
 
 /**
- * The cases that the query of every entry has to pass: `torioki/svelte`, and each one that comes.
+ * The cases that the query of every entry has to pass: `getby.js/svelte`, and each one that comes.
  * An entry gives two things, written with its framework: state that it follows, and a query that
  * is read as a component reads it. Nothing else of the framework is used here.
  */
@@ -555,9 +555,7 @@ export function contract(name: string, make: () => Entry): void {
       await tick()
       await tick()
       expect(gets()).toBe(0)
-      expect(view.seen.every((seen) => !seen.loading && (seen.error as ToriokiError).status === 404)).toBe(
-        true,
-      )
+      expect(view.seen.every((seen) => !seen.loading && (seen.error as GetbyError).status === 404)).toBe(true)
 
       // After that the usual rules: a drop is heard, and it is asked for.
       await api.invalidate('/todos')
@@ -593,7 +591,7 @@ export function contract(name: string, make: () => Entry): void {
           super('gone')
         }
       }
-      const options = { mapError: (error: unknown) => new Gone((error as ToriokiError).status) }
+      const options = { mapError: (error: unknown) => new Gone((error as GetbyError).status) }
       const server = setup(options)
       server.server.refuse = 410
       await server.api('/todos/9').catch(() => {})
@@ -1219,7 +1217,7 @@ export function contract(name: string, make: () => Entry): void {
       expect(await view.stream.run('busy')).toMatchObject({ end: 'failed', value: '' })
       const refused = view.seen.at(-1)!
       expect(refused).toMatchObject({ current: '', pending: false })
-      expect((refused.error as ToriokiError).status).toBe(429)
+      expect((refused.error as GetbyError).status).toBe(429)
       server.refuse = false
       const third = view.stream.run('again')
       expect(view.seen.at(-1)).toEqual({ current: '', pending: true, error: undefined })

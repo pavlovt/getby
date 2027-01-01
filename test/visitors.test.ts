@@ -9,7 +9,7 @@ import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 // @ts-expect-error: the server build of Svelte, which a test for the browser does not get by its name.
 import { createSubscriber as svelteOnServer } from '../node_modules/svelte/src/reactivity/index-server.js'
-import { createClient, ToriokiError } from '../src/index.js'
+import { createClient, GetbyError } from '../src/index.js'
 import {
   type CreateSubscriber,
   createAction,
@@ -45,11 +45,11 @@ const unfollowed: CreateSubscriber = () => () => {}
 
 const makers = {
   'getby.js/reactive': createQuery(unfollowed),
-  'torioki/svelte, outside an effect': svelteQuery,
-  'torioki/svelte, with the `createSubscriber` of its server build': createQuery(
+  'getby.js/svelte, outside an effect': svelteQuery,
+  'getby.js/svelte, with the `createSubscriber` of its server build': createQuery(
     svelteOnServer as CreateSubscriber,
   ),
-  'torioki/vue, in a module': vueQuery,
+  'getby.js/vue, in a module': vueQuery,
 }
 
 /** Everything a page can show of a query. */
@@ -263,7 +263,7 @@ describe.each([
     })
     const send = make(api, (title: string, own) => own.post('/todos', { title }))
     await send.run('of ann')
-    expect(send.error).toBeInstanceOf(ToriokiError)
+    expect(send.error).toBeInstanceOf(GetbyError)
   })
 })
 

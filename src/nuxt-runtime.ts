@@ -1,5 +1,5 @@
 /**
- * The plugin that the module of `torioki/nuxt` adds to the app. It gives the app its client, on the
+ * The plugin that the module of `getby.js/nuxt` adds to the app. It gives the app its client, on the
  * server one for each request, and carries the answers of that one to the browser in the payload.
  */
 import {
@@ -15,10 +15,10 @@ import { type Client, type ClientOptions, fetchOf, type TypedClient } from './cl
 import type { Dehydrated } from './memory.js'
 import type { Fetch } from './network.js'
 import { PRIVATE, renewedBy } from './renewed.js'
-import { createTorioki } from './vue.js'
+import { createGetby } from './vue.js'
 
 /** What the file of the app that the module names exports. */
-export interface ToriokiApp {
+export interface GetbyApp {
   /** The client of the app, such as `createClient({ baseURL: '/api' })`. */
   default: Client | TypedClient<any>
   /**
@@ -85,7 +85,7 @@ function ofRequest(
       // Not over the network: the origin is the request's `Host`, which is the visitor's word.
       if (!event?.fetch) {
         throw new TypeError(
-          'torioki: this request has no `event.fetch`. Export `serverFetch` from the file of the client.',
+          'getby: this request has no `event.fetch`. Export `serverFetch` from the file of the client.',
         )
       }
       // A path is answered in the same process. The headers as an object: Nitro spreads them.
@@ -110,32 +110,32 @@ export interface PluginOptions {
 }
 
 /** The plugin for `given`, the file of the app: the module writes the call. */
-export function toriokiPlugin(given: ToriokiApp, options: PluginOptions = {}): Plugin {
+export function getbyPlugin(given: GetbyApp, options: PluginOptions = {}): Plugin {
   return defineNuxtPlugin({
-    name: 'torioki',
+    name: 'getby',
     setup(nuxtApp) {
       // What Nuxt says, and not what the globals look like: a server may define `window` and `document`.
       const onServer =
         (import.meta as { server?: boolean }).server ?? (nuxtApp.ssrContext !== undefined || !inBrowser())
       const browser = !onServer
-      const torioki = createTorioki({
+      const getby = createGetby({
         client: given.default as Client,
         server: browser
           ? undefined
           : ofRequest(given.serverFetch, fetchOf(given.default), options.cookies !== false),
         onServer,
       })
-      nuxtApp.vueApp.use(torioki)
-      const payload = nuxtApp.payload as { torioki?: Dehydrated }
+      nuxtApp.vueApp.use(getby)
+      const payload = nuxtApp.payload as { getby?: Dehydrated }
       if (browser) {
-        if (payload.torioki) torioki.client.hydrate(payload.torioki)
+        if (payload.getby) getby.client.hydrate(payload.getby)
         return
       }
       const event = options.status ? useRequestEvent() : undefined
       // After the render, when every query that was waited for has its answer.
       nuxtApp.hook('app:rendered', () => {
-        payload.torioki = torioki.client.dehydrate()
-        if (event && torioki.status !== undefined) setResponseStatus(event, torioki.status)
+        payload.getby = getby.client.dehydrate()
+        if (event && getby.status !== undefined) setResponseStatus(event, getby.status)
       })
     },
   })

@@ -4,7 +4,7 @@
  */
 import { type Invalidation, inBrowser, MAX_TTL } from './cache.js'
 import { type Client, type ClientOptions, dropTagged, namespaceOf, type TypedClient } from './client.js'
-import { ToriokiError } from './errors.js'
+import { GetbyError } from './errors.js'
 import { joinHeaders } from './fetch.js'
 import { identityOf } from './identity.js'
 import type { Store, StoreFill } from './store.js'
@@ -12,7 +12,7 @@ import { eventsOf, type Said, type ServerEvent } from './stream.js'
 
 /** The options of `indexedDBStore({ name: 'shop' })`. */
 export interface IndexedDBStoreOptions {
-  /** The name of the database. `torioki`. */
+  /** The name of the database. `getby`. */
   name?: string
   /** How many answers are kept, the oldest to end going first. 500. */
   max?: number
@@ -100,9 +100,9 @@ async function next(transaction: IDBTransaction): Promise<number> {
  * the browser, so empty it when the visitor signs out, with `api.invalidate()`. Where there is no
  * IndexedDB, such as on a server, it keeps nothing.
  */
-export function indexedDBStore({ name = 'torioki', max = 500 }: IndexedDBStoreOptions = {}): BrowserStore {
+export function indexedDBStore({ name = 'getby', max = 500 }: IndexedDBStoreOptions = {}): BrowserStore {
   if (!(max >= 1)) {
-    throw new Error(`torioki: indexedDBStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
+    throw new Error(`getby: indexedDBStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
   }
   let database: Promise<IDBDatabase> | undefined
   let sweepAt = 0
@@ -442,7 +442,7 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
         const answer = await client.raw<ReadableStream<Uint8Array> | undefined>(url, {
           ...request,
           ...(headers && { headers }),
-          // Not only torioki's cache: Firefox holds a second request for a URL back while the first
+          // Not only getby's cache: Firefox holds a second request for a URL back while the first
           // one streams into its own, so the feed of a second tab would wait for that of the first.
           cache: 'no-store',
           retry: 0,
@@ -461,7 +461,7 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
         // Such as the page of an app at a wrong path: not a feed, and nothing is dropped for it.
         if (!body || !/^\s*text\/event-stream\b/i.test(type)) {
           body?.cancel().catch(() => {})
-          throw new TypeError(`torioki: ${url} is not an event stream: \`${type}\``)
+          throw new TypeError(`getby: ${url} is not an event stream: \`${type}\``)
         }
         opened = Date.now()
         if (gap) drop(all())
@@ -473,7 +473,7 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
       } catch (error) {
         // A lost connection is the life of a feed, also when the page is left or loaded again, and
         // nothing is said of it. A refusal is said, once for a row of failures.
-        const lost = error instanceof ToriokiError && error.kind !== 'http'
+        const lost = error instanceof GetbyError && error.kind !== 'http'
         if (!lost && !signal.aborted && failures === 0) console.error(error)
       }
       gap = true
@@ -562,7 +562,7 @@ const wait = (ms: number, signal: AbortSignal, given: (end: () => void) => void)
 
 /** The options of `syncTabs(api, { channel: 'shop' })`. */
 export interface SyncTabsOptions {
-  /** The name of the channel: the same for the tabs that share it. `torioki`. */
+  /** The name of the channel: the same for the tabs that share it. `getby`. */
   channel?: string
 }
 
@@ -574,7 +574,7 @@ export interface SyncTabsOptions {
  */
 export function syncTabs(
   api: Client | TypedClient<any>,
-  { channel = 'torioki' }: SyncTabsOptions = {},
+  { channel = 'getby' }: SyncTabsOptions = {},
 ): () => void {
   if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return () => {}
   const tabs = new BroadcastChannel(channel)

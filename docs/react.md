@@ -1,6 +1,6 @@
 # React
 
-`useQuery()` from `torioki/react` makes a call a part of a component. It needs React 18 or later, and is tested with React 19.
+`useQuery()` from `getby.js/react` makes a call a part of a component. It needs React 18 or later, and is tested with React 19.
 
 ```tsx file=Todos.tsx
 import { useState } from 'react'
@@ -27,7 +27,7 @@ export function Todos() {
 
 `api` is the client of the app, which a module exports. In a browser there is no provider. A page that a server renders needs one: see [On a server](#on-a-server).
 
-The [example](https://github.com/pavlovt/torioki/tree/main/examples/react) is a whole app, in `StrictMode`.
+The [example](https://github.com/pavlovt/getby/tree/main/examples/react) is a whole app, in `StrictMode`.
 
 ## The source
 
@@ -287,14 +287,14 @@ await api.invalidate()
 
 In Next.js, see [Next.js](next.md): it has the client of a request, and the provider and `<Hydrate>` below do the rest.
 
-A client that a module exports serves every visitor of a server, so it must never render a page there: the next visitor would read it. `<ToriokiProvider>` sees to that. Put it around the app, with the client of the app:
+A client that a module exports serves every visitor of a server, so it must never render a page there: the next visitor would read it. `<GetbyProvider>` sees to that. Put it around the app, with the client of the app:
 
 ```tsx file=Root.tsx
 import type { ReactNode } from 'react'
-import { ToriokiProvider } from 'getby.js/react'
+import { GetbyProvider } from 'getby.js/react'
 
 export function Root({ children }: { children: ReactNode }) {
-  return <ToriokiProvider client={api}>{children}</ToriokiProvider>
+  return <GetbyProvider client={api}>{children}</GetbyProvider>
 }
 ```
 
@@ -311,7 +311,7 @@ A read on a server never starts a request. So the server awaits the calls of the
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { createClient } from 'getby.js'
-import { Hydrate, ToriokiProvider } from 'getby.js/react'
+import { Hydrate, GetbyProvider } from 'getby.js/react'
 
 export async function render(request: Request, app: ReactNode) {
   // The client of this request: the site's origin, and the visitor's cookie. The origin is from your settings,
@@ -330,9 +330,9 @@ export async function render(request: Request, app: ReactNode) {
   const answers = own.dehydrate()
 
   const html = renderToString(
-    <ToriokiProvider client={api}>
+    <GetbyProvider client={api}>
       <Hydrate data={answers}>{app}</Hydrate>
-    </ToriokiProvider>,
+    </GetbyProvider>,
   )
   // Put `answers` in the page as JSON, with `<` escaped (see below): the browser renders the same tree with them.
   return { html, answers }
@@ -342,14 +342,14 @@ export async function render(request: Request, app: ReactNode) {
 ```tsx file=browser.tsx
 import type { ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
-import { Hydrate, ToriokiProvider } from 'getby.js/react'
+import { Hydrate, GetbyProvider } from 'getby.js/react'
 
 export function start(root: Element, app: ReactNode) {
   hydrateRoot(
     root,
-    <ToriokiProvider client={api}>
+    <GetbyProvider client={api}>
       <Hydrate data={answers}>{app}</Hydrate>
-    </ToriokiProvider>,
+    </GetbyProvider>,
   )
 }
 ```
@@ -362,4 +362,4 @@ The HTML has the data, the browser shows the same at its first render, and for a
 - **`baseURL` of the provider** is the origin of the site, for a client with relative URLs and a component that makes a call by itself during the render on a server. A query needs none: it asks for nothing there.
 - **With more than one client**, put a provider around the app for each, and say whose the answers are: `<Hydrate data={answers} client={other}>`.
 
-`torioki/react` is marked `'use client'`, so in Next.js its components can be rendered by a Server Component.
+`getby.js/react` is marked `'use client'`, so in Next.js its components can be rendered by a Server Component.

@@ -1,6 +1,6 @@
 # Calling a model
 
-torioki is a fetch client, not an AI SDK. Under a call to a language model, or under the SDK that makes it, it keeps an answer by the body of its request, shares equal requests, waits out a rate limit and limits the time. The [examples](https://github.com/pavlovt/torioki/tree/main/examples/ai) run against a model that is made up, with no key.
+getby is a fetch client, not an AI SDK. Under a call to a language model, or under the SDK that makes it, it keeps an answer by the body of its request, shares equal requests, waits out a rate limit and limits the time. The [examples](https://github.com/pavlovt/getby/tree/main/examples/ai) run against a model that is made up, with no key.
 
 ## A client for a model
 
@@ -80,7 +80,7 @@ for await (const { data } of readEvents(body)) {
 
 ## A stream in a component
 
-`stream` shows such an answer while it comes. It is in every entry: `stream` in `torioki/svelte`, `torioki/vue`, `torioki/angular` and the three of re-runes, `useStream` in `torioki/react`. The browser calls your own route, never the provider:
+`stream` shows such an answer while it comes. It is in every entry: `stream` in `getby.js/svelte`, `getby.js/vue`, `getby.js/angular` and the three of re-runes, `useStream` in `getby.js/react`. The browser calls your own route, never the provider:
 
 ```ts
 import { readEvents } from 'getby.js'
@@ -113,7 +113,7 @@ if (result.end === 'done') console.log(result.value)
 | `stop()` | The request is aborted. `current` stays, with no `error`. | `{ end: 'stopped', value }` |
 | `reset()` | As `stop()`, and `current` is `initial` again, with no `error`. | `{ end: 'stopped', value }` with what had come |
 | The stream fails in the middle | The failure is in `error`, and `current` keeps what came. Nothing is tried again: half an answer cannot be continued. | `{ end: 'failed', value, error }` |
-| The route refuses, as with a `429` | The `ToriokiError` is in `error`, and `current` is `initial`. The next `run()` starts clean. | `{ end: 'failed', value, error }` with `initial` |
+| The route refuses, as with a `429` | The `GetbyError` is in `error`, and `current` is `initial`. The next `run()` starts clean. | `{ end: 'failed', value, error }` with `initial` |
 | Nothing reads it any more | The request is aborted, as that of a query is: the component went, or the page was left. | `{ end: 'stopped', value }` |
 
 - **A failure in the middle has to be said by the route, and read by `reduce`.** The status went out with the headers, so a `200` says nothing of it. Hino's `@Sse()` sends an event named `error` with the problem as JSON and ends the stream as any other; a provider's stream has its own sign. `reduce` throws for it, as above. Without that, the event is a part like the others: its `text` is `undefined`, and half an answer ends as a whole one.
@@ -177,7 +177,7 @@ const model = createClient({
 
 ## The tools of an agent
 
-A tool that calls your API through torioki asks once however often the model wants the same list, and a write drops it by itself. Make a client for each run of the agent, with the user's credential and `cache: { shared: false }`, and let it go with the run:
+A tool that calls your API through getby asks once however often the model wants the same list, and a write drops it by itself. Make a client for each run of the agent, with the user's credential and `cache: { shared: false }`, and let it go with the run:
 
 ```ts
 import { createClient } from 'getby.js'
@@ -195,13 +195,13 @@ It has no `store`, so what it keeps is its own. That is also what keeps an answe
 Give the model the words of a failure, not a stack, and check a path or URL that the model wrote as one [from a visitor](server.md#a-url-from-a-visitor):
 
 ```ts
-import { ToriokiError } from 'getby.js'
+import { GetbyError } from 'getby.js'
 
 async function tool(url: string): Promise<string> {
   try {
     return JSON.stringify(await api(url))
   } catch (error) {
-    if (!(error instanceof ToriokiError) || error.kind !== 'http') throw error
+    if (!(error instanceof GetbyError) || error.kind !== 'http') throw error
     return `Error ${error.status}: ${error.statusText}`
   }
 }

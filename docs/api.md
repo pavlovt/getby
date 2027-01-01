@@ -1,12 +1,12 @@
 # API
 
-## torioki
+## getby.js
 
 | Export | What it is |
 |---|---|
 | `createClient(options?)` | Makes a [client](#the-client). |
 | `createClient<paths>(options?)` | Makes a client that [knows its API](openapi.md), from the `paths` of an OpenAPI document. |
-| `ToriokiError` | What a call throws. See [Errors](errors.md). |
+| `GetbyError` | What a call throws. See [Errors](errors.md). |
 | `readEvents(from)` | The events of an event stream, as they come. See [Streams](streams.md). |
 | `readLines(from, parse?)` | The lines of a stream of JSON, each parsed. |
 | `memoryStore({ max })` | The store in memory. See [Stores](stores.md). |
@@ -61,18 +61,18 @@ Of a client and of a call.
 | `retry` | `0` | A number, or `{ attempts, delay, statuses, methods, maxRetryAfter, idempotencyKey, onRetry }`. See [retries](errors.md#retries). |
 | `onUnauthorized` | none | Runs on a `401`, once for all who wait; the call is then sent once more. |
 | `ignoreResponseError` | `false` | A bad status is given as any answer, not thrown. |
-| `mapError` | none | Makes the `ToriokiError` of a failed call into [an error of your own](errors.md#an-error-of-your-own), for calls and queries. |
+| `mapError` | none | Makes the `GetbyError` of a failed call into [an error of your own](errors.md#an-error-of-your-own), for calls and queries. |
 | `dispatcher` | none | Node's; with any other field that is not of `RequestInit`, given to `fetch`. |
 | `responseType` | by content type | `'json'`, `'text'`, `'blob'`, `'arrayBuffer'` or `'stream'`. |
 | `parseJson` | `JSON.parse` | How JSON text is read. |
 | `cache` | on | `false`, `true`, [cache options](cache.md#the-options), or one of `fetch`'s own strings. |
 | `invalidates` | `'auto'`; `false` for a `POST` that asks for the cache | What a write drops: `'auto'`, `false`, or a list. |
-| `writeId` | `false` | `true` gives each write to the client's own origin an id in the header `x-torioki-write`, and a string names another header. See [a write of your own](streams.md#a-write-of-your-own). |
+| `writeId` | `false` | `true` gives each write to the client's own origin an id in the header `x-getby-write`, and a string names another header. See [a write of your own](streams.md#a-write-of-your-own). |
 | `onRequest`, `onResponse`, `onError` | none | [Hooks](hooks.md): a function or a list. |
 
 Every other option goes to `fetch`.
 
-## torioki/svelte
+## getby.js/svelte
 
 | Export | What it is |
 |---|---|
@@ -80,11 +80,11 @@ Every other option goes to `fetch`.
 | `action(api, write)` | The state of a write: `run`, `pending` and `error`. See [Svelte](svelte.md#the-state-of-a-write). |
 | `stream(api, open, options?)` | An answer that comes in parts: `current`, `pending`, `error`, `run`, `stop` and `reset`. `options` are `initial` and `reduce`. `run()` gives a `StreamResult`: `{ end: 'done' \| 'stopped', value }` or `{ end: 'failed', value, error }`. See [Svelte](svelte.md#an-answer-that-comes-in-parts). |
 
-## torioki/re-runes/react, /vue and /angular
+## getby.js/re-runes/react, /vue and /angular
 
 | Export | What it is |
 |---|---|
-| `query(api, source, options?)` | The query of `torioki/svelte` for the rune files of that framework. See [re-runes](re-runes.md). |
+| `query(api, source, options?)` | The query of `getby.js/svelte` for the rune files of that framework. See [re-runes](re-runes.md). |
 | `action(api, write)` | The state of a write: `run`, `pending` and `error`. |
 | `stream(api, open, options?)` | An answer that comes in parts. See [re-runes](re-runes.md#an-answer-that-comes-in-parts). |
 | `bind(api)` | `query`, `action` and `stream` of one client, called without it: `export const { query, action, stream, resource } = bind(api)`. Its second argument has [the options of its `resource` and `pages`](re-runes.md#forgetting-what-was-dropped). See [re-runes](re-runes.md#query-action-and-stream). |
@@ -92,24 +92,24 @@ Every other option goes to `fetch`.
 
 The types `Bind`, `Bound`, `BoundQuery`, `BoundAction`, `BoundStream` and `ResourceCall` are exported too, with the types of a query and of a stream.
 
-## torioki/re-runes
+## getby.js/re-runes
 
 The same exports, for a rune file that is written once for React, Vue and Angular. They are types, and functions that throw: the plugin of `@re-runes/*` 0.19 or later reads the name as the entry of its framework. See [One rune file for three frameworks](re-runes.md#one-rune-file-for-three-frameworks).
 
-## torioki/react
+## getby.js/react
 
 | Export | What it is |
 |---|---|
 | `useQuery(api, source, options?)` | A query in a component. The source is a value. See [React](react.md). |
 | `useAction(api, write)` | The state of a write: `run`, `pending` and `error`. See [React](react.md#the-state-of-a-write). |
 | `useStream(api, open, options?)` | An answer that comes in parts: `current`, `pending`, `error`, `run`, `stop` and `reset`. See [React](react.md#an-answer-that-comes-in-parts). |
-| `<ToriokiProvider client baseURL?>` | Gives the components below it their client: `client` in a browser, one of the render's own on a server. See [React](react.md#on-a-server). |
+| `<GetbyProvider client baseURL?>` | Gives the components below it their client: `client` in a browser, one of the render's own on a server. See [React](react.md#on-a-server). |
 | `useClient()`, `useClient(api)` | The client of the nearest provider, or the one that a provider gives for `api`. |
 | `<Hydrate data client?>` | Gives that client what `api.dehydrate()` gave on the server, before the components below it are rendered. |
 
-The types `UseQuery`, `UseStream`, `ToriokiProviderProps` and `HydrateProps` are exported too, with the types of a query and of a stream.
+The types `UseQuery`, `UseStream`, `GetbyProviderProps` and `HydrateProps` are exported too, with the types of a query and of a stream.
 
-## torioki/next
+## getby.js/next
 
 | Export | What it is |
 |---|---|
@@ -117,14 +117,14 @@ The types `UseQuery`, `UseStream`, `ToriokiProviderProps` and `HydrateProps` are
 
 The type `RequestClientOptions` is exported too. Its `actionDrops: true` tells the browser what a [Server Action](next.md#server-actions) dropped.
 
-## torioki/next/client
+## getby.js/next/client
 
 | Export | What it is |
 |---|---|
 | `useActionDrops(api, pending)` | Drops in the browser what a server action has dropped, when `pending` of `useActionState` ends. See [Next.js](next.md#server-actions). |
 | `takeActionDrops(api)` | The same for an action that is called by hand, when it has ended. |
 
-## torioki/sveltekit
+## getby.js/sveltekit
 
 | Export | What it is |
 |---|---|
@@ -134,49 +134,49 @@ The type `RequestClientOptions` is exported too. Its `actionDrops: true` tells t
 
 The type `LoadEvent` is exported too: what `eventClient` needs of the event.
 
-## torioki/vue
+## getby.js/vue
 
 | Export | What it is |
 |---|---|
 | `query(api, source, options?)` | A reactive query. The source is a function that reads refs. See [Vue](vue.md). |
 | `action(api, write)` | The state of a write: `run`, `pending` and `error`. See [Vue](vue.md#the-state-of-a-write). |
 | `stream(api, open, options?)` | An answer that comes in parts: `current`, `pending`, `error`, `run`, `stop` and `reset`. See [Vue](vue.md#an-answer-that-comes-in-parts). |
-| `createTorioki({ client, server?, onServer? })` | The plugin: on a server, a client of its own for the app. `onServer` says where it runs, for a server that defines `window` and `document`. See [Vue](vue.md#on-a-server). |
+| `createGetby({ client, server?, onServer? })` | The plugin: on a server, a client of its own for the app. `onServer` says where it runs, for a server that defines `window` and `document`. See [Vue](vue.md#on-a-server). |
 | `useClient()`, `useClient(api)` | The client of the plugin, or the one that the plugin gives for `api`, in a `setup`. |
 
-The types `Torioki` and `ToriokiOptions` are exported too, with the types of a query and of a stream.
+The types `Getby` and `GetbyOptions` are exported too, with the types of a query and of a stream.
 
-## torioki/nuxt
+## getby.js/nuxt
 
 | Export | What it is |
 |---|---|
 | default | The module, for `modules` of `nuxt.config`. See [Nuxt](nuxt.md). |
 
-Its options, under `torioki` in `nuxt.config`:
+Its options, under `getby` in `nuxt.config`:
 
 | Option | Default | What it does |
 |---|---|---|
-| `client` | `~/torioki` | The file of the app whose default export is the client. |
+| `client` | `~/getby` | The file of the app whose default export is the client. |
 | `status` | `false` | The page has the [status of a query that was refused](nuxt.md#what-happens-on-a-server). |
 | `cookies` | `true` | A cookie that the API sets for the visitor while a page is rendered is on the answer of the page. |
 
 The type `ModuleOptions` is exported too.
 
-`torioki/nuxt/runtime` has `toriokiPlugin(given, { status, cookies })`, the plugin that the module adds. `given` is what the app's file exports, of the type `ToriokiApp`, and the options are of the type `PluginOptions`.
+`getby.js/nuxt/runtime` has `getbyPlugin(given, { status, cookies })`, the plugin that the module adds. `given` is what the app's file exports, of the type `GetbyApp`, and the options are of the type `PluginOptions`.
 
-## torioki/angular
+## getby.js/angular
 
 | Export | What it is |
 |---|---|
 | `query(api, source, options?)` | A query on signals, which lives as long as what made it. Made in an injection context, or with the option `injector`. |
 | `action(api, write, options?)` | The state of a write: `run`, `pending` and `error`. |
 | `stream(api, open, options?)` | An answer that comes in parts. `options` are `initial`, `reduce` and `injector`. See [Angular](angular.md#an-answer-that-comes-in-parts). |
-| `provideTorioki({ client, server?, status?, cookies? })` | The providers that give the app its client, and on a server one for each request. `status: true` gives the page the status of a query that was refused, and `cookies: false` keeps a cookie that the API sets while a page is rendered off the answer of the page. See [Angular](angular.md#on-a-server). |
+| `provideGetby({ client, server?, status?, cookies? })` | The providers that give the app its client, and on a server one for each request. `status: true` gives the page the status of a query that was refused, and `cookies: false` keeps a cookie that the API sets while a page is rendered off the answer of the page. See [Angular](angular.md#on-a-server). |
 | `injectClient(api?)` | The client of the providers, in an injection context. |
 
-The types are `ToriokiOptions`, `ToriokiServerOptions`, `InjectorOption`, `CreateQuery`, `CreateAction`, `CreateStream` and those of a query and of a stream. See [Angular](angular.md).
+The types are `GetbyOptions`, `GetbyServerOptions`, `InjectorOption`, `CreateQuery`, `CreateAction`, `CreateStream` and those of a query and of a stream. See [Angular](angular.md).
 
-## torioki/browser
+## getby.js/browser
 
 | Export | What it is |
 |---|---|
@@ -186,17 +186,17 @@ The types are `ToriokiOptions`, `ToriokiServerOptions`, `InjectorOption`, `Creat
 
 See [In the browser](browser.md). The types are `IndexedDBStoreOptions`, `BrowserStore`, `SyncTabsOptions` and `FollowOptions`.
 
-## torioki/openapi
+## getby.js/openapi
 
 | Export | What it is |
 |---|---|
 | `groupPaths(document, { prefix })` | The paths of an OpenAPI document as one object, a level for each segment. See [OpenAPI](openapi.md#the-paths-in-one-place). |
-| `pathsSource(document, { name, prefix })` | The TypeScript file of that object, as the `torioki paths` command writes it. |
+| `pathsSource(document, { name, prefix })` | The TypeScript file of that object, as the `getby paths` command writes it. |
 | `pathsIn(source)` | The paths that a file written by `pathsSource` has. |
 
 The types are `OpenApiDocument`, `PathGroup`, `GroupOptions` and `SourceOptions`.
 
-## torioki/reactive
+## getby.js/reactive
 
 | Export | What it is |
 |---|---|

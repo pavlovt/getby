@@ -1,6 +1,6 @@
 # Caching on a server
 
-A client in a browser serves one person. A client on a server serves many from one cache, and there one user's answer must never reach another. torioki has a rule for that, and it is on outside a browser.
+A client in a browser serves one person. A client on a server serves many from one cache, and there one user's answer must never reach another. getby has a rule for that, and it is on outside a browser.
 
 ## The rule
 
@@ -42,7 +42,7 @@ const rates = createClient({
 
 ## A fetch that adds cookies
 
-Some `fetch` functions add a visitor's cookies where torioki cannot see them. SvelteKit's `event.fetch` is one. So the rule also covers:
+Some `fetch` functions add a visitor's cookies where getby cannot see them. SvelteKit's `event.fetch` is one. So the rule also covers:
 
 - a `fetch` given to `create()` or to a call;
 - a `fetch` given to `createClient` together with a `store`.
@@ -80,14 +80,14 @@ Three may ask: **the client** that `createClient` made, a client made from it wi
 
 - **Shared** is a client outside a browser without `shared: false`.
 - **Its own** is a `scope` or a `key` that is said in the same place as the credential, or after it: in the same `create()` or call, or in one that comes later.
-- **Without the request** is a text, or a function that takes no parameter, such as `() => session.userId`: it knows the person of the client and nothing of another credential. **With the request** is a function that takes it, such as `(request) => userOf(request.headers)`. torioki counts the parameters, so one that reads `arguments` counts as one without. It can only miss then.
+- **Without the request** is a text, or a function that takes no parameter, such as `() => session.userId`: it knows the person of the client and nothing of another credential. **With the request** is a function that takes it, such as `(request) => userOf(request.headers)`. getby counts the parameters, so one that reads `arguments` counts as one without. It can only miss then.
 - **A hash** is one of the credentials in the headers, with the option `credentials`. **The option** is that word alone, such as `omit`: it keeps the answer without a cookie from the one with it, and says nothing of whose cookie it is. The same credential finds its answer again, from another client and after a restart. A token that is renewed does not.
 
 Where the app decides:
 
 1. The `fetch` of a server has no cookies to add, whatever `credentials` says, and a `fetch` that the client was made with is trusted. If yours adds what differs from visitor to visitor, give each call a `scope`. With a `store` beside that `fetch` nothing is cached until there is one.
-2. A client that is not shared is one person's, and so are the clients of `create()` and the calls that go with the browser's cookie, as with `credentials: 'include'`: torioki cannot see whose cookie that is. The same holds for a client whose `headers` give the token of the moment. When another person signs in, or this one signs out, call `api.invalidate()`.
-3. The `scope` or the `key` names the person, and torioki believes it. **A `key` that leaves the account out, such as `(request) => new URL(request.url).pathname`, gives one person's answer to the next.** Say the account in it, or give a `scope` with it.
+2. A client that is not shared is one person's, and so are the clients of `create()` and the calls that go with the browser's cookie, as with `credentials: 'include'`: getby cannot see whose cookie that is. The same holds for a client whose `headers` give the token of the moment. When another person signs in, or this one signs out, call `api.invalidate()`.
+3. The `scope` or the `key` names the person, and getby believes it. **A `key` that leaves the account out, such as `(request) => new URL(request.url).pathname`, gives one person's answer to the next.** Say the account in it, or give a `scope` with it.
 4. Such a `fetch` counts as the same visitor, as `event.fetch` of SvelteKit is. If it adds the credential of somebody else, give it a `scope`.
 
 **The table is about what is kept.** A client that is not shared also remembers what it has shown, to show it again at once, and it does so by the call as it is written: the token of the moment is not in that. So after a change of the person `api.known()`, and a query at its first read, can still give the answer of the one before, until that call has been made again. Call `api.invalidate()` at every sign-in and every sign-out, also with a client of `create()`, whose key does have a hash.

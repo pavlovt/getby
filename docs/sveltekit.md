@@ -1,6 +1,6 @@
 # SvelteKit
 
-`torioki/sveltekit` has a client for `load`, and the client of a page. With the two, the HTML of the server has the data, and the browser asks for nothing while it takes the page over. The [example](https://github.com/pavlovt/torioki/tree/main/examples/sveltekit) is a whole app.
+`getby.js/sveltekit` has a client for `load`, and the client of a page. With the two, the HTML of the server has the data, and the browser asks for nothing while it takes the page over. The [example](https://github.com/pavlovt/getby/tree/main/examples/sveltekit) is a whole app.
 
 ## In load
 

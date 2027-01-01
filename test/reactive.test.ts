@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { type ClientOptions, createClient, ToriokiError } from '../src/index.js'
+import { type ClientOptions, createClient, GetbyError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import {
   type CreateSubscriber,
@@ -514,8 +514,8 @@ describe('`refetch`', () => {
     await expect(q.refetch()).resolves.toBeUndefined()
     expect(view.last.current).toEqual({ at: '/todos', n: 1 })
     expect(view.last.loading).toBe(false)
-    expect(view.last.error).toBeInstanceOf(ToriokiError)
-    expect((view.last.error as ToriokiError).kind).toBe('network')
+    expect(view.last.error).toBeInstanceOf(GetbyError)
+    expect((view.last.error as GetbyError).kind).toBe('network')
 
     server.fail = false
     await q.refetch()
@@ -530,10 +530,10 @@ describe('errors', () => {
     const view = watch(query(api, () => '/todos', { initial: 'none' }))
     const last = await view.idle()
     expect(last.current).toBe('none')
-    expect((last.error as ToriokiError).kind).toBe('network')
+    expect((last.error as GetbyError).kind).toBe('network')
   })
 
-  it('of a status are a `ToriokiError` with the status', async () => {
+  it('of a status are a `GetbyError` with the status', async () => {
     const api = createClient({
       baseURL: 'http://test',
       fetch: async () => Response.json({ why: 'no' }, { status: 404 }),
@@ -541,7 +541,7 @@ describe('errors', () => {
     const { query, watch } = world()
     const last = await watch(query(api, () => '/todos')).idle()
     expect(last.current).toBeUndefined()
-    expect((last.error as ToriokiError).status).toBe(404)
+    expect((last.error as GetbyError).status).toBe(404)
   })
 
   it('are those of the source that is shown', async () => {
@@ -956,7 +956,7 @@ describe('`mapError` of the client', () => {
     const view = watch(query<Row>(api, () => '/todos'))
     const { error } = await view.idle()
     expect(error).toBeInstanceOf(AppError)
-    expect((error as AppError).from).toBeInstanceOf(ToriokiError)
+    expect((error as AppError).from).toBeInstanceOf(GetbyError)
     expect((error as AppError).from).toMatchObject({ kind: 'network' })
   })
 })
@@ -1022,7 +1022,7 @@ describe('an answer that a query remembers has an age', () => {
     const again = watch(q)
     expect(again.last.current).toBeUndefined()
     expect((await again.idle()).current).toBeUndefined()
-    expect(again.last.error).toBeInstanceOf(ToriokiError)
+    expect(again.last.error).toBeInstanceOf(GetbyError)
   })
 
   it('stays while it is read: nothing is taken from a page that is open', async () => {
@@ -1052,7 +1052,7 @@ describe('a query that is not cached shows nothing that it remembers', () => {
     expect(view.last).toEqual({ current: undefined, loading: true, error: undefined })
     // The request failed: no old answer stands beside the error.
     expect((await view.idle()).current).toBeUndefined()
-    expect(view.last.error).toBeInstanceOf(ToriokiError)
+    expect(view.last.error).toBeInstanceOf(GetbyError)
   })
 
   it('still shows the answer before with `keepPrevious`, marked as stale', async () => {

@@ -34,7 +34,7 @@ async function answer(incoming: IncomingMessage, outgoing: ServerResponse): Prom
     await writeResponseToNodeResponse(response, outgoing)
     return
   }
-  // `status` of `provideTorioki` writes here: a page of a todo that is not there answers with 404.
+  // `status` of `provideGetby` writes here: a page of a todo that is not there answers with 404.
   const init: ResponseInit = {}
   const html = await renderApplication(bootstrap, {
     document: await readFile(join(import.meta.dirname, 'index.server.html'), 'utf8'),

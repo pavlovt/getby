@@ -1,6 +1,6 @@
 /**
  * The `resource` and the `pages` of `bind(api)`, for the three entries of re-runes: those of re-runes
- * with torioki under them.
+ * with getby under them.
  */
 import type { Entry } from '../cache.js'
 import { type Client, changesOf, listenTo, sharedBetweenVisitors, taken } from '../client.js'
@@ -100,7 +100,7 @@ const tell = (all: Unread) => (event: ClientEvent) => {
 
 /**
  * For each client, when a resource of it last had a call written by `set()` or `update()`, or said to
- * be old by `invalidate()`. What torioki kept before that is not given to a resource again: it would
+ * be old by `invalidate()`. What getby kept before that is not given to a resource again: it would
  * undo the write. All resources of a client share it, since the next to ask may be another one: a
  * member that `keyed` makes anew.
  */
@@ -124,7 +124,7 @@ function callsOf(list: readonly unknown[], first: ResourceCall, next: NonNullabl
 
 /**
  * Makes the `resource` of `bind(api)` for an entry, of the `bindResource` of its re-runes package.
- * The resource keeps its answers by the call, as re-runes does, and torioki is under it: it sends
+ * The resource keeps its answers by the call, as re-runes does, and getby is under it: it sends
  * each call, and tells the resource which drop made an answer old and which answer was stored anew.
  *
  * With `bindPages` it makes `pages`, whose answer is a list of what several calls gave. A drop of
@@ -153,7 +153,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
       if (past) past.value = undefined
     }
     /**
-     * Whether what torioki keeps for a call is from before it was written, and says something else. In
+     * Whether what getby keeps for a call is from before it was written, and says something else. In
      * doubt it does.
      */
     const outdated = async (call: ResourceCall) => {
@@ -192,9 +192,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
       /** The call that is shown, while something reads the resource. */
       let showing: () => ResourceCall | undefined = () => undefined
       let made: Bindable
-      /** The writes of `made` as re-runes has them, for what torioki itself stored. */
+      /** The writes of `made` as re-runes has them, for what getby itself stored. */
       let put: Pick<Bindable, 'set' | 'update'>
-      /** False while a drop makes the answers old: torioki knows which of them it still has. */
+      /** False while a drop makes the answers old: getby knows which of them it still has. */
       let outside = true
       /** `refetch()` is called now: the request that it sends asks the server. */
       let refetching = false
@@ -399,7 +399,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const call = shown()
         if (call === undefined || made.loading) return
         const age = Date.now() - (places.get(JSON.stringify(call))?.at ?? 0)
-        // Not as `refetch()` of the app: torioki's cache may still have a fresh answer.
+        // Not as `refetch()` of the app: getby's cache may still have a fresh answer.
         if (made.error !== undefined || age >= (options?.staleTime ?? 0)) void refetch()
       }
 
@@ -418,7 +418,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const { key } = where
         const own: { newest?: Entry } = {}
         if (key !== undefined) asking.set(key, (asking.get(key) ?? new Set()).add(own))
-        // An answer written by hand ends the request for re-runes, and not for torioki: others may wait
+        // An answer written by hand ends the request for re-runes, and not for getby: others may wait
         // for the same one, and would ask again, with an answer that undoes the write.
         const sending = new AbortController()
         const abort = () => {

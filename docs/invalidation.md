@@ -128,15 +128,15 @@ stop()
 
 Events are heard by a client and by those made from it with `create()`, in one process. They do not go to other tabs or servers.
 
-The `tags` of an event are names with the `namespace` of the client in front, which is `torioki` unless you gave another:
+The `tags` of an event are names with the `namespace` of the client in front, which is `getby` unless you gave another:
 
 | Tag | What was dropped |
 |---|---|
-| `torioki` | everything |
-| `torioki:under:https://example.com/api/todos` | this address and what is below it |
-| `torioki:exact:https://example.com/api/todos` | this address alone, with any query |
-| `torioki:tag:todos` | what has `todos` in its `tags` |
-| `torioki:tag:~["todos",7]` | what has the list `['todos', 7]` in its `tags`, or one that begins with it |
+| `getby` | everything |
+| `getby:under:https://example.com/api/todos` | this address and what is below it |
+| `getby:exact:https://example.com/api/todos` | this address alone, with any query |
+| `getby:tag:todos` | what has `todos` in its `tags` |
+| `getby:tag:~["todos",7]` | what has the list `['todos', 7]` in its `tags`, or one that begins with it |
 
 The address is a whole one, with its origin. Those of a `set` event are all the names that the stored answer can be dropped by.
 

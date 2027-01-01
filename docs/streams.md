@@ -33,7 +33,7 @@ for await (const { event, data } of readEvents(body)) {
 
 - Comments and events with no `data` are skipped.
 - Leaving the loop closes the connection. So does `return()` on its iterator, also while it waits for the next part.
-- An abort is thrown as it is, at the next read: events that had already arrived are still given first, so check your signal where that matters. A connection that is lost on the way throws a `ToriokiError` of kind `'network'`.
+- An abort is thrown as it is, at the next read: events that had already arrived are still given first, so check your signal where that matters. A connection that is lost on the way throws a `GetbyError` of kind `'network'`.
 - It also takes a `Response`, as `api.fetch` gives. A `Response` of `api.fetch` is not checked for an error status.
 
 ## Lines of JSON
@@ -53,7 +53,7 @@ A second argument takes the place of `JSON.parse`, for dates or big numbers. It 
 
 ## Follow changes
 
-`followChanges` of `torioki/browser` listens to an event stream of the server, and drops what has changed, so that the queries of those paths load again, whoever made the change:
+`followChanges` of `getby.js/browser` listens to an event stream of the server, and drops what has changed, so that the queries of those paths load again, whoever made the change:
 
 ```ts
 import { followChanges } from 'getby.js/browser'
@@ -112,7 +112,7 @@ const stop = followChanges(api, `/projects/${id}/changes`, {
 - **A page that comes while the stream is lost** makes it open at once, not at the end of the wait. The wait and the failures are the same for all.
 - **When everything is dropped**, with `api.invalidate()` and no path as at [signing in or out](invalidation.md), the stream is opened again, as whoever is signed in then, without the `Last-Event-ID` of the one before. Pages that were leaving are forgotten.
 
-[`examples/live`](https://github.com/pavlovt/torioki/tree/v0.28.0/examples/live) is such a page.
+[`examples/live`](https://github.com/pavlovt/getby/tree/v0.32.0/examples/live) is such a page.
 
 ## A write of your own
 
@@ -130,12 +130,12 @@ followChanges(api, '/changes', {
 })
 ```
 
-With `writeId: true` a write carries the header `x-torioki-write`, with an id of its own: 24 characters that nobody can guess, another for every write. `writeId: 'x-write'` names another header. The server copies the value into the event of that write, which is yours to write:
+With `writeId: true` a write carries the header `x-getby-write`, with an id of its own: 24 characters that nobody can guess, another for every write. `writeId: 'x-write'` names another header. The server copies the value into the event of that write, which is yours to write:
 
 ```ts no-check
 app.post('/api/todos', async (c) => {
   const todo = await save(await c.req.json())
-  changes.send({ changed: 'todos', write: c.req.header('x-torioki-write') })
+  changes.send({ changed: 'todos', write: c.req.header('x-getby-write') })
   return c.json(todo)
 })
 ```

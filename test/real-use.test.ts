@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type ClientOptions, createClient, ToriokiError } from '../src/index.js'
+import { type ClientOptions, createClient, GetbyError } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 
-/** What step 39 found, in the first app that was moved onto torioki. */
+/** What step 39 found, in the first app that was moved onto getby. */
 
 class AppError extends Error {
   constructor(readonly from: unknown) {
@@ -27,18 +27,18 @@ const thrown = (promise: Promise<unknown>) =>
 describe('`mapError` of the parsed client', () => {
   const mapError = (error: unknown) => new AppError(error)
 
-  it('makes a bad status into the error of the app, from the `ToriokiError`', async () => {
+  it('makes a bad status into the error of the app, from the `GetbyError`', async () => {
     const seen = vi.fn((error: unknown, _request: Request) => mapError(error))
     const { api } = client(() => Response.json({ why: 'taken' }, { status: 409 }), { mapError: seen })
     const error = (await thrown(api('/a'))) as AppError
     expect(error).toBeInstanceOf(AppError)
-    expect(error.from).toBeInstanceOf(ToriokiError)
+    expect(error.from).toBeInstanceOf(GetbyError)
     expect(error.from).toMatchObject({ kind: 'http', status: 409, data: { why: 'taken' } })
     expect(seen).toHaveBeenCalledTimes(1)
     expect(seen.mock.calls[0]![1]).toBeInstanceOf(Request)
   })
 
-  it('gets a failure of the network, a time limit and a body that cannot be parsed as a `ToriokiError`', async () => {
+  it('gets a failure of the network, a time limit and a body that cannot be parsed as a `GetbyError`', async () => {
     const offline = client(
       () => {
         throw new TypeError('offline')
@@ -333,8 +333,8 @@ describe('an answer that is not what the call expects', () => {
 
   it('is a failure of the kind `parse` with `responseType: "json"`, and is not remembered', async () => {
     const { api } = client(page, { responseType: 'json', cache: { shared: false } })
-    const error = (await thrown(api('/items'))) as ToriokiError
-    expect(error).toBeInstanceOf(ToriokiError)
+    const error = (await thrown(api('/items'))) as GetbyError
+    expect(error).toBeInstanceOf(GetbyError)
     expect(error).toMatchObject({ kind: 'parse', status: 200, data: '<!doctype html><form>' })
     expect(api.known('/items')).toBeUndefined()
   })

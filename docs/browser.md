@@ -1,6 +1,6 @@
 # In the browser
 
-`torioki/browser` has a store that survives a reload, brings the drops of one tab to the others, and [follows the changes of a server](streams.md#follow-changes).
+`getby.js/browser` has a store that survives a reload, brings the drops of one tab to the others, and [follows the changes of a server](streams.md#follow-changes).
 
 ## A store that survives a reload
 
@@ -17,7 +17,7 @@ An answer that is kept is asked for [as any other](cache.md#fresh-and-stale): a 
 
 | Option | |
 |---|---|
-| `name` | The name of the database. `torioki`. |
+| `name` | The name of the database. `getby`. |
 | `max` | How many answers are kept, 500. The ones that end first go first. |
 
 Where there is no IndexedDB, such as on a server, it keeps nothing, so a module may make it.

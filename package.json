@@ -1,6 +1,6 @@
 {
   "name": "getby.js",
-  "version": "0.31.1",
+  "version": "0.32.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",
@@ -25,7 +25,7 @@
     "type": "git",
     "url": "git+https://github.com/pavlovt/getby.git"
   },
-  "homepage": "https://pavlovt.github.io/projects/torioki/",
+  "homepage": "https://pavlovt.github.io/projects/getby/",
   "bugs": "https://github.com/pavlovt/getby/issues",
   "type": "module",
   "engines": {
@@ -33,7 +33,7 @@
   },
   "sideEffects": false,
   "bin": {
-    "torioki": "./bin/torioki.mjs"
+    "getby": "./bin/getby.mjs"
   },
   "files": [
     "bin",

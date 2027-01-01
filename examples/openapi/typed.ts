@@ -1,6 +1,6 @@
 /**
  * A client that knows its API: `createClient<paths>()`, with the `paths` of `schema.d.ts`. No other
- * library is between the call and torioki. The URLs come from `api-paths.ts`, which `torioki paths`
+ * library is between the call and getby. The URLs come from `api-paths.ts`, which `getby paths`
  * writes from the same document: one object, a level for each segment, to keep in a configuration.
  *
  * Both files are made by `pnpm generate`: see `generate.ts`.
