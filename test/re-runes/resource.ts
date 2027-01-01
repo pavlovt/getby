@@ -24,6 +24,7 @@ interface Made<T> {
   set(value: T, options?: { for: ResourceCall }): void
   update(change: (value: T) => T, options?: { for: ResourceCall }): void
   load(): Promise<T | undefined>
+  clear(): void
 }
 
 type Resource = <T>(source: () => ResourceCall | null | undefined | false, options?: object) => Made<T>
@@ -49,12 +50,22 @@ function site() {
     { id: 2, title: 'two', done: true },
   ]
   const asked: string[] = []
-  const state = { fails: false }
+  const state: { fails: boolean; gate?: Promise<void> } = { fails: false }
   const api = createClient({
     baseURL: 'http://test',
     fetch: async (request: Request) => {
       const url = new URL(request.url)
       asked.push(`${request.method} ${url.pathname}${url.search}`)
+      const body = JSON.stringify(todos)
+      if (state.gate) {
+        // As the `fetch` of a platform: an abort ends it.
+        const { signal } = request
+        await new Promise<void>((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason))
+          void state.gate!.then(resolve)
+        })
+        return new Response(body, { headers: { 'content-type': 'application/json' } })
+      }
       if (state.fails) return Response.json({ message: 'down' }, { status: 500 })
       if (request.method === 'POST') {
         const todo = { id: todos.length + 1, done: false, ...((await request.json()) as { title: string }) }
@@ -545,6 +556,186 @@ export function resourceContract(name: string, bind: (api: Client) => { resource
       expect(titles(shown.current as Todo[])).toEqual(['written'])
       expect(asked).toEqual(['GET /todos', 'GET /other'])
       stop()
+    })
+
+    describe('with a write by `api.set`', () => {
+      const cache = { staleTime: 60_000 }
+      const written: Todo[] = [{ id: 9, title: 'written', done: false }]
+
+      it('shows it from the first read, where nothing read the resource when it came', async () => {
+        const { api, resource, gets } = make()
+        const todos = resource<Todo[]>(() => ({ url: '/todos', cache }))
+        const stop = watch(() => void todos.current)
+        await settle()
+        stop()
+        await settle()
+        await api.set('/todos', written, { cache })
+        const seen: unknown[] = []
+        const again = watch(() => void seen.push(titles(todos.current)))
+        await settle()
+        expect(seen.length).toBeGreaterThan(0)
+        expect(seen.every((one) => JSON.stringify(one) === '["written"]')).toBe(true)
+        expect(gets()).toBe(1)
+        again()
+      })
+
+      it('gives nothing to a resource that was cleared, when nothing reads it', async () => {
+        const { api } = make()
+        const who = state('a')
+        const call = () => ({ url: '/todos', cache })
+        const mine = api.create({ cache: { scope: () => who.get() } })
+        const todos = (bind(mine).resource as Resource)<Todo[]>(call, { staleTime: 60_000 })
+        const stop = watch(() => void todos.current)
+        await settle()
+        stop()
+        await settle()
+        if (forEver) return
+        todos.clear()
+        // It is still of the one who has gone.
+        await mine.set('/todos', written, { cache })
+        await settle()
+        who.set('b')
+        const seen: unknown[] = []
+        const again = watch(() => void seen.push(titles(todos.current)))
+        await settle()
+        expect(seen).not.toContainEqual(['written'])
+        expect(titles(todos.current)).toEqual(['one', 'two'])
+        again()
+      })
+
+      it('keeps it when it comes while the call is asked for', async () => {
+        const { api, resource, state: server, gets } = make()
+        let open = () => {}
+        server.gate = new Promise((resolve) => {
+          open = resolve
+        })
+        const todos = resource<Todo[]>(() => ({ url: '/todos', cache }))
+        const seen: unknown[] = []
+        const stop = watch(() => void seen.push(titles(todos.current)))
+        await settle()
+        expect(gets()).toBe(1)
+        await api.set('/todos', written, { cache })
+        open()
+        await settle()
+        expect([titles(todos.current), todos.loading, todos.error]).toEqual([['written'], false, undefined])
+        expect(seen).not.toContainEqual(['one', 'two'])
+        // What is asked for after it is newer.
+        await todos.refetch()
+        await settle()
+        expect([titles(todos.current), gets()]).toEqual([['one', 'two'], 2])
+        stop()
+      })
+
+      it('shows an answer that was asked for after it, as the cache does', async () => {
+        const { api, resource, state: server, todos: rows } = make()
+        let open = () => {}
+        server.gate = new Promise((resolve) => {
+          open = resolve
+        })
+        const todos = resource<Todo[]>(() => '/todos')
+        const stop = watch(() => void todos.current)
+        await settle()
+        await api.set('/todos', written)
+        delete server.gate
+        rows[0]!.title = 'newer'
+        // The request of the resource still runs, and its answer is the oldest.
+        await api.get('/todos')
+        await settle()
+        open()
+        await settle()
+        const kept = (await api.peek<Todo[]>('/todos'))?.data
+        expect([titles(todos.current), titles(kept)]).toEqual([
+          ['newer', 'two'],
+          ['newer', 'two'],
+        ])
+        stop()
+      })
+
+      it('leaves the request to a query and a plain call that wait for it too', async () => {
+        const { api, resource, state: server, gets } = make()
+        let open = () => {}
+        server.gate = new Promise((resolve) => {
+          open = resolve
+        })
+        // With no `staleTime`: one who asks again is answered by the server, not by what was written.
+        const call = { url: '/todos' }
+        const todos = resource<Todo[]>(() => call)
+        const stop = watch(() => void todos.current)
+        await settle()
+        const { query } = bind(api) as unknown as { query: (source: () => ResourceCall) => Made<Todo[]> }
+        const asked = query(() => call)
+        const end = watch(() => void asked.current)
+        const plain = api.get<Todo[]>('/todos')
+        await settle()
+        expect(gets()).toBe(1)
+        await api.set('/todos', written)
+        await settle()
+        expect(titles(todos.current)).toEqual(['written'])
+        open()
+        await plain
+        await settle()
+        expect(gets()).toBe(1)
+        const kept = (await api.peek<Todo[]>('/todos'))?.data
+        expect([titles(todos.current), titles(asked.current), titles(kept)]).toEqual([
+          ['written'],
+          ['written'],
+          ['written'],
+        ])
+        end()
+        stop()
+      })
+
+      it.each(['query', 'plain call'])('leaves it to a %s alone', async (kind) => {
+        const { api, resource, state: server, gets } = make()
+        let open = () => {}
+        server.gate = new Promise((resolve) => {
+          open = resolve
+        })
+        // With no `staleTime`: one who asks again is answered by the server, not by what was written.
+        const call = { url: '/todos' }
+        const todos = resource<Todo[]>(() => call)
+        const stop = watch(() => void todos.current)
+        await settle()
+        const { query } = bind(api) as unknown as { query: (source: () => ResourceCall) => Made<Todo[]> }
+        const asked = kind === 'query' ? query(() => call) : undefined
+        const end = asked && watch(() => void asked.current)
+        const plain = asked ? undefined : api.get<Todo[]>('/todos')
+        await settle()
+        await api.set('/todos', written)
+        open()
+        await plain
+        await settle()
+        const kept = (await api.peek<Todo[]>('/todos'))?.data
+        expect([gets(), titles(todos.current), titles(kept)]).toEqual([1, ['written'], ['written']])
+        if (asked) expect(titles(asked.current)).toEqual(['written'])
+        end?.()
+        stop()
+      })
+
+      it('asks the server for nothing after `set()`, when it stored the same', async () => {
+        const { api, resource, gets } = make()
+        const read = async () => {
+          const todos = resource<Todo[]>(() => ({ url: '/todos', cache }))
+          const stop = watch(() => void todos.current)
+          await settle()
+          stop()
+          await settle()
+          return todos
+        }
+        const todos = await read()
+        await api.set('/todos', written, { cache })
+        await settle()
+        todos.set(written.map((todo) => ({ ...todo })))
+        expect([titles((await read()).current), gets()]).toEqual([['written'], 1])
+        todos.update((list) => [...list])
+        expect([titles((await read()).current), gets()]).toEqual([['written'], 1])
+        // Another answer is not the one that is kept, and what was said to be old stays so.
+        todos.set([])
+        expect([titles((await read()).current), gets()]).toEqual([['one', 'two'], 2])
+        void todos.invalidate()
+        todos.set([...(await api.peek<Todo[]>('/todos', { cache }))!.data])
+        expect([titles((await read()).current), gets()]).toEqual([['one', 'two'], 3])
+      })
     })
 
     it('fetches nothing while its source is idle', async () => {

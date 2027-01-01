@@ -2,10 +2,11 @@
  * The `resource` and the `pages` of `bind(api)`, for the three entries of re-runes: those of re-runes
  * with torioki under them.
  */
-import { type Client, changesOf, sharedBetweenVisitors } from '../client.js'
+import type { Entry } from '../cache.js'
+import { type Client, changesOf, listenTo, sharedBetweenVisitors, taken } from '../client.js'
 import { type ClientEvent, touches } from '../events.js'
 import type { Whereabouts } from '../fetch.js'
-import { identityOf } from '../identity.js'
+import { identityOf, sameData } from '../identity.js'
 import { cacheOf, type QueryCall, type ResourceCall } from '../reactive.js'
 
 /** What `bindResource` and `bindPages` of re-runes take: how a call is sent, and what says that an answer is old. */
@@ -44,13 +45,49 @@ const PLACES = 200
 /** How many calls are known to have been written by hand, for one client. Past it the oldest is forgotten. */
 const WRITTEN = 1000
 
+/** For how many of them, the last ones, what was written is held too, to compare it. */
+const HELD = 50
+
+/** A write by hand, or an `invalidate()`: when, and what was written, where that is known. */
+interface Mark {
+  at: number
+  value?: { is: unknown } | undefined
+}
+
+/** An answer that was stored. */
+type Stored = Extract<ClientEvent, { type: 'set' }>
+
+/**
+ * For each client, its resources that nothing reads now: each still takes an answer that is stored for
+ * a call that it keeps, so that its next reader does not begin with the one from before. They are held
+ * weakly: a resource that the app has let go of is not kept for this.
+ */
+interface Unread {
+  takers: Set<WeakRef<(event: Stored) => void>>
+  /** Ends the one subscription that they share. */
+  off?: (() => void) | undefined
+}
+const unread = new WeakMap<Client, Unread>()
+
+/** One listener for all of them. It must not hold the client, which would then never be let go of. */
+const tell = (all: Unread) => (event: ClientEvent) => {
+  for (const ref of [...all.takers]) {
+    const take = ref.deref()
+    if (!take) all.takers.delete(ref)
+    else if (event.type === 'set') take(event)
+  }
+  if (all.takers.size) return
+  all.off?.()
+  all.off = undefined
+}
+
 /**
  * For each client, when a resource of it last had a call written by `set()` or `update()`, or said to
  * be old by `invalidate()`. What torioki kept before that is not given to a resource again: it would
  * undo the write. All resources of a client share it, since the next to ask may be another one: a
  * member that `keyed` makes anew.
  */
-const written = new WeakMap<Client, Map<string, number>>()
+const written = new WeakMap<Client, Map<string, Mark>>()
 
 const ready = (call: ResourceCall): QueryCall => (typeof call === 'string' ? { url: call } : call)
 
@@ -86,23 +123,31 @@ export function createResource<Bound extends (source: () => any, options: any) =
   /** Whether this re-runes asks `isOld`: each answer is then old by its own call. Before, a missed drop made all old. */
   let asks = false
   return (api) => {
-    const marks = written.get(api) ?? new Map<string, number>()
+    const marks = written.get(api) ?? new Map<string, Mark>()
     written.set(api, marks)
-    const mark = (call: ResourceCall) => {
+    const mark = (call: ResourceCall, value?: Mark['value']) => {
       const name = nameOf(call)
+      const before = marks.get(name)
       marks.delete(name)
-      marks.set(name, Date.now())
+      // What was said to be old is so also where the same is written again.
+      marks.set(name, { at: Date.now(), value: before && !before.value ? undefined : value })
       if (marks.size > WRITTEN) marks.delete(marks.keys().next().value!)
+      const past = [...marks.values()].at(-HELD - 1)
+      if (past) past.value = undefined
     }
-    /** Whether what torioki keeps for a call is from before it was written. In doubt it is. */
+    /**
+     * Whether what torioki keeps for a call is from before it was written, and says something else. In
+     * doubt it does.
+     */
     const outdated = async (call: ResourceCall) => {
       const name = nameOf(call)
-      const at = marks.get(name)
-      if (at === undefined) return false
+      const made = marks.get(name)
+      if (!made) return false
       const { url, ...rest } = ready(call)
       const kept = await api.peek(url, rest).catch(() => undefined)
-      if (!kept?.storedAt || kept.storedAt <= at) return true
-      if (marks.get(name) === at) marks.delete(name)
+      if (!kept?.storedAt) return true
+      if (kept.storedAt <= made.at) return !made.value || !sameData(kept.data, made.value.is)
+      if (marks.get(name) === made) marks.delete(name)
       return false
     }
     return ((source: () => ResourceCall | null | undefined | false, given?: unknown) => {
@@ -116,14 +161,19 @@ export function createResource<Bound extends (source: () => any, options: any) =
       let brought = options?.hydrate !== undefined
       /** Runs while that place is asked for. */
       let placing: Promise<void> | undefined
-      /** The keys that this resource is asking for now: what is stored for one is its own answer. */
-      const asking = new Map<string, number>()
+      /**
+       * The requests of this resource that run now, by key: what is stored for one is its own answer,
+       * unless it was written by hand. That one is newer than the answer that is on its way.
+       */
+      const asking = new Map<string, Set<{ newest?: Entry }>>()
       let seen = api.drops()
       /** Up to where the events of the client were heard, for when nothing listens. */
       let heard = changesOf(api).count
       /** When a drop was last noticed that nobody heard: what has no known place and is from before it is old. */
       let missed: number | undefined
       let followed = false
+      /** The call that is shown, while something reads the resource. */
+      let showing: () => ResourceCall | undefined = () => undefined
       let made: Bindable
       /** The writes of `made` as re-runes has them, for what torioki itself stored. */
       let put: Pick<Bindable, 'set' | 'update'>
@@ -190,6 +240,47 @@ export function createResource<Bound extends (source: () => any, options: any) =
         }
       }
 
+      /** Takes an answer that another call, a query or `api.set` stored for a call whose answer is kept here. */
+      const take = (event: Stored): void => {
+        if (placing) return void placing.then(() => take(event))
+        const running = asking.get(event.key)
+        if (running) {
+          // After a write by hand it is the answer of a request that began later: newer than both.
+          if (!event.entry.byHand && ![...running].some((one) => one.newest)) return
+          for (const one of running) one.newest = event.entry
+        }
+        for (const [name, { key, call }] of places) {
+          if (key !== event.key) continue
+          const shows = (value: unknown) => {
+            if (places.get(name)?.key !== key) return
+            if (next) return turn(call, value, next)
+            const now = followed ? showing() : undefined
+            // The one that is shown is as fresh as an answer now. Another one is changed only where it
+            // is still kept: to store it would push out one that was read since, or bring back one
+            // that `clear()` has dropped.
+            if (now !== undefined && JSON.stringify(now) === name) {
+              put.set(value as never, { for: call as never })
+            } else {
+              put.update(() => value, { for: call as never })
+            }
+          }
+          const done = api.read(event.entry, ready(call)).then(
+            (value) => {
+              try {
+                shows(value)
+              } catch (error) {
+                // Such as a `next` that throws. It must not fail the `api.set` that waits for this.
+                console.error(error)
+              }
+            },
+            // It cannot be read: the resource keeps what it has.
+            () => {},
+          )
+          taken(event.entry, done)
+        }
+      }
+      const taker = new WeakRef(take)
+
       const client: ResourceClient = {
         async send(call, { signal }) {
           if (refetching) anew.add(signal)
@@ -201,21 +292,31 @@ export function createResource<Bound extends (source: () => any, options: any) =
           }
           places.set(JSON.stringify(call), { ...where, call })
           const { key } = where
-          if (key !== undefined) asking.set(key, (asking.get(key) ?? 0) + 1)
+          const own: { newest?: Entry } = {}
+          if (key !== undefined) asking.set(key, (asking.get(key) ?? new Set()).add(own))
+          // An answer written by hand ends the request for re-runes, and not for torioki: others may wait
+          // for the same one, and would ask again, with an answer that undoes the write.
+          const sending = new AbortController()
+          const abort = () => {
+            if (!own.newest) sending.abort(signal.reason)
+          }
+          if (signal.aborted) abort()
+          signal.addEventListener('abort', abort)
           try {
-            const at = marks.get(nameOf(call))
+            const made = marks.get(nameOf(call))
             // A call that is not cached is sent as it is: the mode alone would have a `POST` cached.
             const reload = key !== undefined && (anew.has(signal) || (await outdated(call)))
             const sent = reload ? { url, ...rest, cache: cacheOf(rest.cache, {}, true) } : ready(call)
             // A read drops nothing, also one that is a POST.
-            const answer = await api.send(sent, { signal, invalidates: false })
-            if (reload && marks.get(nameOf(call)) === at) marks.delete(nameOf(call))
-            return answer
+            const answer = await api.send(sent, { signal: sending.signal, invalidates: false })
+            if (reload && marks.get(nameOf(call)) === made) marks.delete(nameOf(call))
+            return own.newest ? await api.read(own.newest, ready(call)).catch(() => answer) : answer
           } finally {
+            signal.removeEventListener('abort', abort)
             if (key !== undefined) {
-              const left = asking.get(key)! - 1
-              if (left) asking.set(key, left)
-              else asking.delete(key)
+              const running = asking.get(key)!
+              running.delete(own)
+              if (!running.size) asking.delete(key)
             }
           }
         },
@@ -254,47 +355,20 @@ export function createResource<Bound extends (source: () => any, options: any) =
           }
           seen = api.drops()
           followed = true
+          showing = shown
+          unread.get(api)?.takers.delete(taker)
           const first = shown()
           const kept = brought && first !== undefined ? made.dehydrate() : undefined
           if (kept && kept.key === options?.hydrate?.key) placing ??= place(first!, kept.data)
           const hear = (event: ClientEvent) => {
-            if (event.type === 'invalidate') {
-              seen = api.drops()
-              // What a write of this client and its event both speak of was asked for at the first
-              // of the two, unless that failed.
-              const asked = made.error === undefined ? event.except : undefined
-              const dropped = (where: Whereabouts) =>
-                touches(where.tags, event.tags) && !(asked && touches(where.tags, asked))
-              if (lost || brought || [...places.values()].some(dropped)) all()
-              return
-            }
-            if (placing) {
-              void placing.then(() => {
-                if (followed) hear(event)
-              })
-              return
-            }
-            // An answer that another call, a query or `api.set` stored for a call whose answer is kept here.
-            if (asking.has(event.key)) return
-            for (const [name, { key, call }] of places) {
-              if (key !== event.key) continue
-              api.read(event.entry, ready(call)).then(
-                (value) => {
-                  if (!followed || !places.has(name)) return
-                  if (next) return turn(call, value, next)
-                  const now = shown()
-                  // The one that is shown is as fresh as an answer now. Another one is changed only where it
-                  // is still kept: to store it would push out one that was read since.
-                  if (now !== undefined && JSON.stringify(now) === name) {
-                    put.set(value as never, { for: call as never })
-                  } else {
-                    put.update(() => value, { for: call as never })
-                  }
-                },
-                // It cannot be read: the resource keeps what it has.
-                () => {},
-              )
-            }
+            if (event.type === 'set') return take(event)
+            seen = api.drops()
+            // What a write of this client and its event both speak of was asked for at the first
+            // of the two, unless that failed.
+            const asked = made.error === undefined ? event.except : undefined
+            const dropped = (where: Whereabouts) =>
+              touches(where.tags, event.tags) && !(asked && touches(where.tags, asked))
+            if (lost || brought || [...places.values()].some(dropped)) all()
           }
           const off = api.subscribe(hear)
           return () => {
@@ -302,6 +376,10 @@ export function createResource<Bound extends (source: () => any, options: any) =
             off()
             seen = api.drops()
             heard = changesOf(api).count
+            const others = unread.get(api) ?? { takers: new Set() }
+            unread.set(api, others)
+            others.takers.add(taker)
+            others.off ??= listenTo(api, tell(others))
           }
         },
       }
@@ -368,9 +446,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const shown = call === undefined ? made.dehydrate()?.key : undefined
         const first = shown === undefined ? call : (JSON.parse(shown) as ResourceCall)
         if (!first) return
-        if (!next || !Array.isArray(after)) return mark(first)
+        if (!next || !Array.isArray(after)) return mark(first, { is: after })
         for (const [at, page] of callsOf(after, first, next).entries()) {
-          if (!Array.isArray(before) || before[at] !== after[at]) mark(page)
+          if (!Array.isArray(before) || before[at] !== after[at]) mark(page, { is: after[at] })
         }
       }
       const own: Pick<Bindable, 'set' | 'update' | 'refetch' | 'invalidate'> = {

@@ -2,7 +2,7 @@
  * What the `pages` of `bind(api)` does in every `torioki/re-runes/*` entry: the `pages` of re-runes,
  * a list that grows page by page, with torioki under it.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type Client, createClient } from '../../src/index.js'
 import type { ResourceCall } from '../../src/reactive.js'
 import type { Tools } from './resource.js'
@@ -41,6 +41,7 @@ function site() {
   const asked: (string | number)[] = []
   /** How often each page was changed on the server. */
   const version: Record<number, number> = { 1: 0, 2: 0, 3: 0 }
+  const server: { gate?: Promise<void> } = {}
   const api = createClient({
     baseURL: 'http://test',
     fetch: async (request: Request) => {
@@ -48,13 +49,15 @@ function site() {
       if (path !== '/search') return Response.json({})
       const { word, cursor = 1 } = (await request.json()) as { word: string; cursor?: number }
       asked.push(word === 'a' ? cursor : `${word}${cursor}`)
+      const items = [`${word}${cursor}.${version[cursor]}`]
+      await server.gate
       return Response.json({
-        items: [`${word}${cursor}.${version[cursor]}`],
+        items,
         ...(cursor < 3 && { next: cursor + 1 }),
       })
     },
   })
-  return { api, asked, version }
+  return { api, asked, version, server }
 }
 
 const search = (word: string, cursor?: number) => ({
@@ -170,6 +173,90 @@ export function pagesContract(
       await api.set(url, { items: ['written'], next: 3 }, call)
       await shows(list, ['a1.0', 'written', 'a3.0'])
       expect(asked).toEqual([1, 2, 3])
+      stop()
+    })
+
+    it('takes what `api.set` wrote for a page while that page is asked for', async () => {
+      const { api, pages, asked, server } = make()
+      const { list, stop } = await opened(pages, 1)
+      let open = () => {}
+      server.gate = new Promise((resolve) => {
+        open = resolve
+      })
+      const more = list.more()
+      await settle()
+      expect(asked).toEqual([1, 2])
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      open()
+      await more
+      await settle()
+      expect(items(list)).toEqual(['a1.0', 'written'])
+      expect(asked).toEqual([1, 2])
+      stop()
+    })
+
+    it('takes the newest answer for a page that is asked for, not its own from before a write', async () => {
+      const { api, pages, version, server } = make()
+      const { list, stop } = await opened(pages, 1)
+      let open = () => {}
+      server.gate = new Promise((resolve) => {
+        open = resolve
+      })
+      const more = list.more()
+      await settle()
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      delete server.gate
+      version[2] = 1
+      // Another caller asks the server, while the request of the list still runs.
+      await api(url, { ...call, cache: { ...call.cache, mode: 'reload' } })
+      await settle()
+      open()
+      await more
+      await settle()
+      const kept = (await api.peek<Page>(url, call))?.data
+      expect([items(list), kept?.items]).toEqual([['a1.0', 'a2.1'], ['a2.1']])
+      stop()
+    })
+
+    it('has a page that was stored while nothing read the list, from the first read', async () => {
+      const { api, pages, asked } = make()
+      const { list, stop } = await opened(pages, 2)
+      stop()
+      await settle()
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      const seen: string[] = []
+      const again = watch(() => void seen.push(String(items(list))))
+      await settle()
+      expect(seen[0]).toBe('a1.0,written')
+      expect(seen).not.toContain('a1.0,a2.0')
+      expect(asked).toEqual([1, 2])
+      again()
+    })
+
+    it('does not fail `api.set` when `next` throws', async () => {
+      const { api, pages } = make()
+      let fails = false
+      const list = pages(() => search('a'), {
+        next: (last, first) => {
+          if (fails) throw new Error('next failed')
+          return CURSOR.next(last, first)
+        },
+      })
+      const stop = watch(() => void list.current)
+      await shows(list, ['a1.0'])
+      await list.more()
+      const told = vi.spyOn(console, 'error').mockImplementation(() => {})
+      fails = true
+      const { url, ...call } = search('a', 2)
+      const done = await api.set(url, { items: ['written'], next: 3 }, call).catch((error) => error)
+      fails = false
+      const said = told.mock.calls.flat().map(String)
+      told.mockRestore()
+      expect(done).toBe(true)
+      expect(said).toContain('Error: next failed')
       stop()
     })
 

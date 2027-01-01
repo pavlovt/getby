@@ -322,14 +322,14 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `torioki` | 16.9 kB |
+| `torioki` | 17 kB |
 | `torioki/reactive` | 7 kB |
 | `torioki/browser` | 4.2 kB |
 | `torioki/svelte` | 6.6 kB |
 | `torioki/re-runes` | 0.3 kB |
-| `torioki/re-runes/react` | 8.3 kB |
-| `torioki/re-runes/vue` | 8.3 kB |
-| `torioki/re-runes/angular` | 8.3 kB |
+| `torioki/re-runes/react` | 8.9 kB |
+| `torioki/re-runes/vue` | 8.8 kB |
+| `torioki/re-runes/angular` | 8.8 kB |
 | `torioki/sveltekit` | 16.6 kB |
 | `torioki/react` | 7.7 kB |
 | `torioki/vue` | 8 kB |

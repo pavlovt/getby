@@ -277,6 +277,22 @@ export function changesOf(api: Client, from?: number): Changes {
 }
 
 /**
+ * Hears the events of `api` as `api.subscribe` does, for a layer above that goes on hearing while
+ * nobody reads. It gives what ends it, and nothing for a client that was not made here.
+ */
+export function listenTo(api: Client, listener: Listener): (() => void) | undefined {
+  return fetchers.get(api)?.subscribe(listener)
+}
+
+/** What the layers above still do with an entry that was written by hand. */
+const taking = new WeakMap<Entry, Promise<unknown>>()
+
+/** `api.set` of this entry ends after `done`, so that who waits for it then finds it shown. It must not fail. */
+export function taken(entry: Entry, done: Promise<unknown>): void {
+  if (entry.byHand) taking.set(entry, Promise.all([taking.get(entry), done]))
+}
+
+/**
  * For how long `api` keeps the answer of a call with these options, in milliseconds: the larger of
  * its `staleTime` and its `gcTime`. For the layers above, which show nothing that is older.
  */
@@ -608,8 +624,10 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       const before = memory ? fetcher.changes().count : 0
       const written = await fetcher.put(url, answer, options)
       // The value itself, not a copy: it is what a query that wrote it shows.
-      if (written && saysWho(written, options)) memory?.take(url, options, value, written, before)
-      return written !== undefined
+      if (!written) return false
+      if (saysWho(written, options)) memory?.take(url, options, value, written, before)
+      await taking.get(written.entry)
+      return true
     },
 
     keyOf: fetcher.keyOf,
