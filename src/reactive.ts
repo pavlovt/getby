@@ -10,6 +10,7 @@ import {
   scopeNow,
   sharedBetweenVisitors,
   type TypedClient,
+  taken,
 } from './client.js'
 import { type ClientEvent, touches } from './events.js'
 import { JOINS, type Whereabouts } from './fetch.js'
@@ -832,7 +833,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           if (!reload && where.key !== undefined) {
             const kept = await api.peek<T>(url, base)
             if (!current()) return
-            if (kept) {
+            // What was written by hand while it was read is shown already, and is newer.
+            if (kept && !(kept.stale && latest?.byHand)) {
               show(name, kept.data, where, kept.storedAt, kept.stale)
               if (!kept.stale) {
                 // Written while it was read, and newer than what was read.
@@ -967,31 +969,41 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         if (answer.key === event.key && name !== id) remembered.delete(name)
       }
       if (quit || id === undefined || !place || place.key !== event.key) return
-      if (busy) {
-        latest = event.entry
-        return
+      const { entry } = event
+      const during = busy
+      if (during) {
+        latest = entry
+        // Written by hand: it is shown while the load goes on, as a drop right after it would begin
+        // another load, which knows nothing of it. Not in a page that a server renders.
+        if (!entry.byHand || page?.()) return
       }
-      const mine = next()
+      const mine = during ? turn : next()
       const name = id
       const where = place
       const settle = (apply: () => void) => {
         if (turn !== mine) return
+        // The load has ended, or has found another place by now and cleared it: that may be another visitor's.
+        if (during && latest !== entry) return
         apply()
-        loading = false
+        if (!during) loading = false
         update()
-        arm()
+        if (!during) arm()
       }
-      api.read<T>(event.entry, call).then(
+      const done = api.read<T>(entry, call).then(
         (value) =>
           settle(() => {
-            show(name, value, where, event.entry.storedAt)
+            show(name, value, where, entry.storedAt)
             error = undefined
           }),
         (thrown) =>
           settle(() => {
-            error = thrown
+            // While a load runs, it is an error when that ends.
+            if (!during) error = thrown
           }),
       )
+      // `api.set` ends after this, so that a drop right after it finds the answer shown. What a reader
+      // throws must not fail it.
+      taken(entry, done.catch(console.error))
     }
 
     /** The server's answer for the source that is shown: the load takes it, and asks for nothing. */

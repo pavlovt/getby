@@ -337,6 +337,31 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('shows what `api.set` wrote while a drop right after it has the server asked', async () => {
+      const { api, gets, hold } = setup()
+      const view = make().mount<Row>(api, () => '/todos')
+      await idle(view)
+      const open = hold()
+      await api.set('/todos', { at: 'by hand', n: 0 })
+      await api.invalidate('/todos')
+      await vi.waitFor(() => expect(gets()).toBe(2))
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: 'by hand', n: 0 }))
+      expect(view.last.loading).toBe(true)
+
+      // Again, while the request of the first drop still runs.
+      await api.set('/todos', { at: 'by hand', n: -1 })
+      await api.invalidate('/todos')
+      await vi.waitFor(() => expect(gets()).toBe(3))
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: 'by hand', n: -1 }))
+      expect(view.last.loading).toBe(true)
+
+      // The server has the last word.
+      open()
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 3 }))
+      expect(view.last.loading).toBe(false)
+      view.unmount()
+    })
+
     it('stops when the last reader goes, and checks again when one comes', async () => {
       const { api, requests, hold } = setup()
       const entry = make()

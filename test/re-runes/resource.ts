@@ -393,6 +393,30 @@ export function resourceContract(name: string, bind: (api: Client) => { resource
         stop()
       })
 
+      it('shows what `api.set` stored as soon as it is read, also with a drop right after it', async () => {
+        const { api, resource, state: server, gets } = make()
+        server.gate = new Promise(() => {})
+        const todos = resource<Todo[]>(() => '/todos', answer('"/todos"'))
+        // Where its answer is kept takes longer to find than the write.
+        const where = api.where
+        Object.defineProperty(api, 'where', {
+          value: async (...given: Parameters<Client['where']>) => {
+            const found = await where(...given)
+            await new Promise((resolve) => setTimeout(resolve, 20))
+            return found
+          },
+        })
+        const stop = watch(() => void todos.current)
+        // Until it is followed, in every framework.
+        await Promise.resolve()
+        await api.set('/todos', [{ id: 9, title: 'written', done: false }])
+        await api.invalidate('/todos')
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        await settle()
+        expect([titles(todos.current), todos.loading, gets()]).toEqual([['written'], true, 1])
+        stop()
+      })
+
       it('hears a drop of it also when the source has moved on before it was read', async () => {
         const { api, resource } = make()
         const path = state('/todos')
@@ -577,6 +601,22 @@ export function resourceContract(name: string, bind: (api: Client) => { resource
         expect(seen.every((one) => JSON.stringify(one) === '["written"]')).toBe(true)
         expect(gets()).toBe(1)
         again()
+      })
+
+      it('shows it while a drop right after it has the server asked, also a second time', async () => {
+        const { api, resource, state: server, gets } = make()
+        const todos = resource<Todo[]>(() => '/todos')
+        const stop = watch(() => void todos.current)
+        await settle()
+        server.gate = new Promise(() => {})
+        for (const title of ['first', 'second']) {
+          await api.set('/todos', [{ id: 9, title, done: false }])
+          await api.invalidate('/todos')
+          await settle()
+          expect([titles(todos.current), todos.loading]).toEqual([[title], true])
+        }
+        expect(gets()).toBe(3)
+        stop()
       })
 
       it('gives nothing to a resource that was cleared, when nothing reads it', async () => {

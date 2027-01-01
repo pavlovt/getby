@@ -242,7 +242,11 @@ export function createResource<Bound extends (source: () => any, options: any) =
 
       /** Takes an answer that another call, a query or `api.set` stored for a call whose answer is kept here. */
       const take = (event: Stored): void => {
-        if (placing) return void placing.then(() => take(event))
+        // `api.set` waits for it: a drop right after it would have the place forgotten.
+        taken(event.entry, placing ? placing.then(() => keep(event)) : keep(event))
+      }
+      const keep = async (event: Stored): Promise<void> => {
+        const reads: Promise<void>[] = []
         const running = asking.get(event.key)
         if (running) {
           // After a write by hand it is the answer of a request that began later: newer than both.
@@ -276,8 +280,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
             // It cannot be read: the resource keeps what it has.
             () => {},
           )
-          taken(event.entry, done)
+          reads.push(done)
         }
+        await Promise.all(reads)
       }
       const taker = new WeakRef(take)
 

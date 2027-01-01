@@ -176,6 +176,19 @@ export function pagesContract(
       stop()
     })
 
+    it('shows what `api.set` wrote for a page while a drop right after it has the server asked', async () => {
+      const { api, pages, asked, server } = make()
+      const { list, stop } = await opened(pages, 2)
+      server.gate = new Promise(() => {})
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      await api.invalidate({ tags: ['page:2'] })
+      await shows(list, ['a1.0', 'written'])
+      await settle()
+      expect([items(list), list.loading, asked]).toEqual([['a1.0', 'written'], true, [1, 2, 2]])
+      stop()
+    })
+
     it('takes what `api.set` wrote for a page while that page is asked for', async () => {
       const { api, pages, asked, server } = make()
       const { list, stop } = await opened(pages, 1)
