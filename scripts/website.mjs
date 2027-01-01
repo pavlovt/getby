@@ -17,7 +17,7 @@ import { sections as indexSections, llmsFullTxt, llmsTxt, markdownOf, plain, TAG
 
 const GITHUB = 'https://github.com/pavlovt/getby'
 const NPM = 'https://www.npmjs.com/package/getby.js'
-const COVER = 'getby.png?v=1'
+const COVER = 'getby.png?v=2'
 const BANNER = 'banner.png?v=1'
 const ORIGIN = 'https://pavlovt.github.io/'
 
