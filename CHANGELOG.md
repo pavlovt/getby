@@ -2,7 +2,25 @@
 
 ## Unreleased
 
+- **Changed:** the three entries of re-runes need `@re-runes/react`, `@re-runes/vue` or `@re-runes/angular` 0.20.0 or later, which has `bindPages`. 0.17 to 0.19 no longer do. **What to do:** update the re-runes package with torioki.
+- `bind(api)` of `torioki/re-runes/*` gives `pages`: a list that grows page by page with `more()`, `hasMore` and `loadingMore`, where `next` gives the call of the next page. A write that drops one of its pages has the pages that are shown asked for again in order, and an answer that is stored for one page takes its place. See [re-runes](docs/re-runes.md#a-list-that-grows-pages).
 - **Fixed:** with `writeId`, an event that comes before the answer of its write no longer makes the client lose what it asked for after the event, where the write drops a wider path than the event names, such as `/projects` against `/projects/7`. The queries showed the new answers, but the store did not keep them, so the next visit asked for them again. `deleteTags` of a `Store` now gets a second argument, `except`: not to remove what has one of these tags too. `memoryStore`, the default, reads it. `indexedDBStore` and a store that does not read it ask once more, as before.
+- `run(input, { throw: true })` of an action rejects with what this very run threw. `error` is of the run that was started last, so the failure of an earlier one that ran at the same time could not be learned. Without the option nothing changes.
+- **Fixed:** `refetch()` and `invalidate()` of a bound `resource` or `pages` ask the server, also where the `staleTime` of the call holds. They were answered from torioki's cache.
+- **Fixed:** what `set()` or `update()` wrote into a bound `resource` or `pages` is no longer replaced by an older answer of torioki's cache, when its call is read again or by another resource of the client.
+- **Fixed:** an answer that `api.set`, a query or another call stored reaches a bound `resource` or `pages` that keeps an answer for that call and shows another.
+- **Fixed:** several queries of one address with a `refetchInterval` send one request at each tick, and when the page is shown again. They sent two, one after the other.
+- **Changed:** `error.data` is the parsed JSON or the text of a failure, also where the call has `responseType: 'blob'`, `'arrayBuffer'` or `'stream'`, as the docs say. With `ignoreResponseError` the answer is read as the call says, as before.
+- **Fixed:** `timeout`, and a query whose call has a `signal`, work in browsers without `AbortSignal.any`: Safari before 17.4, Chrome before 116, Firefox before 124.
+- **Fixed:** a `baseURL` that is a path, such as `/api`, outside a browser fails with a message that names it, in place of `Invalid URL`.
+- **Fixed:** a function as `baseURL` is refused with a message that says so, when the client is made and for a call. Without the types it was taken, and its source text became a part of the path. **What to do** where the base depends on the call: give `baseURL` with the call.
+- **Fixed:** with a re-runes later than 0.20.1, a bound `resource` or `pages` whose answer was dropped while nothing read it is `loading` from the first render. That render had the old answer as a settled one, and the next was `loading`. And only the answers that the drop was of are asked for again, where a drop of anything made all that the resource kept old. With 0.20.0 and 0.20.1 nothing changes.
+- **Fixed:** `api.set` for a call that a bound `resource` or `pages` keeps reaches it also while nothing reads it. Its next reader began with the answer from before. And `api.set` ends when the resources have the answer, so what is read after it is the new one.
+- **Fixed:** a drop right after `await api.set(...)` no longer leaves the answer from before in a query, such as `useQuery`, until the server has answered. `api.set` ends when the queries on screen have the answer, also those that ask for the call at that time: they show it at once, and go on asking. The same for a bound `resource` or `pages` that has just begun with an answer of the server (`hydrate`).
+- **Fixed:** `api.set` while a bound `resource` or `pages` asks for that call is no longer replaced by the answer that was on its way. The cache had the written one, and the resource showed the other.
+- **Fixed:** after `set()` or `update()` of a bound `resource` or `pages`, the next request for the call is answered from torioki's cache when that has the same answer, as after `api.set` with it. It went to the server.
+- Docs: a write to all members of a `keyed` does not reach one that was given up before.
+- Docs: what the `tags` of an event look like, and when a query keeps two accounts apart.
 
 ## 0.31.1
 

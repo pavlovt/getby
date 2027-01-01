@@ -26,6 +26,9 @@ describe('getby.js/re-runes', () => {
     type Resource = ReturnType<typeof neutral.bind>['resource']
     expectTypeOf<Resource>().not.toBeAny()
     expectTypeOf<Resource>().toEqualTypeOf<ReturnType<typeof react.bind>['resource']>()
+    type Pages = ReturnType<typeof neutral.bind>['pages']
+    expectTypeOf<Pages>().not.toBeAny()
+    expectTypeOf<Pages>().toEqualTypeOf<ReturnType<typeof react.bind>['pages']>()
   })
 
   it('exports the types that each of the three exports', () => {

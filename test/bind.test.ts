@@ -25,7 +25,13 @@ interface Described<T> {
 }
 
 const still = () => () => {}
-const bind = createBind(createQuery(still), createAction(still), createStream(still), () => undefined)
+const bind = createBind(
+  createQuery(still),
+  createAction(still),
+  createStream(still),
+  () => undefined,
+  () => undefined,
+)
 
 describe('bind(api)', () => {
   const asked: Request[] = []

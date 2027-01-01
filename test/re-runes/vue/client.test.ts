@@ -1,4 +1,5 @@
 import '../page.js'
+import { keyed } from '@re-runes/vue/reactivity'
 import { describe, expect, it, vi } from 'vitest'
 import { effectScope, h, watchEffect } from 'vue'
 import type { Client } from '../../../src/index.js'
@@ -14,7 +15,8 @@ import type {
 import { type AnyStream, chat, type Options, type Seen, type SeenStream, setup } from '../../contract.js'
 import { component, mount } from '../../support/vue.js'
 import { either } from '../bound.js'
-import { resourceContract } from '../resource.js'
+import { pagesContract } from '../pages.js'
+import { resourceContract, type Tools } from '../resource.js'
 import { chosen, follow, makeShared, shared, state } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
@@ -108,9 +110,12 @@ describe('stream of torioki/re-runes/vue', () => {
   })
 })
 
-resourceContract('getby.js/re-runes/vue', own.bind, {
+const tools: Tools = {
   forEver: true,
   state,
   watch: follow,
   settle: () => new Promise<void>((resolve) => setTimeout(resolve, 15)),
-})
+}
+
+resourceContract('getby.js/re-runes/vue', own.bind, tools)
+pagesContract('getby.js/re-runes/vue', own.bind, keyed, tools)

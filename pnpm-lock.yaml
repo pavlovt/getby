@@ -31,20 +31,20 @@ importers:
         specifier: ^2.6.12
         version: 2.6.12
       '@re-runes/angular':
-        specifier: ^0.17.0
-        version: 0.17.0(@angular/build@22.3.2(1f407d3a9c84b7989693262a95a8a03f))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.0)(supports-color@10.2.2)(typescript@7.1.2)
+        specifier: ^0.20.0
+        version: 0.20.0(@angular/build@22.3.2(1f407d3a9c84b7989693262a95a8a03f))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.0)(supports-color@10.2.2)(typescript@7.1.2)
       '@re-runes/core':
-        specifier: ^0.17.0
-        version: 0.17.0
+        specifier: ^0.20.0
+        version: 0.20.0
       '@re-runes/react':
-        specifier: ^0.17.0
-        version: 0.17.0(esbuild@0.28.2)(next@16.5.3(@babel/core@7.29.21(supports-color@10.2.2))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
+        specifier: ^0.20.0
+        version: 0.20.0(esbuild@0.28.2)(next@16.5.3(@babel/core@7.29.21(supports-color@10.2.2))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
       '@re-runes/transform':
-        specifier: ^0.17.0
-        version: 0.17.0(supports-color@10.2.2)
+        specifier: ^0.20.0
+        version: 0.20.0(supports-color@10.2.2)
       '@re-runes/vue':
-        specifier: ^0.17.0
-        version: 0.17.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@7.1.2))
+        specifier: ^0.20.0
+        version: 0.20.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@7.1.2))
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.4.0
         version: 7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
@@ -359,14 +359,14 @@ importers:
         specifier: ^22.3.4
         version: 22.3.4(@angular/common@22.3.4(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))
       '@re-runes/angular':
-        specifier: ^0.17.0
-        version: 0.17.0(@angular/build@22.3.2(203ff95294afe55646e8f27c59551c77))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.1)(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: ^0.20.0
+        version: 0.20.0(@angular/build@22.3.2(203ff95294afe55646e8f27c59551c77))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.1)(supports-color@10.2.2)(typescript@6.0.3)
       '@re-runes/react':
-        specifier: ^0.17.0
-        version: 0.17.0(esbuild@0.28.2)(next@16.5.3(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
+        specifier: ^0.20.0
+        version: 0.20.0(esbuild@0.28.2)(next@16.5.3(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
       '@re-runes/vue':
-        specifier: ^0.17.0
-        version: 0.17.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@6.0.3))
+        specifier: ^0.20.0
+        version: 0.20.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@6.0.3))
       getby.js:
         specifier: workspace:*
         version: link:../..
@@ -384,8 +384,8 @@ importers:
         version: 3.5.48(typescript@6.0.3)
     devDependencies:
       '@re-runes/transform':
-        specifier: ^0.17.0
-        version: 0.17.0(supports-color@10.2.2)
+        specifier: ^0.20.0
+        version: 0.20.0(supports-color@10.2.2)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
@@ -2535,20 +2535,20 @@ packages:
   '@poppinss/exception@1.2.3':
     resolution: {integrity: sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw==}
 
-  '@re-runes/angular@0.17.0':
-    resolution: {integrity: sha512-qR3G+R9nRV8wQH8wGTz05me9sDfr4aNnGeYY2/XbG5ZljrhcE8ZcXyJWAXZe1D+dBSY5kgHOsDJAgsk34yBBdQ==}
+  '@re-runes/angular@0.20.0':
+    resolution: {integrity: sha512-NCFh9/jmGqtcuzJnQXl1DJ7blh/BEe/oDyJo9eO3jTbizfd/GNPleCv2XwH8XND98QEnWIDPhD6NrcNZG6di5Q==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       '@angular/build': ^22.0.0
       '@angular/core': ^22.0.0
       typescript: '>=5.9 <7'
 
-  '@re-runes/core@0.17.0':
-    resolution: {integrity: sha512-sHDkyDTKPk2Q90y/agVqrxq9RLDyB5aFcfyeA8vEFxhRsgJqTZ4nP+eoYGwWY9S5iYtbv6wc+mZhXAH3FEj+kw==}
+  '@re-runes/core@0.20.0':
+    resolution: {integrity: sha512-uLwJ+5KZn5JGnX3ij+fPX660pev6DZLwVHA8+G/6KAQroMdAMZEh4JilaBzsjlbnI9acfDjQt+5UN2gOra3d0w==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  '@re-runes/react@0.17.0':
-    resolution: {integrity: sha512-emZ4H0bO5yUrKw89iyiM7qmCBqf2BMJKgp5IVm/ZrYyoauqD6P41E+knZnXgN3Ho2b5ncDU1rHO/phe/rzC9+Q==}
+  '@re-runes/react@0.20.0':
+    resolution: {integrity: sha512-QeGe19AgVT8lBJF9A4b1UpokF1iJgOiPz929ABXInb1NtD7hUNYgPImVW2H3Dn1rb5XF/eLY0BHWASH45Cjpgg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       '@tanstack/react-query': ^5.8.2
@@ -2563,12 +2563,12 @@ packages:
       next:
         optional: true
 
-  '@re-runes/transform@0.17.0':
-    resolution: {integrity: sha512-DdKwrR9BiTxT5T+GaKSMHV2+KTYwNbc1oNAjb+sqQfEUvaBAaHyqtLWPuz4z4rTP4gslYr6fNemLrjDAi+6xeA==}
+  '@re-runes/transform@0.20.0':
+    resolution: {integrity: sha512-qJId97Hi21cF9naHVWC8ACeZlZLw3uH9l8jagq10MCkeKzF23IjXuJ+AckdPqJcznql44wKnSzDfZKOajghqBw==}
     engines: {node: ^20.19.0 || >=22.12.0}
 
-  '@re-runes/vue@0.17.0':
-    resolution: {integrity: sha512-NU5efNrHpivmtDmKWprX0xBx8mXahIpGX67duL0Vwv6yGjhgn7bO8R+qclrwIj13smUoOVRRp+5lkhovz5FH3Q==}
+  '@re-runes/vue@0.20.0':
+    resolution: {integrity: sha512-mQf60vQRSE9h1TKylUgnXvcuThEiNCMhSzJJ6k750EIxZs5hk3uTl9GxgY2qWOE6l1HCCRMgxPb9Uq00eR5kaA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     peerDependencies:
       '@vue/reactivity': ^3.5.12
@@ -8859,40 +8859,40 @@ snapshots:
 
   '@poppinss/exception@1.2.3': {}
 
-  '@re-runes/angular@0.17.0(@angular/build@22.3.2(1f407d3a9c84b7989693262a95a8a03f))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.0)(supports-color@10.2.2)(typescript@7.1.2)':
+  '@re-runes/angular@0.20.0(@angular/build@22.3.2(1f407d3a9c84b7989693262a95a8a03f))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.0)(supports-color@10.2.2)(typescript@7.1.2)':
     dependencies:
       '@angular-devkit/architect': 0.2203.2(chokidar@6.0.0)
       '@angular/build': 22.3.2(1f407d3a9c84b7989693262a95a8a03f)
       '@angular/core': 22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)
-      '@re-runes/core': 0.17.0
-      '@re-runes/transform': 0.17.0(supports-color@10.2.2)
+      '@re-runes/core': 0.20.0
+      '@re-runes/transform': 0.20.0(supports-color@10.2.2)
       typescript: 7.1.2
     transitivePeerDependencies:
       - chokidar
       - supports-color
 
-  '@re-runes/angular@0.17.0(@angular/build@22.3.2(203ff95294afe55646e8f27c59551c77))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.1)(supports-color@10.2.2)(typescript@6.0.3)':
+  '@re-runes/angular@0.20.0(@angular/build@22.3.2(203ff95294afe55646e8f27c59551c77))(@angular/core@22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2))(chokidar@6.0.1)(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
       '@angular-devkit/architect': 0.2203.2(chokidar@6.0.1)
       '@angular/build': 22.3.2(203ff95294afe55646e8f27c59551c77)
       '@angular/core': 22.3.4(@angular/compiler@22.3.4)(rxjs@7.8.2)
-      '@re-runes/core': 0.17.0
-      '@re-runes/transform': 0.17.0(supports-color@10.2.2)
+      '@re-runes/core': 0.20.0
+      '@re-runes/transform': 0.20.0(supports-color@10.2.2)
       typescript: 6.0.3
     transitivePeerDependencies:
       - chokidar
       - supports-color
 
-  '@re-runes/core@0.17.0': {}
+  '@re-runes/core@0.20.0': {}
 
-  '@re-runes/react@0.17.0(esbuild@0.28.2)(next@16.5.3(@babel/core@7.29.21(supports-color@10.2.2))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))':
+  '@re-runes/react@0.20.0(esbuild@0.28.2)(next@16.5.3(@babel/core@7.29.21(supports-color@10.2.2))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))':
     dependencies:
       '@babel/code-frame': 7.29.20
       '@babel/generator': 7.29.21
       '@babel/parser': 7.29.21
       '@babel/traverse': 7.29.20(supports-color@10.2.2)
       '@babel/types': 7.29.20
-      '@re-runes/core': 0.17.0
+      '@re-runes/core': 0.20.0
       react: 19.3.1
       unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.6.0)(rollup@4.71.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
     optionalDependencies:
@@ -8910,14 +8910,14 @@ snapshots:
       - vite
       - webpack
 
-  '@re-runes/react@0.17.0(esbuild@0.28.2)(next@16.5.3(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))':
+  '@re-runes/react@0.20.0(esbuild@0.28.2)(next@16.5.3(@babel/core@8.1.0)(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react@19.3.1)(rolldown@1.6.0)(rollup@4.71.1)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))':
     dependencies:
       '@babel/code-frame': 7.29.20
       '@babel/generator': 7.29.21
       '@babel/parser': 7.29.21
       '@babel/traverse': 7.29.20(supports-color@10.2.2)
       '@babel/types': 7.29.20
-      '@re-runes/core': 0.17.0
+      '@re-runes/core': 0.20.0
       react: 19.3.1
       unplugin: 3.8.0(esbuild@0.28.2)(rolldown@1.6.0)(rollup@4.71.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))
     optionalDependencies:
@@ -8935,7 +8935,7 @@ snapshots:
       - vite
       - webpack
 
-  '@re-runes/transform@0.17.0(supports-color@10.2.2)':
+  '@re-runes/transform@0.20.0(supports-color@10.2.2)':
     dependencies:
       '@babel/code-frame': 7.29.20
       '@babel/parser': 7.29.21
@@ -8945,10 +8945,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@re-runes/vue@0.17.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@6.0.3))':
+  '@re-runes/vue@0.20.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@6.0.3))':
     dependencies:
-      '@re-runes/core': 0.17.0
-      '@re-runes/transform': 0.17.0(supports-color@10.2.2)
+      '@re-runes/core': 0.20.0
+      '@re-runes/transform': 0.20.0(supports-color@10.2.2)
       '@vue/reactivity': 3.5.48
       vue: 3.5.48(typescript@6.0.3)
     optionalDependencies:
@@ -8956,10 +8956,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@re-runes/vue@0.17.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@7.1.2))':
+  '@re-runes/vue@0.20.0(@vue/reactivity@3.5.48)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4))(vue@3.5.48(typescript@7.1.2))':
     dependencies:
-      '@re-runes/core': 0.17.0
-      '@re-runes/transform': 0.17.0(supports-color@10.2.2)
+      '@re-runes/core': 0.20.0
+      '@re-runes/transform': 0.20.0(supports-color@10.2.2)
       '@vue/reactivity': 3.5.48
       vue: 3.5.48(typescript@7.1.2)
     optionalDependencies:

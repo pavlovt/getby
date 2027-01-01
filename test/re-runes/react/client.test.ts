@@ -1,5 +1,6 @@
 import '../page.js'
 import { useFactory } from '@re-runes/react'
+import { keyed } from '@re-runes/react/reactivity'
 import { createElement, type FunctionComponent, StrictMode } from 'react'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Client } from '../../../src/index.js'
@@ -10,6 +11,7 @@ import type {
   Query,
   QueryOptions,
   QuerySource,
+  RunOptions,
   Stream,
   StreamOptions,
 } from '../../../src/reactive.js'
@@ -24,7 +26,8 @@ import {
 } from '../../contract.js'
 import { complaints, render } from '../../support/react.js'
 import { either } from '../bound.js'
-import { resourceContract } from '../resource.js'
+import { pagesContract } from '../pages.js'
+import { resourceContract, type Tools } from '../resource.js'
 import { chosen, follow, kept, makeKept, makeShared, shared, state, watch } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
@@ -113,7 +116,7 @@ function entry(Around?: typeof StrictMode): Entry {
     },
     action<I, O>(api: Client, write: (input: I) => Promise<O>) {
       const seen: { pending: boolean; error: unknown }[] = []
-      let run!: (input: I) => Promise<O | undefined>
+      let run!: Action<I, O>['run']
       const view = show(
         createElement(Acts, {
           make: () => action(api, write) as Action<any>,
@@ -124,7 +127,7 @@ function entry(Around?: typeof StrictMode): Entry {
         }),
       )
       return {
-        action: { run: (input: I) => run(input) },
+        action: { run: (input: I, options?: RunOptions) => run(input, options) },
         get seen() {
           flush()
           return seen
@@ -271,8 +274,11 @@ describe('resource of bind(api), of torioki/re-runes/react', () => {
   })
 })
 
-resourceContract('getby.js/re-runes/react', own.bind, {
+const tools: Tools = {
   state,
   watch: follow,
   settle: () => new Promise<void>((resolve) => setTimeout(resolve, 15)),
-})
+}
+
+resourceContract('getby.js/re-runes/react', own.bind, tools)
+pagesContract('getby.js/re-runes/react', own.bind, keyed, tools)

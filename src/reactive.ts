@@ -10,10 +10,12 @@ import {
   scopeNow,
   sharedBetweenVisitors,
   type TypedClient,
+  taken,
 } from './client.js'
 import { type ClientEvent, touches } from './events.js'
-import type { Whereabouts } from './fetch.js'
+import { JOINS, type Whereabouts } from './fetch.js'
 import { identityOf, numbered, sameData } from './identity.js'
+import { eitherSignal } from './network.js'
 import type { Held, InitialOf, SourceOf } from './query-types.js'
 
 /**
@@ -232,7 +234,7 @@ const UNSTABLE =
   'so every read would be another query. Make the object once, outside the source. For a time limit there is `timeout`.'
 
 /** The `cache` of a call: that of the source over the options of the query. `vary` and `tags` are joined. */
-function cacheOf(
+export function cacheOf(
   own: CacheSetting | undefined,
   shared: SharedCache,
   reload: boolean,
@@ -528,7 +530,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           // A hidden page asks nothing: it catches up when it is shown.
           if (!active || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return
           if (busy || changing > 0) arm()
-          else if (unmoved()) void load(true)
+          else if (unmoved()) void load(true, true)
           // It is another source, or it threw: the wait begins anew for what the query is at.
           else arm()
         },
@@ -748,15 +750,19 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       })
     }
 
-    /** Shows what is kept, then asks when there was nothing or it is stale. It never rejects. */
-    const load = (reload: boolean): Promise<void> => {
+    /**
+     * Shows what is kept, then asks when there was nothing or it is stale. It never rejects. With
+     * `joins`, a `reload` takes the answer of a request that runs already.
+     */
+    const load = (reload: boolean, joins = false): Promise<void> => {
       const mine = next()
       const name = id!
       const { url, rest, base } = baseOf(call!)
       const current = () => turn === mine
       const abort = new AbortController()
       controller = abort
-      const signal = rest.signal ? AbortSignal.any([rest.signal, abort.signal]) : abort.signal
+      const both = rest.signal ? eitherSignal(rest.signal, abort.signal) : undefined
+      const signal = both?.signal ?? abort.signal
       // An answer of the server that came while the source stayed is newer than what is shown.
       const news = reload ? undefined : known()
       const took = news?.fresh === true && !(has && owner?.id === name && news.data === data)
@@ -827,7 +833,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           if (!reload && where.key !== undefined) {
             const kept = await api.peek<T>(url, base)
             if (!current()) return
-            if (kept) {
+            // What was written by hand while it was read is shown already, and is newer.
+            if (kept && !(kept.stale && latest?.byHand)) {
               show(name, kept.data, where, kept.storedAt, kept.stale)
               if (!kept.stale) {
                 // Written while it was read, and newer than what was read.
@@ -854,7 +861,14 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             // load again without end.
             const cache = cacheOf(rest.cache, shared, reload)
             // A bad status is a failure of a query, whatever the client says.
-            const call = { ...rest, cache, invalidates: false, signal, ignoreResponseError: false } as const
+            const call = {
+              ...rest,
+              cache,
+              invalidates: false,
+              signal,
+              ignoreResponseError: false,
+              ...(joins && { [JOINS]: true }),
+            } as const
             const raw = await api.raw<T>(url, call)
             value = raw.data
             const info = cacheInfo(raw.response)
@@ -886,6 +900,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             if (page?.() === 'carried') refusedWith(api, signal)
           }
         } finally {
+          both?.end()
           if (current()) {
             busy = false
             latest = undefined
@@ -954,31 +969,41 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         if (answer.key === event.key && name !== id) remembered.delete(name)
       }
       if (quit || id === undefined || !place || place.key !== event.key) return
-      if (busy) {
-        latest = event.entry
-        return
+      const { entry } = event
+      const during = busy
+      if (during) {
+        latest = entry
+        // Written by hand: it is shown while the load goes on, as a drop right after it would begin
+        // another load, which knows nothing of it. Not in a page that a server renders.
+        if (!entry.byHand || page?.()) return
       }
-      const mine = next()
+      const mine = during ? turn : next()
       const name = id
       const where = place
       const settle = (apply: () => void) => {
         if (turn !== mine) return
+        // The load has ended, or has found another place by now and cleared it: that may be another visitor's.
+        if (during && latest !== entry) return
         apply()
-        loading = false
+        if (!during) loading = false
         update()
-        arm()
+        if (!during) arm()
       }
-      api.read<T>(event.entry, call).then(
+      const done = api.read<T>(entry, call).then(
         (value) =>
           settle(() => {
-            show(name, value, where, event.entry.storedAt)
+            show(name, value, where, entry.storedAt)
             error = undefined
           }),
         (thrown) =>
           settle(() => {
-            error = thrown
+            // While a load runs, it is an error when that ends.
+            if (!during) error = thrown
           }),
       )
+      // `api.set` ends after this, so that a drop right after it finds the answer shown. What a reader
+      // throws must not fail it.
+      taken(entry, done.catch(console.error))
     }
 
     /** The server's answer for the source that is shown: the load takes it, and asks for nothing. */
@@ -1012,7 +1037,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
               if (!active || quit || id === undefined || changing > 0) return
               // What an interval would have asked while the page was away is asked now.
               const polls = interval() !== 0
-              if ((polls || refetchOnFocus) && unmoved()) void load(polls)
+              if ((polls || refetchOnFocus) && unmoved()) void load(polls, polls)
             })
           : undefined
       return () => {
@@ -1482,8 +1507,8 @@ export interface HookAction<Input = void, Out = unknown> {
   subscribe(listener: () => void): () => void
   /** The same object while it says the same. */
   snapshot(): { readonly pending: boolean; readonly error: unknown }
-  /** Runs the write. It never rejects: a failure is in `error`. */
-  run(input: Input): Promise<Out | undefined>
+  /** Runs the write. It rejects only with `{ throw: true }`: a failure is in `error`. */
+  run(input: Input, options?: RunOptions): Promise<Out | undefined>
 }
 
 /** The `useAction` of a framework that renders again on a change. */
@@ -1505,13 +1530,25 @@ export function createHookAction<A extends Client | TypedClient<any>, Input = vo
   }
 }
 
+/** The options of one run of an action: `save.run(todo, { throw: true })`. */
+export interface RunOptions {
+  /**
+   * The promise rejects with what this run threw. `error` is of the run that was started last, so it
+   * does not say how an earlier one ended that ran at the same time.
+   */
+  throw?: boolean | undefined
+}
+
 /**
  * The state of a write, such as a form that is sent. With nobody reading it and a client that is
  * shared between visitors, as on a server, it keeps no `error` and is not `pending`.
  */
 export interface Action<Input = void, Out = unknown> {
-  /** Runs it. It never rejects: a failure is in `error`, and the promise gives `undefined`. */
-  run(input: Input): Promise<Out | undefined>
+  /**
+   * Runs it. A failure is in `error`, and the promise gives `undefined`. It rejects only with
+   * `{ throw: true }`, for who must know how this very run ended.
+   */
+  run(input: Input, options?: RunOptions): Promise<Out | undefined>
   /** A run has not ended. */
   readonly pending: boolean
   /** What the run that was started last threw. */
@@ -1548,7 +1585,7 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
     const nobody = () => apart && !active
 
     return {
-      async run(input) {
+      async run(input, options) {
         const mine = ++latest
         runs++
         error = undefined
@@ -1558,6 +1595,7 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
         } catch (thrown) {
           // The failure of one visitor's write is as personal as an answer.
           if (mine === latest && !nobody()) error = thrown
+          if (options?.throw === true) throw thrown
           return undefined
         } finally {
           runs--
@@ -1985,8 +2023,13 @@ export interface BoundStream<More = unknown> {
  */
 export type ResourceCall = string | QueryCall
 
-/** What `bind(api)` gives: the `query`, `action`, `stream` and `resource` of the entry, of that client. */
-export interface Bound<A extends Client | TypedClient<any>, More = unknown, Resource = unknown> {
+/** What `bind(api)` gives: the `query`, `action`, `stream`, `resource` and `pages` of the entry, of that client. */
+export interface Bound<
+  A extends Client | TypedClient<any>,
+  More = unknown,
+  Resource = unknown,
+  Pages = unknown,
+> {
   /** `query(() => '/todos')`: as `query(api, () => '/todos')` of the entry. */
   query: BoundQuery<A, More>
   /** `action((title: string) => api.post('/todos', { title }))`: as `action(api, …)` of the entry. */
@@ -1999,26 +2042,34 @@ export interface Bound<A extends Client | TypedClient<any>, More = unknown, Reso
    * client that drops it has it asked for again.
    */
   resource: Resource
+  /**
+   * `pages<TodoPage>(() => '/todos', { next: (last) => last.next })`: the `pages` of re-runes with no
+   * fetcher, a list that grows with `more()`. `next` gives the call of the page after `last`, or
+   * `undefined` at the end. A write that drops one of its pages has the pages asked for again.
+   */
+  pages: Pages
 }
 
-/** The `bind` of an entry: `export const { query, action, stream, resource } = bind(api)`. */
-export type Bind<More = unknown, Resource = unknown> = <A extends Client | TypedClient<any>>(
+/** The `bind` of an entry: `export const { query, action, stream, resource, pages } = bind(api)`. */
+export type Bind<More = unknown, Resource = unknown, Pages = unknown> = <A extends Client | TypedClient<any>>(
   api: A,
-) => Bound<A, More, Resource>
+) => Bound<A, More, Resource, Pages>
 
 /**
  * Makes `bind` for an entry, of its `query`, `action` and `stream`. What it gives is made once for
  * a client, so that a file exports it and the rune files of an app name no client.
  */
-export function createBind<More = unknown, Resource = unknown>(
+export function createBind<More = unknown, Resource = unknown, Pages = unknown>(
   query: CreateQuery<More>,
   action: CreateAction,
   stream: CreateStream<More>,
   resource: (api: Client) => Resource,
-): Bind<More, Resource> {
+  pages: (api: Client) => Pages,
+): Bind<More, Resource, Pages> {
   type Loosely = (...given: unknown[]) => never
   return (api) => ({
     resource: resource(api as Client),
+    pages: pages(api as Client),
     query: ((...given: unknown[]) => (query as Loosely)(api, ...given)) as BoundQuery<typeof api, More>,
     action: (write) => action(api, write),
     stream: ((...given: unknown[]) => (stream as Loosely)(api, ...given)) as BoundStream<More>,

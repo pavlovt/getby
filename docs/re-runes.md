@@ -6,9 +6,9 @@
 
 | Framework | Import from | With |
 |---|---|---|
-| React 19 | `torioki/re-runes/react` | `@re-runes/react` 0.17 or later |
-| Vue | `torioki/re-runes/vue` | `@re-runes/vue` 0.17 or later |
-| Angular | `torioki/re-runes/angular` | `@re-runes/angular` 0.17 or later |
+| React 19 | `torioki/re-runes/react` | `@re-runes/react` 0.20 or later |
+| Vue | `torioki/re-runes/vue` | `@re-runes/vue` 0.20 or later |
+| Angular | `torioki/re-runes/angular` | `@re-runes/angular` 0.20 or later |
 
 They are the `query`, `action` and `stream` of [`torioki/svelte`](svelte.md). Name the client once, in a file of the app: `bind(api)` gives the three for that client, and a [`resource`](#resource-bound-to-the-client).
 
@@ -181,12 +181,49 @@ export const add = action(async (title: string) => {
 It is a resource in every way: `current`, `loading`, `error`, `set()`, `update()`, `begin()`, `for`, `when`, `keepPrevious`, groups, and `load()` with `dehydrate()`. What torioki adds:
 
 - **A write through the client is shown.** `api.post('/todos', …)` drops `/todos` and what is below it, as [for every call](invalidation.md), and a resource that keeps an answer with one of those tags asks again. So does `api.invalidate()`, and a drop that came from another tab.
-- **An answer that is stored is shown.** What `api.set('/todos', next)`, a query or another call stores for the call that a resource shows, the resource shows too, with no request.
-- **A drop that nobody heard is not lost.** A resource listens while something reads it. The next reader finds that a drop was missed, and the answers are asked for again.
-- **One store says what is fresh.** Give `staleTime` to the call, where torioki reads it: `{ url: '/todos', cache: { staleTime: 60_000 } }`. A source value that comes back is then answered from torioki's cache, with no request. Leave the `staleTime` of the resource itself at `0`.
+- **An answer that is stored is shown.** What `api.set('/todos', next)`, a query or another call stores for a call that a resource shows, the resource shows too, with no request. So it is for a call whose answer it keeps and does not show now, and for a resource that nothing reads: its next reader begins with what was stored. `api.set` while the resource asks for that call is kept too: the answer that is on its way is from before it, and is not shown.
+- **A drop that nobody heard is not lost.** A resource hears a drop while something reads it. The next reader finds that a drop was missed, and the answers are asked for again. With a re-runes later than 0.20.1 only the answers that were dropped are (for `pages`, every list that is kept, when one of its pages was), and `loading` is `true` from the first render. With an earlier one all that the resource keeps are, and the first render has the old answer with `loading: false`.
+- **One store says what is fresh.** Give `staleTime` to the call, where torioki reads it: `{ url: '/todos', cache: { staleTime: 60_000 } }`. A source value that comes back is then answered from torioki's cache, with no request. Leave the `staleTime` of the resource itself at `0`. `refetch()` and `invalidate()` ask the server all the same, and what you wrote with `set()` or `update()` is not undone by an older answer of that cache: the next request for the call goes to the server, unless that cache has the same answer, as after `api.set` with it.
 - **The rest of the client**: parsing, errors with a `status`, retries, time limits, requests that are shared, and a cache that survives a reload when the client has one.
 
 The options are in two places. What belongs to the call is in the call, as a query takes it: `query`, `headers`, `cache`, `retry`, `timeout`. What belongs to the resource is its second argument: `initial`, `keepPrevious`, `when`, `groups`, `max`, `refetchOnFocus`, `name`, `hydrate`.
+
+**What an answer depends on belongs in the call.** A resource keeps its answers by the call alone. A header that the client adds by itself is not part of it, also one that `cache.vary` names: torioki keeps an answer for each value, but a resource that already has one, as a resource of a module or of `keyed` has, shows it and asks for nothing. So a token that says whose answer it is goes in the `headers` of the call, read from `$state`, so that the resource follows it. When the visitor changes, call `clear()` too.
+
+### A list that grows: pages
+
+`bind(api)` also gives `pages`: the [`pages` of re-runes](https://pavlovt.github.io/projects/re-runes/docs/resource/), for a list that shows more as you scroll. `next` gives the call of the page after the last one, or `undefined` at the end. It is given the last page, the first call, and the pages so far.
+
+```ts file=feed.rune.ts
+import { bind, type ResourceCall } from 'getby.js/re-runes/react'
+import { api } from './api.ts'
+
+const { pages } = bind(api)
+
+interface TodoPage {
+  items: Todo[]
+  nextCursor?: string
+}
+
+export const feed = pages<TodoPage>(() => ({ url: '/todos/feed', query: { limit: 20 } }), {
+  next: (last, first): ResourceCall | undefined => {
+    if (!last.nextCursor) return undefined
+    const call = typeof first === 'string' ? { url: first } : first
+    return { ...call, query: { ...call.query, cursor: last.nextCursor } }
+  },
+})
+```
+
+`feed.current` is the pages so far, `feed.more()` asks for the next, `feed.hasMore` says whether there is one, and `feed.loadingMore` that it is on its way. With `all: true` every request reads to the end. In a file of the app, name it with the others: `export const { query, action, stream, resource, pages } = bind(api)`.
+
+- **Each page is a call of its own** in torioki, with its own key and tags. A call that is a `POST` with the cursor in its body needs `cache: true` or cache options to be kept, as every `POST` does.
+- **A drop of one page has every page that is shown asked for again**, in order, since the cursor of a page comes from the one before it. The pages that were not dropped come from torioki's cache while the `staleTime` of their call holds.
+- **An answer that is stored for one page** by `api.set`, a query or another list takes the place of that page, with no request. Not while the whole list is asked for again and that page has already come: the list is then shown as it was read, until the page is next asked for.
+- **On a server** it is as [the resource](#a-resource-on-a-server): with a client that visitors share, `load()` gives the first page (or all of them with `all`) to the one who asked, and nothing is kept.
+
+For one resource or list for each id, wrap it in `keyed` of re-runes: `keyed((id: string) => resource<User>(() => `/users/${id}`))`.
+
+**A write to all members of a `keyed`**, `for (const one of users.values()) one.update(…)`, reaches the members that it has now. One that was given up before (more than `max`) is not among them, and torioki may still have its answer: while the `staleTime` of the call holds, the member that is made anew begins with that one, from before the write. Drop the calls instead, once the server has the change: `api.invalidate('/users')`, or a tag that they share. The members that are shown ask again, and so does one that is made anew. Or write with `api.set` where the calls are known.
 
 ### resource or query
 
@@ -198,7 +235,7 @@ The options are in two places. What belongs to the call is in the call, as a que
 | On a server | `load()`, `dehydrate()` and `hydrate` | the framework's own entry |
 | Also has | `keepPrevious`, `max`, `refetchOnFocus` | `stale`, `storedAt`, `select`, `refetchInterval` |
 | A client that knows its API | the type is named, or carried by the call | typed by the path |
-| Two accounts in one tab | kept apart by you: `clear()` at sign-out | kept apart by the key of the cache |
+| Two accounts in one tab | kept apart by you: `clear()` at sign-out | kept apart by the key of the cache, where it says whose the answer is: with a [`scope`](server.md#say-whose-it-is), `vary`, or the credential in the call |
 
 Both hear a write. Take `resource` when you know re-runes' and want its writes and its server rendering, and `query` for the rest of the table.
 
@@ -206,7 +243,7 @@ For an app that uses both, with a Hino API and one set of rune files for React, 
 
 - **A call is plain data.** It is the key of its answer in the resource: a string for the URL, and objects, lists, strings, numbers and booleans beside it. A `URL` object, a `Headers` object, a function or a `signal` in a call throws where the source gives it, with a message that names the resource. Write `String(url)`, and headers as an object.
 - **The type of an answer** is the one you name, `resource<Todo[]>(…)`, or the one that the call carries: a call of [Hino's client](hino.md), `resource(() => client.todos.list.request())`, is typed by its controller. A client that knows its API from [OpenAPI](openapi.md) does not give a resource the type by its path: name it, or use `query`.
-- **A resource does not know who asked.** It keeps an answer by the call alone. When the user changes in a tab that stays open, call `clear()` on the resources of the old one, or put them in a `resourceGroup` and clear that: see [Data that belongs to a user](https://pavlovt.github.io/projects/re-runes/docs/resource/#data-that-belongs-to-a-user). A query needs none of it.
+- **A resource does not know who asked.** It keeps an answer by the call alone. When the user changes in a tab that stays open, call `clear()` on the resources of the old one, or put them in a `resourceGroup` and clear that: see [Data that belongs to a user](https://pavlovt.github.io/projects/re-runes/docs/resource/#data-that-belongs-to-a-user). A query needs none of it where the key says whose an answer is: with a `scope`, a header that `vary` names, or the credential in the `headers` of the call. A credential that the client adds by itself, in its own `headers`, is not in the key.
 - **In React**, a component follows a bound resource wherever the file that made it is, from `@re-runes/react` 0.17: its plugin takes a file that imports `torioki/re-runes/react` for a rune file. A `*.rune.ts` file is still where state belongs.
 - **In Vue and Angular** a resource of a module is followed for ever from its first read, as a query is. It goes on listening, and asks again after a drop while no component shows it.
 

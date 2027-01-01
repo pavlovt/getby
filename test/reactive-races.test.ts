@@ -28,6 +28,52 @@ describe('an entry that another write put in the cache', () => {
   })
 })
 
+describe('a write by hand for one visitor while the query goes over to another', () => {
+  it('does not stay with the next visitor', async () => {
+    const { api, hold } = setup()
+    let user = 'ada'
+    let asking: Promise<void> | undefined
+    const scope = async (_: Request) => {
+      await asking
+      return user
+    }
+    const view = plain().mount<Row>(api, () => '/me', { scope })
+    await idle(view)
+    let found = () => {}
+    asking = new Promise((resolve) => {
+      found = resolve
+    })
+    const open = hold()
+    user = 'bob'
+    await api.invalidate('/me')
+    // The query does not know yet whose the next answer is, and has it when the value has been read.
+    let ready = () => {}
+    const slow = new Promise<void>((resolve) => {
+      ready = resolve
+    })
+    const read = vi.fn(api.read)
+    Object.defineProperty(api, 'read', {
+      value: async (...given: Parameters<typeof api.read>) => {
+        const value = await read(...given)
+        await slow
+        return value
+      },
+    })
+    const written = api.set('/me', { at: 'ada', n: 100 }, { cache: { scope: 'ada' } })
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    found()
+    await vi.waitFor(() => expect(view.last.current).toBeUndefined())
+    const from = view.seen.length
+    ready()
+    await written
+    open()
+    await idle(view)
+    expect(view.last.current?.at).toBe('/me')
+    expect(view.seen.slice(from).some((read) => read.current?.at === 'ada')).toBe(false)
+    view.unmount()
+  })
+})
+
 describe('a rollback that a drop overtakes', () => {
   it('takes back what it wrote, and shows none of it', async () => {
     const inner = memoryStore()

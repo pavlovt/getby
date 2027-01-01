@@ -1224,3 +1224,25 @@ describe('a load that the query starts by itself reads the source first', () => 
     stop()
   })
 })
+
+describe('a query with a `signal`, in a browser without `AbortSignal.any`', () => {
+  const any = AbortSignal.any
+  afterEach(() => {
+    AbortSignal.any = any
+  })
+
+  it('fetches, and ends with the signal', async () => {
+    ;(AbortSignal as { any?: unknown }).any = undefined
+    const { api, query, watch, hold } = setup()
+    const caller = new AbortController()
+    const q = query<{ n: number }>(api, () => ({ url: '/todos', signal: caller.signal }))
+    const view = watch(q)
+    await vi.waitFor(() => expect(view.last).toMatchObject({ current: { n: 1 }, loading: false }))
+    hold()
+    void q.refetch()
+    await tick()
+    caller.abort(new Error('left'))
+    await vi.waitFor(() => expect(view.last.error).toEqual(new Error('left')))
+    view.stop()
+  })
+})

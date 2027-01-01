@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '../src/index.js'
-import { copyOf, type Fetch, finished, letGo, type RetryOptions, send } from '../src/network.js'
+import { copyOf, eitherSignal, type Fetch, finished, letGo, type RetryOptions, send } from '../src/network.js'
 
 afterEach(() => vi.useRealTimers())
 
@@ -384,5 +384,37 @@ describe('`onRetry`', () => {
     expect((await send(get(), { fetch: answers(500, 200), retry })).status).toBe(200)
     expect(errors).toHaveBeenCalledWith(failure)
     errors.mockRestore()
+  })
+})
+
+describe('in a browser without `AbortSignal.any`', () => {
+  const any = AbortSignal.any
+  beforeEach(() => {
+    ;(AbortSignal as { any?: unknown }).any = undefined
+  })
+  afterEach(() => {
+    AbortSignal.any = any
+  })
+
+  it('has a time limit, and hears the caller, before and after the request began', async () => {
+    const answered = await send(get(), { fetch: answers(200), timeout: 1000 })
+    expect(answered.status).toBe(200)
+    await expect(send(get(), { fetch: hangs, timeout: 5 })).rejects.toMatchObject({ name: 'TimeoutError' })
+    const caller = new AbortController()
+    const left = send(get({ signal: caller.signal }), { fetch: hangs, timeout: 1000 })
+    caller.abort(new Error('left'))
+    await expect(left).rejects.toThrow('left')
+  })
+
+  it('joins two signals: the first that aborts says why, and nothing stays on them after the end', () => {
+    const [one, two] = [new AbortController(), new AbortController()]
+    const first = eitherSignal(one.signal, two.signal)
+    const ended = eitherSignal(one.signal, two.signal)
+    ended.end()
+    two.abort('two')
+    one.abort('one')
+    expect([first.signal.aborted, first.signal.reason]).toEqual([true, 'two'])
+    expect(ended.signal.aborted).toBe(false)
+    expect(eitherSignal(new AbortController().signal, two.signal).signal.reason).toBe('two')
   })
 })

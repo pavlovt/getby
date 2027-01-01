@@ -114,4 +114,15 @@ stop()
 
 Events are heard by a client and by those made from it with `create()`, in one process. They do not go to other tabs or servers.
 
+The `tags` of an event are names with the `namespace` of the client in front, which is `torioki` unless you gave another:
+
+| Tag | What was dropped |
+|---|---|
+| `torioki` | everything |
+| `torioki:under:https://example.com/api/todos` | this address and what is below it |
+| `torioki:exact:https://example.com/api/todos` | this address alone, with any query |
+| `torioki:tag:todos` | what has `todos` in its `tags` |
+
+The address is a whole one, with its origin. Those of a `set` event are all the names that the stored answer can be dropped by.
+
 An `invalidate` event may have `except`: the names that [a write of the client](streams.md#a-write-of-your-own) or its event has dropped just before, after the same change. What has one of them was asked for again then, and a query does not ask for it a second time, unless that load failed. `tags` has all that the second drop names, also what the first took from the store already. A listener that looks only at `tags` drops more than it has to, and never too little.

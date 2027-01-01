@@ -16,6 +16,21 @@ const TEXT_TYPE = /^(text\/.+|application\/xml|[^/]+\/[^/]+\+xml)$/
 /** These have no end to wait for, so they are given as they come. */
 const STREAM_TYPE = /^(text\/event-stream|application\/(x-ndjson|ndjson|jsonl))$/
 
+const typeOf = (response: Response) =>
+  (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
+
+/**
+ * How the body of a failure is read. A call that asks for a file is refused with JSON or a text, which
+ * is read as what it is.
+ */
+export function ofFailure(response: Response, options: ParseOptions): ParseOptions {
+  const { responseType, ...byType } = options
+  if (responseType === undefined || responseType === 'json' || responseType === 'text') return options
+  const type = typeOf(response)
+  const said = !STREAM_TYPE.test(type) && (JSON_TYPE.test(type) || TEXT_TYPE.test(type))
+  return said ? byType : options
+}
+
 /** Reading the body failed: the time limit or the network. An abort by the caller stays as it is. */
 export function failureOf(error: unknown, request: Request, response?: Response): unknown {
   if (request.signal.aborted || error instanceof ToriokiError) return error
@@ -31,7 +46,7 @@ export async function parseAnswer(
 ): Promise<unknown> {
   const { parseJson = JSON.parse } = options
   if (request.method === 'HEAD' || response.status === 204 || response.status === 205) return undefined
-  const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
+  const type = typeOf(response)
   const as =
     options.responseType ??
     (STREAM_TYPE.test(type)

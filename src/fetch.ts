@@ -313,6 +313,13 @@ export interface Fetcher {
   drop(tags: readonly string[]): Promise<void>
 }
 
+/**
+ * In the options of a call with `reload`, for the layers above and not for apps: a request of its key
+ * that runs already will do. A query that asks by itself has it, so that several queries of one
+ * address send one request. A `reload` that somebody asked for has a request that began after it.
+ */
+export const JOINS = Symbol('torioki.joins')
+
 /** The names that are options of torioki and not fields of `RequestInit`. */
 const OWN = [
   'baseURL',
@@ -442,6 +449,8 @@ interface Resolved {
   /** The layer that says whose the answer is, with its `scope` or its `key`, and the one that gave the `fetch`. */
   said: { scope: number; key: number; fetch: number }
   cache: { on: boolean; mode: RequestCache | undefined; options: CacheOptions; explicit: boolean }
+  /** See `JOINS`. */
+  joins: boolean
 }
 
 /** What is known of the body of a built request. */
@@ -495,6 +504,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     layers: [],
     said: { scope: 0, key: 0, fetch: 0 },
     cache: { on: true, mode: undefined, options: {}, explicit: false },
+    joins: init !== undefined && JOINS in init,
   }
   let query: Query | undefined
   const add = (layer: FetchOptions, call: boolean) => {
@@ -577,6 +587,14 @@ export function joinHeaders(
 
 const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
 
+/** The types refuse a function too. Without them its source text would become a part of the path. */
+function refuseFunction(baseURL: unknown): void {
+  if (typeof baseURL !== 'function') return
+  throw new TypeError(
+    'torioki: `baseURL` is a text or a `URL`, not a function. Where it depends on the call, give it with the call.',
+  )
+}
+
 /**
  * A path is joined to the base, so that `/users` on `https://host/api` is `https://host/api/users`.
  * `//host/x` is a path too: a path that a visitor wrote must not lead to another host, with the
@@ -586,13 +604,21 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
   if (input instanceof URL) return new URL(input)
   if (ABSOLUTE.test(input)) return new URL(input)
   const location = (globalThis as { location?: { origin: string; href: string } }).location
+  refuseFunction(baseURL)
   const base = baseURL ?? location?.origin
   if (base === undefined) {
     throw new TypeError(
       `torioki: "${input}" is a relative URL, and there is no \`baseURL\` to resolve it against.`,
     )
   }
-  const root = new URL(String(base), location?.href)
+  let root: URL
+  try {
+    root = new URL(String(base), location?.href)
+  } catch {
+    throw new TypeError(
+      `torioki: the \`baseURL\` "${base}" is no whole URL, and there is no page to resolve it against.`,
+    )
+  }
   const folder = root.origin + root.pathname.replace(/\/+$/, '')
   if (input === '' || input.startsWith('?') || input.startsWith('#'))
     return new URL((folder || root.origin) + input)
@@ -849,6 +875,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
 }
 
 function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
+  refuseFunction(layers.at(-1)?.baseURL)
   const { store, namespace, events, flights, writes } = family
 
   const stageOn = (resolved: Resolved) =>
@@ -1308,7 +1335,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     if (only) return live(nothing(), true)
 
     // A request that ran before a `reload` was asked for may give what was there before it.
-    const earlier = mode === 'reload' ? flights.get(key) : undefined
+    const earlier = mode === 'reload' && !resolved.joins ? flights.get(key) : undefined
     for (;;) {
       const running = flights.get(key)
       if (running && (running === earlier || !located.names.every((name) => running.names.includes(name)))) {

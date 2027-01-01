@@ -30,14 +30,16 @@ const entries = [
 /**
  * What an app has of torioki when it imports no more than this, in bytes, and the most it may be: the
  * size of 2026-12-30 and a little. A feature that needs more raises the number in its own commit, so that
- * the growth is a decision.
+ * the growth is a decision. Raised on 2027-01-01 for the bugs found in three ports: a time limit without
+ * `AbortSignal.any`, the parsed body of a failed download, one request at a tick, and `throw` of an action.
+ * Then for `api.set` with a drop right after it, which a query on screen has to show first.
  */
 const limits = [
   {
     name: 'an app with a client',
     code: `import { createClient } from './src/index.ts'
       export const api = createClient({ baseURL: '/api' })`,
-    limit: 16_300,
+    limit: 16_400,
   },
   {
     name: 'an app with a client, the provider of React and `useQuery`',
@@ -45,7 +47,7 @@ const limits = [
       import { ToriokiProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
       export { ToriokiProvider, useQuery }`,
-    limit: 21_700,
+    limit: 22_050,
   },
 ]
 

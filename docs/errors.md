@@ -18,7 +18,7 @@ try {
 |---|---|
 | `kind` | `'http'`, `'network'`, `'timeout'` or `'parse'` |
 | `status`, `statusText` | those of the response, when there was one |
-| `data` | the parsed body of the error response |
+| `data` | the parsed body of the error response. JSON and text are read as what they are, also where the call asked for a `blob`, an `arrayBuffer` or a `stream` |
 | `request` | the `Request` |
 | `response` | the `Response`, when there was one |
 | `cause` | what `fetch` or the parser threw |

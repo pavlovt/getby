@@ -97,6 +97,15 @@ function header(depth) {
   return html.replace(current, `${current} aria-current="page"`)
 }
 
+// A docs page names its markdown copy and llms.txt, for AI tools. The index page's copy is README.md.
+function aiLinks(path) {
+  const page = /^projects\/torioki\/docs\/(?:([\w-]+)\/)?$/.exec(path)
+  if (!page) return ''
+  return `
+<link rel="alternate" type="text/markdown" href="${ORIGIN}projects/torioki/docs/${page[1] ?? 'README'}.md">
+<link rel="describedby" type="text/plain" href="${ORIGIN}projects/torioki/llms.txt" title="llms.txt">`
+}
+
 function document_(depth, title, description, body, path) {
   const up = '../'.repeat(depth)
   const style = /href="(style\.css[^"]*)"/.exec(home)?.[1] ?? 'style.css'
@@ -109,7 +118,7 @@ function document_(depth, title, description, body, path) {
 <script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark'; } catch {}</script>
 <title>${escapeHtml(title)} · pavlovt</title>
 <meta name="description" content="${escapeHtml(description)}">
-<link rel="canonical" href="${ORIGIN}${path}">
+<link rel="canonical" href="${ORIGIN}${path}">${aiLinks(path)}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="pavlovt">
 <meta property="og:title" content="${escapeHtml(title)} · pavlovt">
@@ -256,9 +265,18 @@ for (const { name } of pages) {
   write(`docs/${name}.md`, markdownOf(name))
 }
 
-// llms.txt and llms-full.txt, for AI assistants: the same text as in the package.
-write('llms.txt', llmsTxt())
-write('llms-full.txt', llmsFullTxt())
+// llms.txt and llms-full.txt, for AI assistants: the text of the package, and in llms.txt the size of the other.
+const full = llmsFullTxt()
+// The site's llms.txt says how large llms-full.txt is, as some tools cannot load all of it.
+const size = (Buffer.byteLength(full) / 1e6).toFixed(2)
+write('llms-full.txt', full)
+write(
+  'llms.txt',
+  llmsTxt().replace(
+    '\n## ',
+    `\nEverything in one file: ${ORIGIN}projects/torioki/llms-full.txt (${size} MB)\n\n## `,
+  ),
+)
 
 // Every link and image that stays on the site must lead somewhere.
 const broken = []
