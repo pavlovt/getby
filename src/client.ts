@@ -1,7 +1,7 @@
-import { failureOf, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
+import { failureOf, ofFailure, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
 import { cacheInfo, type Entry } from './cache.js'
 import { ToriokiError } from './errors.js'
-import type { Listener } from './events.js'
+import type { Changes, Listener } from './events.js'
 import {
   createFetcher,
   type Fetcher,
@@ -269,6 +269,14 @@ export function dropsBegun(api: Client): number {
 }
 
 /**
+ * What happened to the answers of `api` since `from`, a `count` that this gave before. For the layers
+ * above, which were not listening and ask which answer was dropped.
+ */
+export function changesOf(api: Client, from?: number): Changes {
+  return fetchers.get(api)?.changes(from) ?? { count: 0, list: undefined }
+}
+
+/**
  * For how long `api` keeps the answer of a call with these options, in milliseconds: the larger of
  * its `staleTime` and its `gcTime`. For the layers above, which show nothing that is older.
  */
@@ -528,7 +536,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         if (saysWho(unkept, call)) memory?.fail(url, call, response.status, unkept, before)
         let data: unknown
         try {
-          data = await parsed(response, request, parse)
+          // Who takes the answer of a bad status as an answer gets what was asked for.
+          data = await parsed(response, request, ignores(call) ? parse : ofFailure(response, parse))
         } catch (error) {
           if (request.signal.aborted) throw error
           // The status is what matters: a body that cannot be parsed is given as it came.

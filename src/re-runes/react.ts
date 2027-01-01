@@ -45,6 +45,7 @@ export type {
   QueryOptions,
   QuerySource,
   ResourceCall,
+  RunOptions,
   SelectOptions,
   Stream,
   StreamOptions,

@@ -11,6 +11,7 @@ import type {
   Query,
   QueryOptions,
   QuerySource,
+  RunOptions,
   Stream,
   StreamOptions,
 } from '../../../src/reactive.js'
@@ -115,7 +116,7 @@ function entry(Around?: typeof StrictMode): Entry {
     },
     action<I, O>(api: Client, write: (input: I) => Promise<O>) {
       const seen: { pending: boolean; error: unknown }[] = []
-      let run!: (input: I) => Promise<O | undefined>
+      let run!: Action<I, O>['run']
       const view = show(
         createElement(Acts, {
           make: () => action(api, write) as Action<any>,
@@ -126,7 +127,7 @@ function entry(Around?: typeof StrictMode): Entry {
         }),
       )
       return {
-        action: { run: (input: I) => run(input) },
+        action: { run: (input: I, options?: RunOptions) => run(input, options) },
         get seen() {
           flush()
           return seen

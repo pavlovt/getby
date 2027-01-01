@@ -163,6 +163,32 @@ function randomKey(): string {
   return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/**
+ * A signal that aborts with the first of two, and what lets go of them once it is not needed.
+ * By hand where there is no `AbortSignal.any`: Safari before 17.4, Chrome before 116, Firefox before 124.
+ */
+export function eitherSignal(first: AbortSignal, second: AbortSignal): { signal: AbortSignal; end(): void } {
+  if (AbortSignal.any) return { signal: AbortSignal.any([first, second]), end() {} }
+  const joined = new AbortController()
+  const ends: (() => void)[] = []
+  const end = () => {
+    for (const one of ends.splice(0)) one()
+  }
+  for (const signal of [first, second]) {
+    const abort = () => {
+      end()
+      joined.abort(signal.reason)
+    }
+    if (signal.aborted) {
+      abort()
+      break
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    ends.push(() => signal.removeEventListener('abort', abort))
+  }
+  return { signal: joined.signal, end }
+}
+
 /** Waits, and rejects with the caller's reason when the caller aborts first. */
 function wait(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -212,7 +238,7 @@ async function once(
     // It must not keep Node running.
     ;(timer as { unref?: () => void }).unref?.()
   }
-  const signal = limit && AbortSignal.any([caller, limit.signal])
+  const signal = limit && eitherSignal(caller, limit.signal).signal
   const init = signal || extras ? ({ ...extras, ...(signal && { signal }) } as RequestInit) : undefined
   try {
     // Called on its own: the browser's `fetch` refuses to be called as a method of another object.

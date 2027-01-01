@@ -121,6 +121,15 @@ describe('step 1: build', () => {
     await expect(api.fetch('/users')).rejects.toThrow('relative URL')
   })
 
+  it('names the `baseURL` that is no whole URL where there is no page to resolve it against', async () => {
+    for (const baseURL of ['/api', 'api', 'http://']) {
+      const api = createFetcher({ baseURL, fetch: serve().fetch })
+      const failed = api.fetch('/users')
+      await expect(failed).rejects.toThrow(TypeError)
+      await expect(failed).rejects.toThrow(`torioki: the \`baseURL\` "${baseURL}"`)
+    }
+  })
+
   it('adds the query: no undefined or null, an array repeats, the call over the client', async () => {
     const { api, server } = client({ query: { v: 1, lang: 'bg' } })
     await api.fetch('/users?a=0', {

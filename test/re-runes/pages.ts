@@ -21,6 +21,8 @@ interface Listed {
   readonly error: unknown
   more(): Promise<void>
   load(): Promise<Page[] | undefined>
+  refetch(): Promise<void>
+  update(change: (pages: Page[]) => Page[]): void
 }
 
 type Pages = (
@@ -168,6 +170,53 @@ export function pagesContract(
       await api.set(url, { items: ['written'], next: 3 }, call)
       await shows(list, ['a1.0', 'written', 'a3.0'])
       expect(asked).toEqual([1, 2, 3])
+      stop()
+    })
+
+    it('puts it in a list that it keeps and does not show too', async () => {
+      const { api, pages, asked } = make()
+      const word = tools.state('a')
+      const list = pages(() => search(word.get()), { ...CURSOR, staleTime: 60_000 })
+      const stop = watch(() => void list.current)
+      await shows(list, ['a1.0'])
+      await list.more()
+      word.set('b')
+      await shows(list, ['b1.0'])
+      const { url, ...call } = search('a', 2)
+      await api.set(url, { items: ['written'], next: 3 }, call)
+      await settle()
+      word.set('a')
+      await shows(list, ['a1.0', 'written'])
+      expect(asked).toEqual([1, 2, 'b1'])
+      stop()
+    })
+
+    it('asks the server for every page at `refetch()`, also where torioki keeps a fresh answer', async () => {
+      const { pages, asked, version } = make()
+      const { list, stop } = await opened(pages, 2)
+      version[1] = version[2] = 1
+      await list.refetch()
+      await shows(list, ['a1.1', 'a2.1'])
+      expect(asked).toEqual([1, 2, 1, 2])
+      stop()
+    })
+
+    it('does not go back to the pages of torioki from before `update()`', async () => {
+      const { pages, asked, version } = make()
+      const on = tools.state(true)
+      const list = pages(() => on.get() && search('a'), CURSOR)
+      const stop = watch(() => void list.current)
+      await shows(list, ['a1.0'])
+      await list.more()
+      version[2] = 1
+      list.update((all) => all.map((page, at) => (at === 1 ? { ...page, items: ['a2.1'] } : page)))
+      on.set(false)
+      await settle()
+      on.set(true)
+      for (let turn = 0; turn < 40 && asked.length < 3; turn++) await settle()
+      await shows(list, ['a1.0', 'a2.1'])
+      // The first page was not written, so torioki still has it.
+      expect(asked).toEqual([1, 2, 2])
       stop()
     })
 

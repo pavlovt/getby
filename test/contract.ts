@@ -571,6 +571,25 @@ export function contract(name: string, make: () => Entry): void {
       expect(gets()).toBe(after)
     })
 
+    it('sends one request at each `refetchInterval` of several queries of one address', async () => {
+      const { api, gets, hold } = setup()
+      const entry = make()
+      const options = { refetchInterval: 60 }
+      const views = [1, 2, 3].map(() => entry.mount<Row>(api, () => '/todos', options))
+      for (const view of views) await idle(view)
+      expect(gets()).toBe(1)
+      const open = hold()
+      await vi.waitFor(() => expect(gets()).toBe(2))
+      // The others are due while that request runs.
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      open()
+      for (const view of views) {
+        await vi.waitFor(() => expect(view.last).toMatchObject({ current: { n: 2 }, loading: false }))
+      }
+      expect(gets()).toBe(2)
+      for (const view of views) view.unmount()
+    })
+
     it('shows what `select` gives, keeps the same object, and writes the whole answer', async () => {
       const { api, server } = setup()
       server.same = true
@@ -947,6 +966,32 @@ export function contract(name: string, make: () => Entry): void {
       expect(view.seen.at(-1)).toEqual({ pending: false, error: undefined })
       fail = true
       expect(await view.action.run('b')).toBeUndefined()
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: new Error('no') })
+      view.unmount()
+    })
+
+    it('tells each caller of two writes at once how its own ended, with `throw`', async () => {
+      const { api } = setup()
+      const ends: Record<string, () => void> = {}
+      const view = make().action<string, string>(api, async (title) => {
+        await new Promise<void>((resolve) => (ends[title] = resolve))
+        if (title === 'bad') throw new Error('no')
+        return title
+      })
+      const bad = view.action.run('bad', { throw: true })
+      const good = view.action.run('good', { throw: true })
+      const heard = expect(bad).rejects.toThrow('no')
+      ends.bad!()
+      await heard
+      ends.good!()
+      expect(await good).toBe('good')
+      // What is shown is of the run that was started last, as without the option.
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: undefined })
+
+      const last = view.action.run('bad', { throw: true })
+      const refused = expect(last).rejects.toThrow('no')
+      ends.bad!()
+      await refused
       expect(view.seen.at(-1)).toEqual({ pending: false, error: new Error('no') })
       view.unmount()
     })

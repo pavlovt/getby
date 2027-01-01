@@ -126,7 +126,7 @@ function Count() {
 
 `keepPrevious` holds while the URL, the query or the body changes. With another `scope` or header the old data may be another user's, so it is not shown.
 
-`refetchInterval` asks again this long after the last answer or failure. It asks only while the component and the page are shown. A function gets the data and can stop it. It also runs at each render, so one that reads state or props follows them:
+`refetchInterval` asks again this long after the last answer or failure, and several queries of one address share the request. It asks only while the component and the page are shown. A function gets the data and can stop it. It also runs at each render, so one that reads state or props follows them:
 
 ```tsx
 function Progress({ id }: { id: number }) {
@@ -212,7 +212,7 @@ export function Add() {
 }
 ```
 
-`run` never rejects: a failure is in `error`, and it gives `undefined`. It stays the same function, and runs the `write` of the last render. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
+A failure of `run` is in `error`, and it gives `undefined`: it does not reject. `run(input, { throw: true })` rejects with what this very run threw: use it where the caller must know how its own run ended, since `error` is of the run that was started last. `run` stays the same function, and runs the `write` of the last render. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
 
 ## An answer that comes in parts
 

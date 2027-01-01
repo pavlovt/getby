@@ -13,6 +13,7 @@ export type {
   QueryCall,
   QueryOptions,
   QuerySource,
+  RunOptions,
   SelectOptions,
   Stream,
   StreamOptions,

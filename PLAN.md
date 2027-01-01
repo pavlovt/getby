@@ -819,7 +819,7 @@ Step 12, with a SvelteKit app on what 0.2.1 has. All the browser cases passed. W
 
 - `set` and `change` write one after another, so a function of the old value loses nothing.
 - `change` puts the value before back and then drops the path, so that the server says what is so.
-- `run` of an action never rejects, as `refetch` does; `change` throws, so that an action around it sees it.
+- `run` of an action never rejects, as `refetch` does (but with `{ throw: true }`, since U-26); `change` throws, so that an action around it sees it.
 - Types: a query with `select` has signatures of its own, between the first and the last of `CreateQuery`.
 - `select` runs at each read and keeps its object while the result says the same.
 - `refetchInterval` asks with `reload`, waits from the end of the last request, and pauses on a hidden page.
@@ -2257,8 +2257,12 @@ Built on 2026-12-30, on re-runes 0.17.0, in one session by Fable at the user's w
 - **An answer that is stored is heard, for the call that is shown.** A `set` event whose key is that of the
   shown call is read (`api.read`) and written into the resource with `set(value, { for: call })`, so `api.set`,
   a query and another call reach it with no request. The resource's own requests store too: a key that it is
-  asking for now is left out, so nothing goes round. A `set` for a call that is kept and not shown is not
-  heard: it is asked for when it is shown, and torioki answers from its cache.
+  asking for now is left out, so nothing goes round. Since the ports of three apps (D-2) a `set` for a call
+  that is kept and not shown is heard too: it changes what is kept (`update`), and no more, so that it does
+  not push out an answer that was read since.
+- **What a resource asks torioki for** (D-29, D-30). `refetch()` sends with `reload`. `set()`, `update()` and
+  `invalidate()` note the time for the call, for all resources of the client, and a send of it takes what
+  torioki keeps only when that was stored later. `load()` takes a fresh answer, as that of a query does.
 - **A drop is heard for every call that the resource has sent**, not only for the one that is shown: the tags
   of each (`api.where`) are kept, up to 200, and past that any drop counts. `old()` of re-runes marks all
   kept answers old and asks for the shown one again. So a resource with a `staleTime` of its own is right

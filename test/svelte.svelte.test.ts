@@ -2,7 +2,7 @@ import { flushSync } from 'svelte'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { type Client, createClient } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
-import type { OpenStream, QueryOptions, QuerySource, StreamOptions } from '../src/reactive.js'
+import type { OpenStream, QueryOptions, QuerySource, RunOptions, StreamOptions } from '../src/reactive.js'
 import { action, type Query, query, stream } from '../src/svelte.js'
 import { type AnyStream, chat, contract, type Options, type Seen, type SeenStream } from './contract.js'
 
@@ -300,8 +300,8 @@ contract('torioki/svelte', () => ({
     flushSync()
     return {
       action: {
-        run(input: I) {
-          const done = state.run(input)
+        run(input: I, options?: RunOptions) {
+          const done = state.run(input, options)
           flushSync()
           return done.finally(() => flushSync())
         },

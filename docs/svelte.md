@@ -117,7 +117,7 @@ list.current.length
 
 ## Ask again and again
 
-`refetchInterval` asks again this long after the last answer or failure, so a slow server is not asked twice at once. It asks only while the query is read and the page is shown, and catches up when the page is shown again. A function gets the data and can stop it. One that reads a value made from this same query, in place of its argument, needs a return type, `(): number | false => …`, or TypeScript cannot infer the types:
+`refetchInterval` asks again this long after the last answer or failure, and several queries of one address share the request, so a slow server is not asked twice at once. It asks only while the query is read and the page is shown, and catches up when the page is shown again. A function gets the data and can stop it. One that reads a value made from this same query, in place of its argument, needs a return type, `(): number | false => …`, or TypeScript cannot infer the types:
 
 ```ts
 const job = query<Job>(api, () => `/jobs/${id}`, {
@@ -175,7 +175,7 @@ await todos.change(
 </form>
 ```
 
-`run` never rejects: a failure is in `error`, and it gives `undefined`. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
+A failure of `run` is in `error`, and it gives `undefined`: it does not reject. `run(input, { throw: true })` rejects with what this very run threw: use it where the caller must know how its own run ended, since `error` is of the run that was started last. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
 
 ## An answer that comes in parts
 

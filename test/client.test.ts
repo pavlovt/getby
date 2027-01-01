@@ -125,6 +125,24 @@ describe('what is thrown', () => {
     expect(await failure(api('/a'))).toMatchObject({ kind: 'network', cause })
   })
 
+  it('has the parsed body of a failure, also of a call that asked for a file', async () => {
+    const refused = { message: 'Export failed' }
+    for (const responseType of ['blob', 'arrayBuffer', 'stream'] as const) {
+      const { api } = client(() => json(refused, { status: 400 }), { responseType })
+      expect(await failure(api('/export'))).toMatchObject({ kind: 'http', status: 400, data: refused })
+      const text = client(() => reply('down', 'text/plain', 503), { responseType }).api
+      expect(await failure(text('/export'))).toMatchObject({ status: 503, data: 'down' })
+      // One that says what it is read as gets it, where the answer is given and not thrown.
+      const given = await api('/export', { ignoreResponseError: true })
+      expect(given).not.toEqual(refused)
+    }
+    // A failure that is itself a file is read as the call says, and so is a text that was asked for.
+    const file = client(() => reply('x', 'application/pdf', 400), { responseType: 'arrayBuffer' }).api
+    expect(((await failure(file('/export'))) as ToriokiError).data).toBeInstanceOf(ArrayBuffer)
+    const plain = client(() => json(refused, { status: 400 }), { responseType: 'text' }).api
+    expect(await failure(plain('/a'))).toMatchObject({ data: JSON.stringify(refused) })
+  })
+
   it('says that the time limit was reached', async () => {
     const api = createClient({
       baseURL: 'http://test',

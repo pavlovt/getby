@@ -9,7 +9,15 @@ import {
 } from 'react'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Dehydrated } from '../src/index.js'
-import { Hydrate, type Query, ToriokiProvider, useAction, useClient, useQuery } from '../src/react.js'
+import {
+  Hydrate,
+  type Query,
+  type RunOptions,
+  ToriokiProvider,
+  useAction,
+  useClient,
+  useQuery,
+} from '../src/react.js'
 import { contract, type Row, setup } from './contract.js'
 import { complaints, react, render } from './support/react.js'
 
@@ -408,7 +416,7 @@ describe('the types of `useQuery`', () => {
 
   it('has an action with the types of its write, and the client of a provider', () => {
     use(() => useAction(api, async (title: string) => ({ title })).run).toEqualTypeOf<
-      (input: string) => Promise<{ title: string } | undefined>
+      (input: string, options?: RunOptions) => Promise<{ title: string } | undefined>
     >()
     use(() => useClient()).toEqualTypeOf<typeof api>()
   })

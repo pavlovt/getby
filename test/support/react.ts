@@ -1,12 +1,14 @@
 import { type ComponentType, createElement, type ReactNode, useState } from 'react'
-import { create } from 'react-test-renderer'
+import { act, create } from 'react-test-renderer'
 import type { Client } from '../../src/index.js'
 import { useAction, useQuery, useStream } from '../../src/react.js'
 import type {
+  Action,
   OpenStream,
   Query,
   QueryOptions,
   QuerySource,
+  RunOptions,
   Stream,
   StreamOptions,
 } from '../../src/reactive.js'
@@ -28,11 +30,28 @@ export function render(element: ReactNode) {
   const root = create(null as never) as ReturnType<typeof create> & {
     unstable_flushSync(change: () => void): void
   }
-  const flush = (change: () => void = () => {}) => root.unstable_flushSync(change)
+  let shown = element
+  const flush = (change?: () => void) => {
+    if (change) return root.unstable_flushSync(change)
+    // `flushSync` leaves an update that came outside an event, as any `setState` in a timer or after an
+    // `await`: React does it in a task of its own. `act` does that now, for a root that has something to
+    // do: the same element again, which renders nothing.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    const before = env.IS_REACT_ACT_ENVIRONMENT
+    env.IS_REACT_ACT_ENVIRONMENT = true
+    try {
+      act(() => root.update(shown as never))
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = before
+    }
+  }
   flush(() => root.update(element as never))
   return {
     flush,
-    update: (next: ReactNode) => flush(() => root.update(next as never)),
+    update(next: ReactNode) {
+      shown = next
+      flush(() => root.update(next as never))
+    },
     unmount: () => flush(() => root.unmount()),
   }
 }
@@ -129,7 +148,7 @@ export function react(Around?: ComponentType<{ children?: ReactNode }>): Entry {
     },
     action<I, O>(api: Client, write: (input: I) => Promise<O>) {
       const seen: { pending: boolean; error: unknown }[] = []
-      let run!: (input: I) => Promise<O | undefined>
+      let run!: Action<I, O>['run']
       const view = show(() => {
         const state = useAction(api, write)
         run = state.run
@@ -137,7 +156,7 @@ export function react(Around?: ComponentType<{ children?: ReactNode }>): Entry {
         return null
       })
       return {
-        action: { run: (input: I) => run(input) },
+        action: { run: (input: I, options?: RunOptions) => run(input, options) },
         get seen() {
           view.flush()
           return seen
