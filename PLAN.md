@@ -2326,3 +2326,208 @@ Built on 2026-12-29 by Fable, as the user asked for every step; 0.27.0.
   in `StrictMode`. The types are in `test/bind.test.ts`.
 - **`scripts/check-samples.mjs`** writes the `api.ts` of an app beside the samples, so that a rune file that
   imports `./api.ts` is checked, and counts `const { query } = …` as a declaration.
+
+## Open bugs after the ports (2027-01-01, not started)
+
+To be fixed later, as the user decided. getby is the new name of torioki; its messages and stored names still
+say torioki. The bugs were found by the ports of Umami (`U-n`), Chartbrew (`C-n`) and Docmost (`D-n`) to
+re-runes and torioki, and by the work after them (`G-n`, named here). Each was checked against the code of
+b20f476. What is fixed since is left out (D-65: a `POST` over plain http is cached). The bugs of re-runes are
+in its `ROADMAP.md`, Phase 12.
+
+In this order, and each fix starts with a test that fails for the reason given. High: a wrong or missing result
+with no error. Medium: wrong for a moment, a wasted request, or a broken page in a rare case. Low: a message or a
+rare case. The model is followed by the effort.
+
+| # | Id | Severity | What | User first | Work | Review |
+|---|---|---|---|---|---|---|
+| 1 | G-1 | **high** | `api.set` for a page of a list that is loading again is lost when the load ends | no | Opus, high | Fable, high |
+| 2 | G-2 | medium | A drop right after an `api.set` that is not awaited is lost | yes: fix or document | Opus, high | Fable, high |
+| 3 | U-14, U-15, C-7 | medium | The drop that a write makes races with the app's next step | yes | Fable, high | Opus, high |
+| 4 | C-19 | medium | An empty body is `undefined`, also with `responseType: 'json'` | yes: it changes what is taken | Sonnet, medium | Opus, medium |
+| 5 | U-31 | medium | `useQuery`: `loading` for a fresh answer, a render with nothing, an old answer beside an error | part 4 only | Opus, high | Fable, medium |
+| 6 | G-3 | low | A function as `baseURL` is still taken in four places | no | Sonnet, low | none |
+| 7 | D-26 | low | `retry` of a `POST` that reads does nothing, silently | yes: warn or retry | Sonnet, medium | Opus, low |
+| 8 | D-66 (rest) | low | `useQuery` cannot be emptied: what is on screen stays after a reset | yes: a new member | Sonnet, medium | Opus, medium |
+| 9 | C-6 | low | A Node test needs a `window` too, and is warned | yes: with C-2 of re-runes | Sonnet, medium | Opus, medium |
+
+### G-1: `api.set` for a page of a list that is loading again
+
+- **What happens.** A list of `pages` is asked for again, page by page. Page 2 has been answered and page 3 is on
+  its way. `api.set` for page 2 is shown at once, and when page 3 comes the list goes back to the server's answer
+  for page 2, which is older than the write. It stays so until the next load. Before page 2 is asked for, and
+  while it is, the result is right.
+- **Reproduce.** `bind(api).pages(() => '/l?p=1', { next })` with three pages that are shown, and a `fetch` whose
+  answers wait for the test. `list.refetch()`, let pages 1 and 2 answer, `await api.set('/l?p=2', written)`, let
+  page 3 answer: `list.current[1]` is the server's. It was run so, in a browser environment.
+- **Where.** `src/re-runes/resource.ts`. `ask` takes a call out of `asking` when that one page has its answer
+  (line 446), so `keep` (345) finds no request of it and `turn` (320) changes only the list that is kept. The
+  load of re-runes then ends with the pages that it has collected.
+- **Direction.** Keep what was stored by hand for a page until the whole load has ended, all of whose pages have
+  the same `signal`, and put it in its place then. **Risks:** the load may have ended in an error or been
+  replaced; the list must not be shown for one frame with the old page; a page that `next` no longer gives; and a
+  write must not outlive a drop that came after it.
+
+### G-2: a drop right after an `api.set` that is not awaited
+
+- **What happens.** The two have no order. `api.set(url, value); await api.invalidate(url)` shows the written
+  value and asks for nothing: the drop comes first and the write is stored after it, as fresh. With
+  `await api.set(...)` the server is asked, as it should be (D-68).
+- **Reproduce.** A bound `resource` of `/a` that is read. Call the two without the first `await`, and wait:
+  `loading` is `false` and no second request was sent. It was run so for a `resource`; for `useQuery` it is to be
+  tried.
+- **Where.** `set` in `src/client.ts:617` waits for `fetcher.put` before anything is stored.
+- **Direction.** Have a drop wait for the writes by hand that began before it. Or say in `docs/invalidation.md`
+  that `api.set` has to be awaited before a drop; today its example only shows it so. **Risks:** a drop that waits for a slow
+  store comes late to the screen, and a write that never ends would hold up a sign-out. So the wait has to be for
+  the same client and to end.
+
+### U-14, U-15, C-7: the drop that a write makes by itself
+
+- **What happens.** When a write is answered, its path is dropped before the caller gets the answer. Then
+  (U-14) a `DELETE` has what it deleted asked for again, by the page that still shows it; (U-15) a drop of a tag
+  after a `POST` aborts the request that the first drop has just sent, and sends it again; (C-7) a `set()` of the
+  answer aborts it. The data is right in the end. All three apps send `invalidates: false` with every write.
+- **Reproduce.** A component that shows `/things/1`. (a) `api.delete('/things/1')`: a `GET /things/1` follows.
+  (b) With the tag `t` on the call: `await api.post('/things/1', {})`, wait until the `GET` has left, then
+  `api.invalidate({ tags: ['t'] })`: two `GET`s, the first aborted. (c) `await api.post(...)`, then
+  `list.set(...)`: a `GET` that is aborted. For (c) the body of the answer has to come later than its status.
+- **Where.** `src/fetch.ts:1535` to 1552, `writeTags` in `src/cache.ts:423`, and the `invalidate` branch of `hear`
+  in `src/reactive.ts:953`, which begins a new load whatever runs.
+- **Direction.** An option of a write that patches before its drop runs (see the features below); for a `DELETE`,
+  drop the lists above the path and forget the path itself; for a second drop, join a request that began after
+  the write was answered. **Risks:** the last one is the dangerous one: the tag may stand for a change that the
+  running request has not seen, and joining it would show an old answer as fresh. `docs/invalidation.md` has
+  `stop()` of a query for the first case; a resource has none.
+
+### C-19: an empty body with `responseType: 'json'`
+
+- **What happens.** An empty 200, such as one that was cut off, is `undefined` and no failure. A `resource` then
+  shows `undefined` in place of its `initial`, and a page that reads a list of it falls over. `docs/calls.md` has
+  "an empty JSON body: `undefined`" in its table, so this is **documented**; the harm was not foreseen.
+- **Reproduce.** `createClient({ responseType: 'json' })` and a `fetch` that gives `new Response('')`: `api('/a')`
+  resolves with `undefined`. As the source of a `resource` with `initial: []`, `current` is `undefined`.
+- **Where.** `parseAnswer` in `src/body.ts:48`, 70 and 72.
+- **Direction.** With `responseType: 'json'` given by hand, an empty 200 to a `GET` is a `parse` error; a 204, a
+  205 and a `HEAD` stay `undefined`. Or a resource takes its `initial` for `undefined`. **Risks:** it breaks who
+  has an API that answers a write with an empty 200, so a write is left alone, and it is a **Changed** line.
+
+### U-31: what `useQuery` shows
+
+- **What happens.** (1) The first render beside an answer that is kept and fresh has `loading: true`, and the next
+  one `false`, with no request. (2) With `keepPrevious`, after the answer of the next address came there is one
+  render with nothing. (3) With `keepPrevious`, when the next address fails, the answer of the address before
+  stays beside its error.
+- **Reproduce.** A component that notes `current` and `loading` of each render. (1) `useQuery(api, '/a',
+  { staleTime: 60_000 })`, shown, taken away and shown again. (2) and (3) `useQuery(api, url, { keepPrevious: true })`,
+  from `/a` to `/b`, where `/b` answers, or gives a 500.
+- **Where.** `src/reactive.ts`. (1) `snapshot`, line 1386: `following && !theirs?.fresh`, and `fresh` of
+  `api.known` is not about the `staleTime` of a call. (3) `sync`, line 704, keeps the answer before, and the
+  `catch` of `load` (911) leaves it. (2) was seen in one port and its cause was not looked for.
+- **Direction.** (1) Count an answer as settled while it is younger than the `staleTime` of the call and was not
+  dropped. (3) Let go of an answer of another source when the load fails, and say so in `docs/react.md`, which has
+  "The data stays". **Risks:** (1) must agree with what `load` then does, or `loading` is `false` while a request
+  runs; on a server and while hydrating the HTML has to match; (3) changes what is on screen, so the user decides.
+
+### The smaller ones
+
+- **G-3: a function as `baseURL`.** `createClient` refuses it, and four places make a URL or a text of it first,
+  so its source goes into the path. **Reproduce:** `eventClient(event, { baseURL: (() => '/x') as never })('/a')`
+  sends a request to `/()%20=%3E…/a` (run so); the others are read, not run. **Where:** `requestClient` in
+  `src/next.ts:129`, `eventClient` in `src/sveltekit.ts:34`, the server options of Angular in `src/angular.ts:211`,
+  and `ToriokiProvider` in `src/react.ts:91` (`String(baseURL)`). **Direction:** call `refuseFunction` of
+  `src/fetch.ts:600` in each. **Risks:** none known.
+- **D-26: `retry` of a `POST` that reads.** With `cache: true` and `retry: 2` a 503 is not asked for again unless
+  `methods: ['POST']` is given, and nothing says so. **Reproduce:** `api.post('/search', body, { cache: true, retry: 2 })`
+  against a 503: one request. **Where:** `send` in `src/network.ts:281`, which sees the method and not that the call
+  is a read. **Direction:** count such a `POST` as a read, as `cache: true` says that it is, or warn once in
+  development. **Risks:** a `POST` that is sent twice by mistake, so only where the call itself says that it is a
+  read.
+- **D-66 (rest): `useQuery` cannot be emptied.** A `resource` has `clear()`; of a query, what is on screen stays
+  after a reset until the new answer comes, or for good when that is refused. **Reproduce:** show `/a`, have the
+  server refuse it, `api.invalidate()`: the old data stays beside the error. **Where:** `hear` in
+  `src/reactive.ts:963` keeps it on purpose. **Direction:** `clear()` of a query, or `reset: true` of
+  `api.invalidate`. **Risks:** a plain drop must go on keeping the data, or every refresh flashes.
+- **C-6: a Node test needs a `window` too.** With a `document` alone re-runes counts as in a browser and getby does
+  not, so an action that nothing follows has no `error`; with both, `console.warn` speaks of a server, as
+  `node --test` does not set `NODE_ENV`. **Reproduce:** in Node, define `document` only, and run an action against a
+  403: `error` is `undefined`. **Where:** `inBrowser` and `serverWithPage` in `src/cache.ts:603` and 612.
+  **Direction:** one documented switch for tests, the same for both libraries. **Risks:** on a server by mistake, a
+  client would count as one visitor's and share answers; it must not work in production.
+
+### Intended, or a documented limit
+
+- **D-64, U-33.** The `gcTime` counts from when an answer was stored (`ttlOf`, `src/cache.ts:148`), so `api.peek`
+  gives nothing for an answer that has been on screen for 5 minutes, and a second component beside it begins
+  empty. `docs/limits.md` and `docs/cache.md` say it. To change it is a feature, below.
+- **D-30 (rest).** A write through `family.values()` does not reach a member that the family gave up before.
+  `docs/re-runes.md` says to drop the calls.
+- **D-65 (rest).** Over plain http a `POST` is kept only in the memory of the page, and up to 2,000 characters of
+  body (`docs/cache.md`).
+- **C-10.** `set()` of a resource while it loads drops the load. That is `set()` of re-runes, and is in its plan.
+- **U-1, U-2, U-3, U-12 (rest).** These are missing options and no faults: see the features.
+
+## Features that the ports asked for (2027-01-01, not started)
+
+From the same ports, in order of worth. Already built, and left out: `pages`, `run(input, { throw: true })`,
+`refetchOnReconnect`, a cached `POST` over plain http, `forgetDropped` and tags that are lists. What belongs to
+re-runes is in its `ROADMAP.md`, Phase 13. The user decides on each before it is built.
+
+| # | Ids | Feature | Work | Review |
+|---|---|---|---|---|
+| 1 | D-37, D-49, U-27 | A call that waits while offline, and writes in order | design Fable, xhigh; build Opus, high | Fable, high |
+| 2 | U-32, U-33, D-48, D-64 | A request that may outlive its reader, and a keep time from the last reader | design Fable, high; build Opus, high | Fable, high |
+| 3 | C-7, U-14, U-15, U-17 | Writes that patch without a race, and `reset()` of an action | design Fable, high; build Opus, high | Opus, high |
+| 4 | D-32, D-4, U-11 | `usePages` beside `useQuery` | Opus, high | Fable, medium |
+| 5 | D-6, U-20 | A fetcher of several calls that hears drops by tag | Opus, high | Opus, high |
+| 6 | U-12 | `refetchInterval` for a bound `resource` | Sonnet, high | Opus, medium |
+| 7 | U-1, U-2, U-3 | A base by the call, the browser's cache mode, how a query is written | Sonnet, medium | Opus, medium |
+
+1. **Offline and in order. It needs a design of its own first.** A call that starts offline fails at once.
+   **Without it:** one app left the two writes that save while the user types on TanStack Query, and another held
+   requests in its own `fetch`. **Proposed:** `offline: 'wait'` for a call or an action, and `order: key`, so that
+   writes with the same key are sent one after another. **Risks:** `navigator.onLine` may be wrong; a write that
+   waits may be sent after the user has changed, so signing out has to drop what waits; a write that was sent and
+   whose answer was lost may be sent twice (see `idempotencyKey`); a failure in an ordered line has to say what
+   happens to those behind it; a page that is closed loses what waits, unless it is stored, which is out of scope.
+2. **A request that may outlive its reader.** A request is aborted when its last reader leaves, so a page that is
+   left early and opened again asks twice. And the keep time does not count from the last reader. **Without it:** one
+   app wrote a second, small cache above this one, which then needed fixes of its own. **Proposed:** an option of a
+   query and of `bind` to let a request end, and an answer that something shows is not let go of. **Risks:** an
+   answer for a user who has left must not be stored; memory; a shared client on a server must keep nothing longer
+   than today; the time in a store that tabs share.
+3. **Writes that patch.** An option such as `api.post(url, body, { update: (answer) => … })` that runs before the
+   drop, so that what was patched is not asked for again, and `reset()` of an action, which has `run`, `pending` and
+   `error` today (`src/reactive.ts:1560`). **Without it:** all three apps turned the default drop off and named what
+   is old with each write, and one remembered which error the user had put away. **Risks:** a patch that throws, one
+   for a call that nobody keeps, two writes at once, and an event of the same write from the server (`writeId`).
+   It is the answer to C-7 above, so the two are designed together.
+4. **`usePages`.** `useQuery` takes its call from the render; a list that grows does not, and `keepPrevious` does not
+   reach from one member of a `keyed` family to another. **Without it:** a hook that keeps the list of the key
+   before. **Proposed:** `usePages(api, call, { next, keepPrevious })` in the entry of React. **Risks:** it is
+   `pages` of re-runes written again without it; see first whether `useFactory` with deps, in the plan of re-runes,
+   makes it needless.
+5. **A fetcher that hears drops.** A read that is made of several calls needs a fetcher of its own, which no write
+   reaches. **Without it:** one resource for each call, or a listener that the app wrote. **Proposed:** the tags that
+   the answer depends on, given with the fetcher. **Risks:** a tag that is forgotten is an old answer with no error,
+   and the calls inside are cached too, so a drop must reach both.
+6. **`refetchInterval` of a bound `resource`.** Only `query` has it. **Without it:** a timer that first aborted each
+   slow request, and then asked once for each reader. **Risks:** as for `query`: a hidden page, one request for
+   several readers, an answer slower than the interval. Built here or in `resource` of re-runes, and not in both.
+7. **Small ones of the client.**
+   - `baseURL` by the call (U-1). Today a hook has to build another `Request`, body and all. A function of the path
+     is refused on purpose, so this would take that back. **Risk:** the key and the tags are made of the URL, so
+     they have to be made after it.
+   - The cache mode of the browser apart from the one of getby (U-2): `cache: 'no-cache'` of the client makes each
+     `staleTime` void. Today `fetch: (input, init) => fetch(input, { ...init, cache: 'no-cache' })` does it; to
+     write that in `docs/cache.md` may be enough.
+   - How a query is written (U-3), for an API that wants `a=1,2` and not `a=1&a=2` (`src/fetch.ts:662`). **Risk:** the
+     key of a call is made of it, so a server and a browser have to write it the same way.
+   - An empty body that is refused is C-19 above.
+
+**Not to add:**
+
+- **`api.update(url, change)`.** Few callers, and its use hid a fault (D-64): nothing is changed where nothing is
+  kept. A recipe in `docs/coming-from.md` is enough: `peek`, then `set`, or a drop of that call.
+- **`followKeys`,** the helper of a port that hears drops by key. Feature 5 is the general form.
+- **A bridge to TanStack Query.** It is code of a migration, and goes with it.
