@@ -83,6 +83,20 @@ await api('/dashboard', { cache: { staleTime: 300_000, tags: ['reports'] } })
 await api.invalidate({ tags: ['reports'] }) // both
 ```
 
+A tag may be a list, for names that are below another. A drop of a list takes every answer whose list begins with it:
+
+```ts
+await api('/reports/sales', { cache: { staleTime: 300_000, tags: [['reports', 2026]] } })
+
+await api.invalidate({ tags: [['reports', 2026]] }) // this year
+await api.invalidate({ tags: [['reports']] }) // every year
+```
+
+- A list has texts, numbers and booleans, and `1` is not `'1'`.
+- A text is only itself: `'reports'` and `['reports']` are two names, and a drop of one leaves the other. The same holds for a text that is written like a list, such as `'["reports"]'`.
+- The answer is stored with a name for each list that its own begins with, so a store needs nothing new.
+- An answer that is kept from before its call had the list has none of these names. The next call with the list asks again, and stores it with them.
+
 ## Looking without asking
 
 `peek` gives what is kept, however old, and never makes a request:
@@ -122,6 +136,7 @@ The `tags` of an event are names with the `namespace` of the client in front, wh
 | `torioki:under:https://example.com/api/todos` | this address and what is below it |
 | `torioki:exact:https://example.com/api/todos` | this address alone, with any query |
 | `torioki:tag:todos` | what has `todos` in its `tags` |
+| `torioki:tag:~["todos",7]` | what has the list `['todos', 7]` in its `tags`, or one that begins with it |
 
 The address is a whole one, with its origin. Those of a `set` event are all the names that the stored answer can be dropped by.
 

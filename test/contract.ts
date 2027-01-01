@@ -250,6 +250,55 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('asks again when the network returns, with `refetchOnReconnect`', async () => {
+      const window = new EventTarget()
+      vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+      vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
+      try {
+        const { api, gets } = setup()
+        const view = make().mount<Row>(api, () => '/todos', { refetchOnReconnect: true })
+        await idle(view)
+        window.dispatchEvent(new Event('online'))
+        await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 2 }), { interval: 1 })
+        await idle(view)
+        view.unmount()
+        expect(gets()).toBe(2)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('begins with nothing after a drop that came while nobody read, and with what was not dropped', async () => {
+      const { api } = setup()
+      for (const path of ['/todos', '/users']) {
+        const view = make().mount<Row>(api, () => path)
+        await idle(view)
+        view.unmount()
+      }
+      await api.invalidate('/todos')
+      const todos = make().mount<Row>(api, () => '/todos')
+      const users = make().mount<Row>(api, () => '/users')
+      expect([todos.seen[0]!.current, users.seen[0]!.current]).toEqual([undefined, { at: '/users', n: 2 }])
+      await idle(todos)
+      await idle(users)
+      todos.unmount()
+      users.unmount()
+    })
+
+    it('begins with nothing when it was left before the answer after a drop', async () => {
+      const { api, hold } = setup()
+      const view = make().mount<Row>(api, () => '/todos')
+      await idle(view)
+      const open = hold()
+      await api.invalidate('/todos')
+      view.unmount()
+      open()
+      const next = make().mount<Row>(api, () => '/todos')
+      expect(next.seen[0]!.current).toBeUndefined()
+      await idle(next)
+      next.unmount()
+    })
+
     it('shows `initial` while there is no answer, and asks nothing for a source that is off', async () => {
       const { api, gets } = setup()
       const entry = make()

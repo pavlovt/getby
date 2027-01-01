@@ -680,23 +680,23 @@ describe('`refetchInterval` that is no time', () => {
   })
 })
 
-describe('`refetchOnFocus`', () => {
-  /** A page whose tab can be hidden and shown, and whose network can return. */
-  function page() {
-    const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
-    const window = new EventTarget()
-    vi.stubGlobal('document', document)
-    vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
-    vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
-    return {
-      show(state: 'visible' | 'hidden') {
-        document.visibilityState = state
-        document.dispatchEvent(new Event('visibilitychange'))
-      },
-      online: () => window.dispatchEvent(new Event('online')),
-    }
+/** A page whose tab can be hidden and shown, and whose network can return. */
+function page() {
+  const document = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+  const window = new EventTarget()
+  vi.stubGlobal('document', document)
+  vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+  vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
+  return {
+    show(state: 'visible' | 'hidden') {
+      document.visibilityState = state
+      document.dispatchEvent(new Event('visibilitychange'))
+    },
+    online: () => window.dispatchEvent(new Event('online')),
   }
+}
 
+describe('`refetchOnFocus`', () => {
   it('fetches a stale answer when the tab is shown again or the network returns', async () => {
     const tab = page()
     const { api, query, watch, gets } = setup()
@@ -733,6 +733,39 @@ describe('`refetchOnFocus`', () => {
     await tick()
     await fresh.idle()
     expect(gets()).toBe(2)
+  })
+})
+
+describe('`refetchOnReconnect`', () => {
+  it('fetches a stale answer when the network returns, and not when the tab is shown', async () => {
+    const tab = page()
+    const { api, query, watch, gets } = setup()
+    const view = watch(query<Row>(api, () => '/todos', { refetchOnReconnect: true }))
+    await view.idle()
+    tab.show('hidden')
+    tab.show('visible')
+    await tick()
+    expect(gets()).toBe(1)
+    tab.online()
+    expect((await view.idle()).current).toEqual({ at: '/todos', n: 2 })
+    view.stop()
+    tab.online()
+    await tick()
+    expect(gets()).toBe(2)
+  })
+
+  it('leaves a fresh answer, and does not take it from `refetchOnFocus`', async () => {
+    const tab = page()
+    const { api, query, watch, gets } = setup()
+    const fresh = watch(query<Row>(api, () => '/todos', { refetchOnReconnect: true, staleTime: 60_000 }))
+    await fresh.idle()
+    tab.online()
+    await tick()
+    expect(gets()).toBe(1)
+    const both = watch(query<Row>(api, () => '/users', { refetchOnFocus: true, refetchOnReconnect: false }))
+    await both.idle()
+    tab.online()
+    expect((await both.idle()).current).toEqual({ at: '/users', n: 3 })
   })
 })
 

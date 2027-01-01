@@ -31,6 +31,7 @@ const SERVER = typeof document === 'undefined'
 export type {
   Action,
   Bind,
+  BindOptions,
   Bound,
   BoundAction,
   BoundQuery,

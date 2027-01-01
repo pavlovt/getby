@@ -3,10 +3,10 @@
  * re-runes, with torioki under it. Each entry gives its own state and its own way to read in an effect.
  */
 import { bindResource } from '@re-runes/core/reactivity'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type Client, createClient } from '../../src/index.js'
 import { createResource } from '../../src/re-runes/resource.js'
-import type { ResourceCall } from '../../src/reactive.js'
+import type { BindOptions, ResourceCall } from '../../src/reactive.js'
 
 interface Todo {
   id: number
@@ -123,7 +123,11 @@ function asked(api: Client, options?: object, paged = false) {
   return { client, send: (call: ResourceCall) => client.send(call, { signal }) }
 }
 
-export function resourceContract(name: string, bind: (api: Client) => { resource: unknown }, tools: Tools) {
+export function resourceContract(
+  name: string,
+  bind: (api: Client, options?: BindOptions) => { resource: unknown },
+  tools: Tools,
+) {
   const { state, watch, settle, forEver = false } = tools
   const make = () => {
     const made = site()
@@ -776,6 +780,178 @@ export function resourceContract(name: string, bind: (api: Client) => { resource
         todos.set([...(await api.peek<Todo[]>('/todos', { cache }))!.data])
         expect([titles((await read()).current), gets()]).toEqual([['one', 'two'], 3])
       })
+    })
+
+    describe('with `forgetDropped`', () => {
+      const forgetful = (given: object = {}) => {
+        const made = site()
+        const options = { resource: { forgetDropped: true } }
+        const resource = bind(made.api, options).resource as Resource
+        const path = state<string>('/todos')
+        const shown = resource<unknown>(() => path.get(), given)
+        /** Reads each of the paths, one after another, and leaves. */
+        const visit = async (...paths: string[]) => {
+          for (const one of paths) {
+            path.set(one)
+            const stop = watch(() => void shown.current)
+            await settle()
+            stop()
+            await settle()
+          }
+        }
+        /** What a reader that comes now begins with. */
+        const at = (one: string) => {
+          path.set(one)
+          return shown.current
+        }
+        return { ...made, resource, path, shown, visit, at }
+      }
+
+      it.skipIf(forEver)('forgets what was dropped while nobody read it, and nothing else', async () => {
+        const { api, shown, visit, at, gets } = forgetful({ initial: 'none' })
+        await visit('/todos', '/other')
+        const other = at('/other')
+        expect([titles(at('/todos') as Todo[]), other]).toEqual([['one', 'two'], { other: 2 }])
+        await api.invalidate('/elsewhere')
+        expect(titles(at('/todos') as Todo[])).toEqual(['one', 'two'])
+        await api.post('/todos', { title: 'three' })
+        expect([at('/other'), at('/todos'), shown.loading]).toEqual([other, 'none', true])
+        await visit('/todos')
+        expect([titles(at('/todos') as Todo[]), gets()]).toEqual([['one', 'two', 'three'], 2])
+      })
+
+      it.skipIf(forEver)('keeps what was written after a drop when another address is dropped', async () => {
+        const { api, shown, visit, at } = forgetful({ initial: 'none' })
+        await visit('/todos', '/other')
+        await api.post('/todos', { title: 'three' })
+        at('/other')
+        const mine = [{ id: 9, title: 'mine' }]
+        shown.set(mine, { for: '/todos' })
+        await api.invalidate('/elsewhere')
+        expect(titles(at('/todos') as Todo[])).toEqual(['mine'])
+        await api.invalidate('/todos')
+        expect(at('/todos')).toBe('none')
+      })
+
+      it.skipIf(forEver)('has the answers from before without the option', async () => {
+        const { api, resource } = make()
+        const todos = resource<Todo[]>(() => '/todos')
+        const stop = watch(() => void todos.current)
+        await settle()
+        stop()
+        await settle()
+        await api.invalidate('/todos')
+        expect(titles(todos.current)).toEqual(['one', 'two'])
+      })
+
+      it.skipIf(forEver)('forgets what was dropped and not answered when its reader left', async () => {
+        const { api, state: server, path, shown, at } = forgetful()
+        const stop = watch(() => void shown.current)
+        await settle()
+        path.set('/other')
+        await settle()
+        path.set('/todos')
+        await settle()
+        let open = () => {}
+        server.gate = new Promise((resolve) => {
+          open = resolve
+        })
+        await api.invalidate('/todos')
+        await settle()
+        // While it is read the old answer stays.
+        expect(titles(shown.current as Todo[])).toEqual(['one', 'two'])
+        stop()
+        await settle()
+        open()
+        expect([at('/todos'), at('/other')]).toEqual([undefined, { other: 2 }])
+      })
+
+      it.skipIf(forEver)('keeps what was answered after a drop, when its reader leaves', async () => {
+        const { api, shown, at } = forgetful()
+        const stop = watch(() => void shown.current)
+        await settle()
+        await api.post('/todos', { title: 'three' })
+        await settle()
+        stop()
+        await settle()
+        await api.invalidate('/elsewhere')
+        expect(titles(at('/todos') as Todo[])).toEqual(['one', 'two', 'three'])
+      })
+
+      it.skipIf(forEver)('has what `api.set` stored after the drop', async () => {
+        const { api, visit, at } = forgetful()
+        await visit('/other', '/todos')
+        await api.set('/other', { other: 'written' })
+        await api.invalidate('/todos')
+        expect([at('/other'), at('/todos')]).toEqual([{ other: 'written' }, undefined])
+      })
+
+      it('forgets the answer of a server, and what was written by hand, that nothing has read', async () => {
+        const { api, resource } = forgetful()
+        const hydrate = { key: '"/todos"', data: [{ id: 1, title: 'server', done: false }] }
+        const given = resource<Todo[]>(() => '/todos', { hydrate })
+        const mine = resource<Todo[]>(() => '/todos')
+        mine.set([{ id: 1, title: 'mine', done: false }])
+        // In Vue and Angular the first read would have it followed for ever.
+        if (!forEver) expect([titles(given.current), titles(mine.current)]).toEqual([['server'], ['mine']])
+        await api.invalidate('/todos')
+        expect([given.current, mine.current]).toEqual([undefined, undefined])
+      })
+
+      it('gives the answer to who called `load()` while it was dropped', async () => {
+        const { api, state: server, resource } = forgetful()
+        const todos = resource<Todo[]>(() => '/todos')
+        let open = () => {}
+        server.gate = new Promise((resolve) => {
+          open = resolve
+        })
+        const loaded = todos.load()
+        await settle()
+        await api.invalidate('/todos')
+        open()
+        expect(titles(await loaded)).toEqual(['one', 'two'])
+      })
+    })
+
+    it('asks again when the network returns, with `refetchOnReconnect`', async () => {
+      const window = new EventTarget()
+      vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+      vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
+      try {
+        const { api, gets, state: server } = site()
+        const { resource } = bind(api, { resource: { refetchOnReconnect: true } }) as { resource: Resource }
+        const todos = resource<Todo[]>(() => '/todos')
+        const fresh = resource<unknown>(() => '/other', { staleTime: 60_000 })
+        const kept = resource<unknown>(() => ({
+          url: '/other',
+          query: { a: 1 },
+          cache: { staleTime: 60_000 },
+        }))
+        const stop = watch(() => void [todos.current, fresh.current, kept.current])
+        await settle()
+        const online = async () => {
+          window.dispatchEvent(new Event('online'))
+          await settle()
+        }
+        expect([gets(), gets('/other')]).toEqual([1, 2])
+        await online()
+        expect([gets(), gets('/other')]).toEqual([2, 2])
+        // What failed while there was no network is asked for, however fresh the answer before it is.
+        server.fails = true
+        await fresh.refetch()
+        expect(fresh.error).toBeDefined()
+        server.fails = false
+        await online()
+        expect(fresh.error).toBeUndefined()
+        stop()
+        await settle()
+        if (forEver) return
+        const before = gets()
+        await online()
+        expect(gets()).toBe(before)
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     it('fetches nothing while its source is idle', async () => {

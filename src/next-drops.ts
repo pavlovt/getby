@@ -2,7 +2,7 @@
  * What the writes of a server action dropped, as the text of a cookie. No entry exports this file:
  * `torioki/next` writes it and `torioki/next/client` reads it, both of one version.
  */
-import type { Invalidation } from './cache.js'
+import type { Invalidation, Tag } from './cache.js'
 
 /** What the name of such a cookie begins with. After it: an id, another for each action. */
 export const COOKIE = 'torioki-drops-'
@@ -51,18 +51,29 @@ export function written(names: ReadonlySet<string>, others: readonly string[] = 
   return encodeURIComponent(text).length > LONGEST || sum > MOST ? ALL : text
 }
 
+/** The tag of a name that `nameOfTag` of `cache.ts` made. Throws for a list that is none. */
+function tagOf(name: string): Tag {
+  if (!name.startsWith('~[')) return name.replace(/^~(?=~+\[)/, '')
+  const list = JSON.parse(name.slice(1))
+  if (list.length === 0) throw new TypeError('An empty list.')
+  return list
+}
+
 /** What `invalidate` takes for such a text: `'all'`, a list, or nothing for what is not one. */
 export function read(text: string, home: string): 'all' | Invalidation[] | undefined {
   if (text === ALL) return 'all'
   let names: unknown
+  const tags = new Map<string, Tag>()
   try {
     names = JSON.parse(text)
+    if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) return undefined
+    for (const name of names) if (name.startsWith('#')) tags.set(name, tagOf(name.slice(1)))
   } catch {
     return undefined
   }
-  if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) return undefined
-  return names.map((name: string): Invalidation => {
-    if (name.startsWith('#')) return { tags: [name.slice(1)] }
+  return (names as string[]).map((name): Invalidation => {
+    const tag = tags.get(name)
+    if (tag !== undefined) return { tags: [tag] }
     // Joined to the origin as text: `//host/x` is a path here too.
     return name.startsWith('=') ? { exact: new URL(home + name.slice(1)) } : new URL(home + name)
   })

@@ -46,11 +46,11 @@ const todos = createQuery(() => ({
 const todos = query(api, () => ({ url: '/todos', query: { status: filter.status } }))
 ```
 
-- **There are no query keys.** The method and the URL are the key.
+- **There are no query keys.** The method and the URL are the key. Where a write names keys from the top, as `['todos']` for `['todos', 7]`, a [list in `tags`](invalidation.md#tags) does the same.
 - **There is no `useMutation`.** Call `api.post`, and the queries at that path load again. When a write changes another path, name it in [`invalidates`](invalidation.md#what-a-write-drops).
 - **There is no provider in the browser.** The client is a value that you import. React that renders on a server has [`<ToriokiProvider>`](react.md#on-a-server).
 - **`gcTime` counts from when an answer was stored**, not from when it was last used, because a store such as Redis only knows a lifetime from the write.
 - `placeholderData: keepPreviousData` is `keepPrevious: true`.
-- `refetchOnWindowFocus` is on by default there. `refetchOnFocus` is off by default here.
+- `refetchOnWindowFocus` is on by default there. `refetchOnFocus` is off by default here. So is `refetchOnReconnect`, which is the same as there.
 
 `refetchInterval` and `select` are the same. A mutation with an optimistic update is `action()` around `change(value, write)` of a query. To keep answers across a reload there is [`indexedDBStore()`](browser.md#a-store-that-survives-a-reload). TanStack Query has infinite queries and devtools. torioki has [`pages`](re-runes.md#a-list-that-grows-pages) for a list that grows, in the rune files of re-runes only, and no devtools. If you need them, stay with it. For server rendering there are [`torioki/sveltekit`](sveltekit.md), [`<Hydrate>` of React](react.md#on-a-server), [`torioki/next`](next.md), and [`dehydrate()` and `hydrate()`](server-rendering.md) for anything else.

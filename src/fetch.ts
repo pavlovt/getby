@@ -3,6 +3,7 @@ import {
   type CacheInfo,
   type CacheOptions,
   type CacheSetting,
+  clearBody,
   credentialsOf,
   dropTags,
   type Entry,
@@ -28,6 +29,7 @@ import {
   sameVaried,
   serverWithPage,
   storable,
+  tagNames,
   tagsOf,
   ttlOf,
   uncovered,
@@ -448,7 +450,13 @@ interface Resolved {
   layers: { hooks: number; credentials: RequestCredentials | undefined }[]
   /** The layer that says whose the answer is, with its `scope` or its `key`, and the one that gave the `fetch`. */
   said: { scope: number; key: number; fetch: number }
-  cache: { on: boolean; mode: RequestCache | undefined; options: CacheOptions; explicit: boolean }
+  cache: {
+    on: boolean
+    mode: RequestCache | undefined
+    /** With the names of `tags` as an entry has them. */
+    options: Omit<CacheOptions, 'tags'> & { tags?: readonly string[] | undefined }
+    explicit: boolean
+  }
   /** See `JOINS`. */
   joins: boolean
 }
@@ -539,7 +547,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
         // `shared` can only be made true: `false` would turn the safety rule off.
         else if (name === 'vary' || name === 'tags') {
           // Joined with those of the layers before: a call cannot take a header out of the key.
-          cache.options[name] = joinNames(cache.options[name], value as readonly string[] | undefined)
+          const names = name === 'tags' ? tagNames(setting.tags) : setting.vary
+          cache.options[name] = joinNames(cache.options[name], names)
         } else if (value !== undefined && !(name === 'shared' && !value)) {
           ;(cache.options as Record<string, unknown>)[name] = value
         }
@@ -926,8 +935,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
 
     let hash: string | undefined
-    if (!read && body.text !== undefined) {
-      hash = await hashBody(`${request.headers.get('content-type') ?? ''}\n${body.text}`)
+    // A `key` of the app's own stands in place of the body.
+    if (!read && body.text !== undefined && !cache.key) {
+      const text = `${request.headers.get('content-type') ?? ''}\n${body.text}`
+      hash = (await hashBody(text)) ?? clearBody(text, family.own && !family.shared && cache.shared !== true)
       if (hash === undefined) return undefined
     }
     // The answer to another account than the first client's, or to nobody, is kept under a key of its

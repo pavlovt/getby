@@ -7,7 +7,7 @@ import { type Client, changesOf, listenTo, sharedBetweenVisitors, taken } from '
 import { type ClientEvent, touches } from '../events.js'
 import type { Whereabouts } from '../fetch.js'
 import { identityOf, sameData } from '../identity.js'
-import { cacheOf, type QueryCall, type ResourceCall } from '../reactive.js'
+import { type BindOptions, cacheOf, type QueryCall, type ResourceCall } from '../reactive.js'
 
 /** What `bindResource` and `bindPages` of re-runes take: how a call is sent, and what says that an answer is old. */
 interface ResourceClient {
@@ -24,6 +24,8 @@ interface Bindable {
   load(): Promise<unknown>
   refetch(): Promise<void>
   invalidate(): Promise<void>
+  clear(): void
+  readonly loading: boolean
   update(change: (value: never) => unknown, options?: { for: never }): void
   dehydrate(): { key: string; data: unknown } | undefined
 }
@@ -34,10 +36,25 @@ interface Options {
   hydrate?: { key: string }
   next?(last: unknown, first: ResourceCall, pages: readonly unknown[]): ResourceCall | undefined
   all?: boolean
+  staleTime?: number
+  refetchOnFocus?: boolean
 }
 
-/** Where a call is kept, and the call. `dropped`: when a drop was noticed that came while nobody listened. */
-type Place = Whereabouts & { call: ResourceCall; dropped?: number }
+/**
+ * Where a call is kept, and the call. `dropped`: when a drop was noticed that came while nobody listened.
+ * `at`: when its answer came.
+ */
+type Place = Whereabouts & { call: ResourceCall; dropped?: number; at?: number }
+
+/**
+ * Of a resource that forgets what was dropped: a call whose answer it may keep. `drops`: how many named it
+ * since its answer came. No `tags`: where it is kept is not known, and any drop may be of it.
+ */
+interface Held {
+  call: ResourceCall
+  tags?: readonly string[]
+  drops: number
+}
 
 /** How many calls of one resource are known by where they are kept. Past it, any drop makes all old. */
 const PLACES = 200
@@ -63,7 +80,7 @@ type Stored = Extract<ClientEvent, { type: 'set' }>
  * weakly: a resource that the app has let go of is not kept for this.
  */
 interface Unread {
-  takers: Set<WeakRef<(event: Stored) => void>>
+  takers: Set<WeakRef<(event: ClientEvent) => void>>
   /** Ends the one subscription that they share. */
   off?: (() => void) | undefined
 }
@@ -74,7 +91,7 @@ const tell = (all: Unread) => (event: ClientEvent) => {
   for (const ref of [...all.takers]) {
     const take = ref.deref()
     if (!take) all.takers.delete(ref)
-    else if (event.type === 'set') take(event)
+    else take(event)
   }
   if (all.takers.size) return
   all.off?.()
@@ -119,10 +136,10 @@ export function createResource<Bound extends (source: () => any, options: any) =
   server: boolean,
   /** Whether the answer is a list of pages. */
   paged = false,
-): (api: Client) => Bound {
+): (api: Client, binding?: BindOptions['resource']) => Bound {
   /** Whether this re-runes asks `isOld`: each answer is then old by its own call. Before, a missed drop made all old. */
   let asks = false
-  return (api) => {
+  return (api, { forgetDropped = false, refetchOnReconnect = false } = {}) => {
     const marks = written.get(api) ?? new Map<string, Mark>()
     written.set(api, marks)
     const mark = (call: ResourceCall, value?: Mark['value']) => {
@@ -184,6 +201,79 @@ export function createResource<Bound extends (source: () => any, options: any) =
       /** The signals of such requests: a list sends a call for each of its pages with the same one. */
       const anew = new WeakSet<AbortSignal>()
 
+      /** With `forgetDropped`: the calls whose answers may be kept, by name. Unlike `places`, a drop leaves them. */
+      const held = forgetDropped && !server ? new Map<string, Held>() : undefined
+      /** Where those were that it has forgotten, for an answer that is written by hand after that. */
+      const gone = new Map<string, readonly string[]>()
+      /** There were too many of them, so a drop may be of one that is not known. */
+      let spilled = false
+      /** A drop came then: it may be of any of them. */
+      let doubt = false
+      /** The signals of the requests that run. One that a `load()` waits for goes on while nothing reads. */
+      const inFlight = new Set<AbortSignal>()
+      const hold = (call: ResourceCall, tags?: readonly string[]): Held | undefined => {
+        if (!held) return undefined
+        const name = nameOf(call)
+        const known = tags ?? gone.get(name)
+        gone.delete(name)
+        const one: Held = { call, drops: held.get(name)?.drops ?? 0, ...(known && { tags: known }) }
+        held.delete(name)
+        held.set(name, one)
+        if (held.size > PLACES) {
+          held.delete(held.keys().next().value!)
+          spilled = true
+        }
+        return one
+      }
+      if (held && options?.hydrate) hold(JSON.parse(options.hydrate.key))
+
+      /** Notes which answers a drop names. Not those that were asked for again after the same change. */
+      const lose = ({ tags, except }: Extract<ClientEvent, { type: 'invalidate' }>) => {
+        doubt ||= spilled
+        for (const one of held?.values() ?? []) {
+          if (!one.tags || (touches(one.tags, tags) && !(except && touches(one.tags, except)))) one.drops++
+        }
+      }
+
+      /**
+       * Forgets what was dropped and not answered since. re-runes drops all that it keeps or nothing, so
+       * the others are given back, as old: when they came is not known to it any more.
+       */
+      const forget = () => {
+        // To forget ends what runs: after it, then.
+        if (!held || followed || [...inFlight].some((signal) => !signal.aborted)) return
+        if (!doubt && ![...held.values()].some((one) => one.drops)) return
+        const stays = (call: ResourceCall) => held.get(nameOf(call))?.drops === 0
+        const kept: [call: ResourceCall, value: unknown][] = []
+        for (const { call } of doubt ? [] : [...held.values()]) {
+          put.update(
+            (value) => {
+              try {
+                // A list goes with any of its pages.
+                const calls = next && Array.isArray(value) ? callsOf(value, call, next) : [call]
+                if (calls.every(stays)) kept.push([call, value])
+              } catch (error) {
+                // A `next` that throws: of what the list is made is not known.
+                console.error(error)
+              }
+              return value
+            },
+            { for: call as never },
+          )
+        }
+        made.clear()
+        spilled = false
+        doubt = false
+        for (const [name, one] of held) {
+          if (!one.drops) continue
+          held.delete(name)
+          if (gone.size >= PLACES) gone.clear()
+          if (one.tags) gone.set(name, one.tags)
+        }
+        for (const [call, value] of kept) put.set(value as never, { for: call as never })
+        void invalidate()
+      }
+
       /** Whether a drop that came while nothing listened was of what is kept there. In doubt it was. */
       const wasDropped = ({ tags }: Whereabouts) => {
         if (followed || api.drops() === seen) return false
@@ -211,6 +301,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
             for (const [at, where] of found.entries()) {
               const call = calls[at]!
               places.set(JSON.stringify(call), { ...where, call })
+              hold(call, where.tags)
             }
           }
           brought = false
@@ -241,7 +332,13 @@ export function createResource<Bound extends (source: () => any, options: any) =
       }
 
       /** Takes an answer that another call, a query or `api.set` stored for a call whose answer is kept here. */
-      const take = (event: Stored): void => {
+      const take = (event: ClientEvent): void => {
+        if (event.type !== 'set') {
+          // Nothing reads the resource: who reads it next finds by itself that a drop was missed.
+          lose(event)
+          forget()
+          return
+        }
         // `api.set` waits for it: a drop right after it would have the place forgotten.
         taken(event.entry, placing ? placing.then(() => keep(event)) : keep(event))
       }
@@ -255,8 +352,12 @@ export function createResource<Bound extends (source: () => any, options: any) =
         }
         for (const [name, { key, call }] of places) {
           if (key !== event.key) continue
+          const holds = held?.get(nameOf(call))
+          const before = holds?.drops
           const shows = (value: unknown) => {
             if (places.get(name)?.key !== key) return
+            // It is newer than the drops before it.
+            if (holds && holds.drops === before) holds.drops = 0
             if (next) return turn(call, value, next)
             const now = followed ? showing() : undefined
             // The one that is shown is as fresh as an answer now. Another one is changed only where it
@@ -285,44 +386,79 @@ export function createResource<Bound extends (source: () => any, options: any) =
         await Promise.all(reads)
       }
       const taker = new WeakRef(take)
+      /** From here on nothing reads the resource: it hears with the others. */
+      const rest = () => {
+        const others = unread.get(api) ?? { takers: new Set() }
+        unread.set(api, others)
+        others.takers.add(taker)
+        others.off ??= listenTo(api, tell(others))
+      }
+
+      /** With `refetchOnReconnect`: asks for what is shown, unless it is fresh or on its way. */
+      const reconnected = (shown: () => ResourceCall | undefined) => {
+        const call = shown()
+        if (call === undefined || made.loading) return
+        const age = Date.now() - (places.get(JSON.stringify(call))?.at ?? 0)
+        // Not as `refetch()` of the app: torioki's cache may still have a fresh answer.
+        if (made.error !== undefined || age >= (options?.staleTime ?? 0)) void refetch()
+      }
+
+      /** Sends a call, and notes where its answer is kept. */
+      const ask = async (call: ResourceCall, signal: AbortSignal): Promise<unknown> => {
+        const { url, ...rest } = ready(call)
+        const where = await api.where(url, rest)
+        if (places.size >= PLACES) {
+          places.clear()
+          lost = true
+        }
+        const place: Place = { ...where, call }
+        places.set(JSON.stringify(call), place)
+        const holds = hold(call, where.tags)
+        const before = holds?.drops
+        const { key } = where
+        const own: { newest?: Entry } = {}
+        if (key !== undefined) asking.set(key, (asking.get(key) ?? new Set()).add(own))
+        // An answer written by hand ends the request for re-runes, and not for torioki: others may wait
+        // for the same one, and would ask again, with an answer that undoes the write.
+        const sending = new AbortController()
+        const abort = () => {
+          if (!own.newest) sending.abort(signal.reason)
+        }
+        if (signal.aborted) abort()
+        signal.addEventListener('abort', abort)
+        try {
+          const made = marks.get(nameOf(call))
+          // A call that is not cached is sent as it is: the mode alone would have a `POST` cached.
+          const reload = key !== undefined && (anew.has(signal) || (await outdated(call)))
+          const sent = reload ? { url, ...rest, cache: cacheOf(rest.cache, {}, true) } : ready(call)
+          // A read drops nothing, also one that is a POST.
+          const answer = await api.send(sent, { signal: sending.signal, invalidates: false })
+          if (reload && marks.get(nameOf(call)) === made) marks.delete(nameOf(call))
+          place.at = Date.now()
+          // Not one that re-runes has given up, nor one that a drop came after.
+          if (holds && !signal.aborted && holds.drops === before) holds.drops = 0
+          return own.newest ? await api.read(own.newest, ready(call)).catch(() => answer) : answer
+        } finally {
+          signal.removeEventListener('abort', abort)
+          if (key !== undefined) {
+            const running = asking.get(key)!
+            running.delete(own)
+            if (!running.size) asking.delete(key)
+          }
+        }
+      }
 
       const client: ResourceClient = {
         async send(call, { signal }) {
           if (refetching) anew.add(signal)
-          const { url, ...rest } = ready(call)
-          const where = await api.where(url, rest)
-          if (places.size >= PLACES) {
-            places.clear()
-            lost = true
-          }
-          places.set(JSON.stringify(call), { ...where, call })
-          const { key } = where
-          const own: { newest?: Entry } = {}
-          if (key !== undefined) asking.set(key, (asking.get(key) ?? new Set()).add(own))
-          // An answer written by hand ends the request for re-runes, and not for torioki: others may wait
-          // for the same one, and would ask again, with an answer that undoes the write.
-          const sending = new AbortController()
-          const abort = () => {
-            if (!own.newest) sending.abort(signal.reason)
-          }
-          if (signal.aborted) abort()
-          signal.addEventListener('abort', abort)
+          if (!held) return ask(call, signal)
+          inFlight.add(signal)
           try {
-            const made = marks.get(nameOf(call))
-            // A call that is not cached is sent as it is: the mode alone would have a `POST` cached.
-            const reload = key !== undefined && (anew.has(signal) || (await outdated(call)))
-            const sent = reload ? { url, ...rest, cache: cacheOf(rest.cache, {}, true) } : ready(call)
-            // A read drops nothing, also one that is a POST.
-            const answer = await api.send(sent, { signal: sending.signal, invalidates: false })
-            if (reload && marks.get(nameOf(call)) === made) marks.delete(nameOf(call))
-            return own.newest ? await api.read(own.newest, ready(call)).catch(() => answer) : answer
+            return await ask(call, signal)
           } finally {
-            signal.removeEventListener('abort', abort)
-            if (key !== undefined) {
-              const running = asking.get(key)!
-              running.delete(own)
-              if (!running.size) asking.delete(key)
-            }
+            inFlight.delete(signal)
+            // Once who waits for it has the answer.
+            if (!followed) setTimeout(forget)
           }
         },
         isOld(call, at) {
@@ -367,6 +503,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
           if (kept && kept.key === options?.hydrate?.key) placing ??= place(first!, kept.data)
           const hear = (event: ClientEvent) => {
             if (event.type === 'set') return take(event)
+            lose(event)
             seen = api.drops()
             // What a write of this client and its event both speak of was asked for at the first
             // of the two, unless that failed.
@@ -376,21 +513,28 @@ export function createResource<Bound extends (source: () => any, options: any) =
             if (lost || brought || [...places.values()].some(dropped)) all()
           }
           const off = api.subscribe(hear)
+          const online = () => reconnected(shown)
+          // `refetchOnFocus` of re-runes listens for it too.
+          const listens = refetchOnReconnect && !options?.refetchOnFocus
+          if (listens) globalThis.addEventListener?.('online', online)
           return () => {
+            if (listens) globalThis.removeEventListener?.('online', online)
             followed = false
             off()
             seen = api.drops()
             heard = changesOf(api).count
-            const others = unread.get(api) ?? { takers: new Set() }
-            unread.set(api, others)
-            others.takers.add(taker)
-            others.off ??= listenTo(api, tell(others))
+            rest()
+            // What was dropped while it was read, and left before the new answer. After a `load()` that
+            // ends here has given its own.
+            if (held) queueMicrotask(forget)
           }
         },
       }
 
       made = bindResource(client)(source, options)
       put = { set: made.set.bind(made), update: made.update.bind(made) }
+      const refetch = made.refetch.bind(made)
+      const invalidate = made.invalidate.bind(made)
       // The client may serve many visitors, and a resource of a module would keep one visitor's
       // answer for the next. So nothing that it keeps is shown there, whatever is called on it:
       // `current` is `initial`, there is no `error` and nothing to hand to the page, and `load()`
@@ -444,16 +588,22 @@ export function createResource<Bound extends (source: () => any, options: any) =
           },
         })
       }
-      const refetch = made.refetch.bind(made)
-      const invalidate = made.invalidate.bind(made)
+      // Also before its first reader: it may have an answer of the server, or one written by hand.
+      if (held) rest()
       /** Notes what a write by hand changed, for the call that it names or the one that is shown. */
       const note = (call: ResourceCall | undefined, before: unknown, after: unknown) => {
         const shown = call === undefined ? made.dehydrate()?.key : undefined
         const first = shown === undefined ? call : (JSON.parse(shown) as ResourceCall)
         if (!first) return
-        if (!next || !Array.isArray(after)) return mark(first, { is: after })
+        const wrote = (call: ResourceCall, value: Mark['value']) => {
+          mark(call, value)
+          const one = held?.get(nameOf(call)) ?? hold(call)
+          // `update()` changes a part, and what it changes stays as old as it was.
+          if (one && before === undefined) one.drops = 0
+        }
+        if (!next || !Array.isArray(after)) return wrote(first, { is: after })
         for (const [at, page] of callsOf(after, first, next).entries()) {
-          if (!Array.isArray(before) || before[at] !== after[at]) mark(page, { is: after[at] })
+          if (!Array.isArray(before) || before[at] !== after[at]) wrote(page, { is: after[at] })
         }
       }
       const own: Pick<Bindable, 'set' | 'update' | 'refetch' | 'invalidate'> = {

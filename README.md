@@ -158,7 +158,7 @@ with `url` and the options of a call, or `null`, `undefined` or `false` for "do 
 - `refetch()`, `invalidate()` and `set(value)` do what they say. `invalidate()` drops the path with any query.
 - A query that is made later shows a known answer at its first read. For a page that a server renders,
   `api.dehydrate()` and `api.hydrate()` hand the answers to the browser.
-- Options: `initial`, `keepPrevious`, `refetchOnFocus`, `refetchInterval`, `select`, `max` (50 kept answers), and
+- Options: `initial`, `keepPrevious`, `refetchOnFocus`, `refetchOnReconnect`, `refetchInterval`, `select`, `max` (50 kept answers), and
   the cache options.
 - `change(value, write)` shows a value while the write runs, and `action(api, write)` gives a form its `pending`
   and `error`.
@@ -322,20 +322,20 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `getby.js` | 17 kB |
+| `getby.js` | 17.2 kB |
 | `getby.js/reactive` | 7.1 kB |
 | `getby.js/browser` | 4.2 kB |
 | `getby.js/svelte` | 6.7 kB |
 | `getby.js/re-runes` | 0.3 kB |
-| `getby.js/re-runes/react` | 9 kB |
-| `getby.js/re-runes/vue` | 9 kB |
-| `getby.js/re-runes/angular` | 9 kB |
-| `getby.js/sveltekit` | 16.6 kB |
+| `getby.js/re-runes/react` | 9.7 kB |
+| `getby.js/re-runes/vue` | 9.6 kB |
+| `getby.js/re-runes/angular` | 9.6 kB |
+| `getby.js/sveltekit` | 16.9 kB |
 | `getby.js/react` | 7.8 kB |
 | `getby.js/vue` | 8.1 kB |
 | `getby.js/angular` | 8.6 kB |
-| `getby.js/next` | 17.4 kB |
-| `getby.js/next/client` | 0.6 kB |
+| `getby.js/next` | 17.6 kB |
+| `getby.js/next/client` | 0.7 kB |
 | `getby.js/nuxt/runtime` | 1.6 kB |
 | `getby.js/openapi` | 1.4 kB |
 <!-- /sizes -->

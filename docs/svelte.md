@@ -100,6 +100,7 @@ const mayAct = () => version.current !== undefined && !version.loading && !versi
 | `initial` | `undefined` | What `current` is while there is no answer. |
 | `keepPrevious` | `false` | While another page or filter loads, show the one before. |
 | `refetchOnFocus` | `false` | Fetch a stale answer again when the tab is shown or the network returns. |
+| `refetchOnReconnect` | `false` | Fetch a stale answer again when the network returns, and not when the tab is shown. `refetchOnFocus` does both. |
 | `refetchInterval` | none | Ask again this many milliseconds after the last answer. |
 | `select` | none | Give `current` a part of the answer, or something made of it. |
 | `max` | `50` | How many answers the query remembers by itself, for as long as the cache keeps them. The client remembers them for every query too. An answer that is not cached is not remembered. |

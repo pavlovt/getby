@@ -47,7 +47,7 @@ They go in `cache`, on the client or on a call. The call's option is used in pla
 | `gcTime` | `300_000` | For how long an answer is kept after it was stored. |
 | `staleWhileRevalidate` | `false` | Give a stale answer at once, and fetch behind it. |
 | `staleIfError` | `false` | Give a stale answer when the request fails. |
-| `tags` | none | Names for [`api.invalidate({ tags })`](invalidation.md#tags). |
+| `tags` | none | Names for [`api.invalidate({ tags })`](invalidation.md#tags), as texts or lists. |
 | `vary` | none | Header names whose values are part of the key, such as `accept-language`. |
 | `mode` | none | One of `fetch`'s strings (`'no-store'`, `'reload'`, `'no-cache'`, `'force-cache'`, `'only-if-cached'`), for a call that needs it together with other options. |
 | `scope` | none | Whose data this is. See [Caching on a server](server.md). |
@@ -184,3 +184,11 @@ A `POST` is a write unless the call says otherwise. For a search that is sent as
 ```ts
 const found = await api.post<User[]>('/users/search', { name: 'Ada' }, { cache: { staleTime: 30_000 } })
 ```
+
+The key has a SHA-256 of the body. On a page that is not served securely (`http:` and not `localhost`) the browser has none, and the key has the body itself, as text:
+
+- Only in the memory of the page. With a `store` that you gave, also a `memoryStore()`, on a server, and with `shared: true`, such a call is not cached there.
+- Only up to 2,000 characters, with the content type. A longer one is not cached.
+- torioki does not write the key to a store, another tab, the HTML or the console. It is in what `api.keyOf` gives, in the `key` of `api.where`, `api.peek` and a `set` event, and in `cacheInfo(response).place.key`, though: do not log or send that key when a body may hold a password.
+
+A `key` of your own stands in place of the body, so a call that has one needs no SHA-256, with any store.

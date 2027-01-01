@@ -184,11 +184,33 @@ It is a resource in every way: `current`, `loading`, `error`, `set()`, `update()
 - **An answer that is stored is shown.** What `api.set('/todos', next)`, a query or another call stores for a call that a resource shows, the resource shows too, with no request. So it is for a call whose answer it keeps and does not show now, and for a resource that nothing reads: its next reader begins with what was stored. `api.set` while the resource asks for that call is kept too: the answer that is on its way is from before it, and is not shown.
 - **A drop that nobody heard is not lost.** A resource hears a drop while something reads it. The next reader finds that a drop was missed, and the answers are asked for again. With a re-runes later than 0.20.1 only the answers that were dropped are (for `pages`, every list that is kept, when one of its pages was), and `loading` is `true` from the first render. With an earlier one all that the resource keeps are, and the first render has the old answer with `loading: false`.
 - **One store says what is fresh.** Give `staleTime` to the call, where torioki reads it: `{ url: '/todos', cache: { staleTime: 60_000 } }`. A source value that comes back is then answered from torioki's cache, with no request. Leave the `staleTime` of the resource itself at `0`. `refetch()` and `invalidate()` ask the server all the same, and what you wrote with `set()` or `update()` is not undone by an older answer of that cache: the next request for the call goes to the server, unless that cache has the same answer, as after `api.set` with it.
+- **What was dropped can be forgotten.** A resource that nothing reads keeps its answer after a drop, and its next reader begins with it: what was deleted is seen until the new answer is here. With `bind(api, { resource: { forgetDropped: true } })` it forgets what the drop named, and the next reader begins with `initial`, as `useQuery` and a `query` that is made anew do. See [Forgetting what was dropped](#forgetting-what-was-dropped).
 - **The rest of the client**: parsing, errors with a `status`, retries, time limits, requests that are shared, and a cache that survives a reload when the client has one.
 
 The options are in two places. What belongs to the call is in the call, as a query takes it: `query`, `headers`, `cache`, `retry`, `timeout`. What belongs to the resource is its second argument: `initial`, `keepPrevious`, `when`, `groups`, `max`, `refetchOnFocus`, `name`, `hydrate`.
 
 **What an answer depends on belongs in the call.** A resource keeps its answers by the call alone. A header that the client adds by itself is not part of it, also one that `cache.vary` names: torioki keeps an answer for each value, but a resource that already has one, as a resource of a module or of `keyed` has, shows it and asks for nothing. So a token that says whose answer it is goes in the `headers` of the call, read from `$state`, so that the resource follows it. When the visitor changes, call `clear()` too.
+
+### Forgetting what was dropped
+
+```ts no-check
+export const { query, action, stream, resource, pages } = bind(api, {
+  resource: { forgetDropped: true, refetchOnReconnect: true },
+})
+```
+
+These are options of `bind`, for every `resource` and `pages` that it gives.
+
+`forgetDropped`:
+
+- While something reads the resource, a drop changes nothing of what is shown: the old answer stays until the new one is here. When the last reader leaves before that, the old one is forgotten then.
+- Only what the drop named goes. The other answers are shown to the next reader at once. They are asked for again then, from torioki's cache while the `staleTime` of their call holds, also where the `staleTime` of the resource has not ended.
+- A list of `pages` goes as a whole, when one of its pages was dropped.
+- An answer that came with `hydrate`, or was written with `set()`, and that no request has confirmed goes with any drop: where it is kept is not known yet.
+- A write that `begin()` has started is refused once the resource has forgotten something, as after `clear()`: its `set()` gives `false`.
+- In Vue and Angular a resource of a module is read for ever from its first read, so it forgets only before that.
+
+`refetchOnReconnect` asks again when the network returns and the answer is stale or the last request failed, and not when the tab is shown. The resource's own `refetchOnFocus` does both.
 
 ### A list that grows: pages
 

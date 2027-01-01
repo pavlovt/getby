@@ -71,6 +71,8 @@ export interface QueryOptions<T = unknown> extends SharedCache {
   keepPrevious?: boolean
   /** While read: fetch again, if stale, when the tab is shown again or the network returns. */
   refetchOnFocus?: boolean
+  /** While read: fetch again, if stale, when the network returns. `refetchOnFocus` does that too. */
+  refetchOnReconnect?: boolean
   /**
    * How many answers the query remembers by itself, to show at once when the source comes back. 50.
    * In a browser the client remembers them too, for every query.
@@ -270,17 +272,21 @@ interface Changed<T> {
   earlier: Changed<T> | undefined
 }
 
-/** Runs `again` when the tab is shown again or the network returns. Gives the function that stops. */
-function watchReturn(again: () => void): () => void {
+/**
+ * Runs `again` when the tab is shown again or the network returns, which `online` says. Gives the
+ * function that stops.
+ */
+function watchReturn(again: (online: boolean) => void): () => void {
   const page = typeof document === 'undefined' ? undefined : document
   const shown = () => {
-    if (page?.visibilityState === 'visible') again()
+    if (page?.visibilityState === 'visible') again(false)
   }
+  const online = () => again(true)
   page?.addEventListener('visibilitychange', shown)
-  globalThis.addEventListener?.('online', again)
+  globalThis.addEventListener?.('online', online)
   return () => {
     page?.removeEventListener('visibilitychange', shown)
-    globalThis.removeEventListener?.('online', again)
+    globalThis.removeEventListener?.('online', online)
   }
 }
 
@@ -316,7 +322,16 @@ type Loose<T> = Omit<QueryOptions<T>, 'select' | 'initial'> & {
 
 /** The options that are the cache's, as text: a hook counts them as a part of its source. */
 function sharedOf(options: Loose<never>): SharedCache {
-  const { initial, keepPrevious, refetchOnFocus, max, refetchInterval, select, ...shared } = options
+  const {
+    initial,
+    keepPrevious,
+    refetchOnFocus,
+    refetchOnReconnect,
+    max,
+    refetchInterval,
+    select,
+    ...shared
+  } = options
   return shared
 }
 
@@ -339,7 +354,8 @@ const shapeOf = (name: string) => name.replace(/#\d+/g, '#')
  */
 function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf) {
   return <T>(api: Client, source: () => QuerySource, options: Loose<T> = {}) => {
-    let { initial, keepPrevious = false, refetchOnFocus = false, max = 50, refetchInterval, select } = options
+    let { initial, keepPrevious = false, max = 50, refetchInterval, select } = options
+    let { refetchOnFocus = false, refetchOnReconnect = false } = options
     let shared = sharedOf(options as Loose<never>)
     /** Of a hook: the options of the cache, which are a part of what the source is. */
     let tail = hook ? identityOf(shared) : ''
@@ -1032,12 +1048,13 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const offHydrate = api.onHydrate(hydrated)
       // The options of a hook may ask for it at a later render.
       const stop =
-        hook || refetchOnFocus || refetchInterval !== undefined
-          ? watchReturn(() => {
+        hook || refetchOnFocus || refetchOnReconnect || refetchInterval !== undefined
+          ? watchReturn((online) => {
               if (!active || quit || id === undefined || changing > 0) return
               // What an interval would have asked while the page was away is asked now.
               const polls = interval() !== 0
-              if ((polls || refetchOnFocus) && unmoved()) void load(polls, polls)
+              const asks = polls || refetchOnFocus || (online && refetchOnReconnect)
+              if (asks && unmoved()) void load(polls, polls)
             })
           : undefined
       return () => {
@@ -1376,7 +1393,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     /** Goes over to a source and to the options of its render. In an effect: the render has stayed. */
     const go = (to: QuerySource, opts: Loose<T>) => {
       const before = snapshot(to, opts, true)
-      ;({ initial, keepPrevious = false, refetchOnFocus = false, max = 50, refetchInterval, select } = opts)
+      ;({ initial, keepPrevious = false, max = 50, refetchInterval, select } = opts)
+      ;({ refetchOnFocus = false, refetchOnReconnect = false } = opts)
       shared = sharedOf(opts as Loose<never>)
       tail = identityOf(shared)
       const { name } = named(to, opts)
@@ -2050,9 +2068,25 @@ export interface Bound<
   pages: Pages
 }
 
+/** The options of `bind(api, { resource: { forgetDropped: true } })`. */
+export interface BindOptions {
+  /** What every `resource` and `pages` that it gives does, besides the options of its own. */
+  resource?: {
+    /**
+     * What a drop names is forgotten by a resource that nothing reads, as a query forgets it: its next
+     * reader begins with `initial`. Without it, it begins with the answer from before the drop, and
+     * what was deleted is seen until the new answer is here. While it is read, the old answer stays.
+     */
+    forgetDropped?: boolean
+    /** While read: fetch again, if stale, when the network returns. `refetchOnFocus` does that too. */
+    refetchOnReconnect?: boolean
+  }
+}
+
 /** The `bind` of an entry: `export const { query, action, stream, resource, pages } = bind(api)`. */
 export type Bind<More = unknown, Resource = unknown, Pages = unknown> = <A extends Client | TypedClient<any>>(
   api: A,
+  options?: BindOptions,
 ) => Bound<A, More, Resource, Pages>
 
 /**
@@ -2063,13 +2097,13 @@ export function createBind<More = unknown, Resource = unknown, Pages = unknown>(
   query: CreateQuery<More>,
   action: CreateAction,
   stream: CreateStream<More>,
-  resource: (api: Client) => Resource,
-  pages: (api: Client) => Pages,
+  resource: (api: Client, options?: BindOptions['resource']) => Resource,
+  pages: (api: Client, options?: BindOptions['resource']) => Pages,
 ): Bind<More, Resource, Pages> {
   type Loosely = (...given: unknown[]) => never
-  return (api) => ({
-    resource: resource(api as Client),
-    pages: pages(api as Client),
+  return (api, options) => ({
+    resource: resource(api as Client, options?.resource),
+    pages: pages(api as Client, options?.resource),
     query: ((...given: unknown[]) => (query as Loosely)(api, ...given)) as BoundQuery<typeof api, More>,
     action: (write) => action(api, write),
     stream: ((...given: unknown[]) => (stream as Loosely)(api, ...given)) as BoundStream<More>,

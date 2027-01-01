@@ -244,9 +244,12 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
   are those of the first client; elsewhere they are ignored.
 - A client with `cache: false` stays off for a call with `cache: true`. `create({ cache })` can turn it on.
 - `cache.enabled` is one switch for a client and those made with `create()`.
-- A method other than `GET` and `HEAD` is not cached where there is no SHA-256 (a page not served
-  securely), or when an `onRequest` hook returned another `Request`: its body is then not known. The
-  content type is hashed with the body.
+- Where there is no SHA-256 (a page not served securely), the key of a method other than `GET` and
+  `HEAD` has the body itself, up to 2,000 characters, and only in the memory of a page: it may hold a
+  password, so with a store that was given, on a server and for a shared client the call is not cached.
+  A `key` of the app stands in place of the body and needs no hash. Such a method is not
+  cached when an `onRequest` hook returned another `Request`: its body is then not known. The content
+  type is in the key with the body.
 - A `key` function gives the part after the namespace and the scope; both still begin the key.
 - A scope that is empty, or a function that gives nothing, is no scope.
 - `'no-cache'` always asks, with the validators of what is kept. `'only-if-cached'` reads as
@@ -477,6 +480,7 @@ How it works:
 - **The last reader goes.** The running request is aborted, the answers stay, the listener stops. The
   next reader checks again.
 - **`refetchOnFocus`.** While read: when the tab is shown again or the network returns, fetch if stale.
+  **`refetchOnReconnect`** does only the second.
 - **On the server** nothing starts, and `current` is `initial`. Helpers for server rendering are later.
 
 Tests: the logic of `reactive.ts` with a small `createSubscriber` written for the test, and the Svelte

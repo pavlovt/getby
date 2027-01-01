@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { type Client, createClient } from '../../src/index.js'
-import type { ResourceCall } from '../../src/reactive.js'
+import type { BindOptions, ResourceCall } from '../../src/reactive.js'
 import type { Tools } from './resource.js'
 
 interface Page {
@@ -77,7 +77,7 @@ const CURSOR = {
 
 export function pagesContract(
   name: string,
-  bind: (api: Client) => { pages: unknown },
+  bind: (api: Client, options?: BindOptions) => { pages: unknown },
   keyed: unknown,
   tools: Tools,
 ) {
@@ -103,6 +103,34 @@ export function pagesContract(
   }
 
   describe(`pages of bind(api), of ${name}`, () => {
+    it.skipIf(tools.forEver)('forgets a list of which a page was dropped, with `forgetDropped`', async () => {
+      const { api } = site()
+      const { pages } = bind(api, { resource: { forgetDropped: true } }) as { pages: Pages }
+      const word = tools.state('a')
+      const list = pages(() => search(word.get()), CURSOR)
+      const visit = async (one: string, count: number) => {
+        word.set(one)
+        const stop = watch(() => void [list.current, list.hasMore])
+        for (let turn = 0; turn < 40 && !list.current; turn++) await settle()
+        for (let page = 1; page < count; page++) await list.more()
+        stop()
+        await settle()
+      }
+      const at = (one: string) => {
+        word.set(one)
+        return items(list)
+      }
+      await visit('a', 2)
+      await visit('b', 1)
+      await api.invalidate({ tags: ['page:3'] })
+      expect([at('a'), at('b')]).toEqual([['a1.0', 'a2.0'], ['b1.0']])
+      // Only the list that has the second page.
+      await api.invalidate({ tags: ['page:2'] })
+      expect([at('a'), at('b')]).toEqual([undefined, ['b1.0']])
+      await api.invalidate({ tags: ['page:1'] })
+      expect([at('a'), at('b')]).toEqual([undefined, undefined])
+    })
+
     it('asks for the next page alone, and torioki keeps each page under its own key', async () => {
       const { api, pages, asked } = make()
       const { list, stop } = await opened(pages, 1)

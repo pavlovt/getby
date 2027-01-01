@@ -6,6 +6,7 @@ export {
   cacheInfo,
   type Entry,
   type Invalidation,
+  type Tag,
 } from './cache.js'
 export {
   type Client,

@@ -3,6 +3,12 @@ import type { Store } from './store.js'
 /** One of these alone, or a function that gives one. */
 export type Scope = string | ((request: Request) => string | undefined | PromiseLike<string | undefined>)
 
+/**
+ * A name of `tags`. A list is a name with those above it: what has `['todos', 7]` is dropped by
+ * `['todos']` too. A text is only itself: `'todos'` and `['todos']` are two names.
+ */
+export type Tag = string | readonly (string | number | boolean)[]
+
 /** The options of the cache, on a client or a call: `cache: { staleTime: 60_000 }`. */
 export interface CacheOptions {
   /** Where answers are kept. Client only. */
@@ -22,8 +28,8 @@ export interface CacheOptions {
   staleWhileRevalidate?: boolean
   /** Give a stale answer when the request fails. */
   staleIfError?: boolean
-  /** Names for `invalidate({ tags })`. */
-  tags?: readonly string[]
+  /** Names for `invalidate({ tags })`: `['todos']`, or lists such as `[['todos', 7]]`. */
+  tags?: readonly Tag[]
   /** Header names whose values are part of the key. Not for credentials. */
   vary?: readonly string[]
   /** Whose data this is: a user id, a tenant. Part of the key. */
@@ -116,8 +122,8 @@ export type Invalidation =
       under?: string | URL
       /** This path, with any query: `{ exact: '/todos' }`. */
       exact?: string | URL
-      /** The answers with one of these names: `{ tags: ['todos'] }`. */
-      tags?: readonly string[]
+      /** The answers with one of these names, or with a list that begins with one: `{ tags: ['todos'] }`. */
+      tags?: readonly Tag[]
     }
 
 /** A store's lifetime cannot be longer: a timer of the platform holds 2^31 ms at most. */
@@ -213,10 +219,10 @@ export function revalidated(
  * The `vary` or the `tags` of two layers of options as one list without repeats. A layer adds to
  * the one under it: a longer `vary` can only miss, and a name of `tags` that stays is still dropped.
  */
-export function joinNames(
-  under: readonly string[] | undefined,
-  over: readonly string[] | undefined,
-): readonly string[] | undefined {
+export function joinNames<T = string>(
+  under: readonly T[] | undefined,
+  over: readonly T[] | undefined,
+): readonly T[] | undefined {
   return under && over ? [...new Set([...under, ...over])] : (over ?? under)
 }
 
@@ -349,6 +355,37 @@ function placesOf(url: URL): string[] {
   return places
 }
 
+/**
+ * A tag as one text: a list is `~` and its JSON, and a text is as it is. A text that looks like a list
+ * has one `~` more, so that it is never the name of one. JSON has no `NaN` and no `Infinity`: each is
+ * there as a list with its text, which no other part of a tag is. `tagOf` of `next-drops.ts` reads it.
+ */
+const nameOfTag = (tag: Tag): string =>
+  typeof tag === 'string'
+    ? tag.replace(/^~+\[/, '~$&')
+    : `~${JSON.stringify(tag.map((part) => (typeof part === 'number' && !Number.isFinite(part) ? [`${part}`] : part)))}`
+
+/**
+ * The names of `tags` as an entry has them, each once. A list is there with each list that it begins
+ * with, so that a drop of one of those finds it by its name, in any store.
+ */
+export const tagNames = (tags: readonly Tag[] | undefined): readonly string[] | undefined =>
+  tags && [
+    ...new Set(
+      tags.flatMap((tag) =>
+        typeof tag === 'string' ? nameOfTag(tag) : tag.map((_, last) => nameOfTag(tag.slice(0, last + 1))),
+      ),
+    ),
+  ]
+
+/** The one name that a drop of a tag names. */
+function dropName(tag: Tag): string {
+  // No answer has it, so the drop would do nothing and say nothing.
+  if (typeof tag !== 'string' && tag.length === 0)
+    throw new TypeError('torioki: an empty list in `tags` names nothing.')
+  return nameOfTag(tag)
+}
+
 /** The tags of an entry. Each begins with the namespace. */
 export function tagsOf(namespace: string, url: URL, names: readonly string[] = []): string[] {
   return [
@@ -374,7 +411,7 @@ export function dropTags(
     }
     if (one.under !== undefined) tags.add(`${namespace}:under:${placeOf(resolve(one.under))}`)
     if (one.exact !== undefined) tags.add(`${namespace}:exact:${placeOf(resolve(one.exact))}`)
-    for (const name of one.tags ?? []) tags.add(`${namespace}:tag:${name}`)
+    for (const tag of one.tags ?? []) tags.add(`${namespace}:tag:${dropName(tag)}`)
   }
   return [...tags]
 }
@@ -431,9 +468,9 @@ export const hexOf = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 /**
- * A hash of a request body, for the key. Nothing where the platform has no SHA-256 (a page that is
- * not served securely): a weaker hash could give one body the answer of another, so such a
- * request is not cached.
+ * A hash for the key: of a request body, or of credentials. Nothing where the platform has no SHA-256
+ * (a page that is not served securely): a weaker hash could give one the answer of another. Such a
+ * request is not cached, unless its body can be in the key as it is: see `clearBody`.
  */
 export async function hashBody(text: string): Promise<string | undefined> {
   const subtle = globalThis.crypto?.subtle
@@ -441,6 +478,17 @@ export async function hashBody(text: string): Promise<string | undefined> {
   const digest = new Uint8Array(await subtle.digest('SHA-256', new TextEncoder().encode(text)))
   return hexOf(digest)
 }
+
+/** The longest body, with its content type, that is in a key as it is, in characters. */
+const MAX_CLEAR_BODY = 2000
+
+/**
+ * A request body for the key where it cannot be hashed: the text itself, which has a line break and so
+ * is never the same as a hash. It may hold a password, so it is given only for the memory of a page:
+ * `own` says that the store is the one the client made for itself, for one visitor. Not for credentials.
+ */
+export const clearBody = (text: string, own: boolean): string | undefined =>
+  own && inBrowser() && !serverWithPage() && text.length <= MAX_CLEAR_BODY ? text : undefined
 
 /** The key of a request. Written as JSON, so that no two lists of parts give the same text. */
 export function keyOf(parts: {

@@ -10,6 +10,7 @@ import type { Bind, CreateAction, CreateQuery, CreateStream, ResourceCall } from
 export type {
   Action,
   Bind,
+  BindOptions,
   Bound,
   BoundAction,
   BoundQuery,
