@@ -13,6 +13,7 @@
 - **Changed:** `error.data` is the parsed JSON or the text of a failure, also where the call has `responseType: 'blob'`, `'arrayBuffer'` or `'stream'`, as the docs say. With `ignoreResponseError` the answer is read as the call says, as before.
 - **Fixed:** `timeout`, and a query whose call has a `signal`, work in browsers without `AbortSignal.any`: Safari before 17.4, Chrome before 116, Firefox before 124.
 - **Fixed:** a `baseURL` that is a path, such as `/api`, outside a browser fails with a message that names it, in place of `Invalid URL`.
+- **Fixed:** a function as `baseURL` is refused with a message that says so, when the client is made and for a call. Without the types it was taken, and its source text became a part of the path. **What to do** where the base depends on the call: give `baseURL` with the call.
 - **Fixed:** with a re-runes later than 0.20.1, a bound `resource` or `pages` whose answer was dropped while nothing read it is `loading` from the first render. That render had the old answer as a settled one, and the next was `loading`. And only the answers that the drop was of are asked for again, where a drop of anything made all that the resource kept old. With 0.20.0 and 0.20.1 nothing changes.
 - Docs: what the `tags` of an event look like, and when a query keeps two accounts apart.
 

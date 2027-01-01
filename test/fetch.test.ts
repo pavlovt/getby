@@ -130,6 +130,15 @@ describe('step 1: build', () => {
     }
   })
 
+  it('refuses a function as `baseURL`, which would be joined as its source text', async () => {
+    const baseURL = (() => 'https://api.test') as unknown as string
+    const told = 'torioki: `baseURL` is a text or a `URL`, not a function'
+    expect(() => createFetcher({ baseURL, fetch: serve().fetch })).toThrow(told)
+    const api = createFetcher({ baseURL: 'https://api.test', fetch: serve().fetch })
+    expect(() => api.create({ baseURL })).toThrow(told)
+    await expect(api.fetch('/users', { baseURL })).rejects.toThrow(told)
+  })
+
   it('adds the query: no undefined or null, an array repeats, the call over the client', async () => {
     const { api, server } = client({ query: { v: 1, lang: 'bg' } })
     await api.fetch('/users?a=0', {

@@ -587,6 +587,14 @@ export function joinHeaders(
 
 const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
 
+/** The types refuse a function too. Without them its source text would become a part of the path. */
+function refuseFunction(baseURL: unknown): void {
+  if (typeof baseURL !== 'function') return
+  throw new TypeError(
+    'torioki: `baseURL` is a text or a `URL`, not a function. Where it depends on the call, give it with the call.',
+  )
+}
+
 /**
  * A path is joined to the base, so that `/users` on `https://host/api` is `https://host/api/users`.
  * `//host/x` is a path too: a path that a visitor wrote must not lead to another host, with the
@@ -596,6 +604,7 @@ function resolveUrl(input: string | URL, baseURL: string | URL | undefined): URL
   if (input instanceof URL) return new URL(input)
   if (ABSOLUTE.test(input)) return new URL(input)
   const location = (globalThis as { location?: { origin: string; href: string } }).location
+  refuseFunction(baseURL)
   const base = baseURL ?? location?.origin
   if (base === undefined) {
     throw new TypeError(
@@ -866,6 +875,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
 }
 
 function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
+  refuseFunction(layers.at(-1)?.baseURL)
   const { store, namespace, events, flights, writes } = family
 
   const stageOn = (resolved: Resolved) =>
