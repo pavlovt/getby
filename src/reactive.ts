@@ -139,6 +139,13 @@ export interface Query<T = unknown, C = T | undefined> {
    * `refetch()` or `load()` starts it again, such as when the delete failed.
    */
   stop(): void
+  /**
+   * Lets go of all that the query shows and remembers: `current` is `initial` at once, and `error`
+   * is gone. A request that runs is ended. While it is read it asks again, as at its first read, so
+   * an answer that the client keeps is shown: `api.invalidate()` drops those. For data of a visitor
+   * who leaves. A query that was stopped stays stopped.
+   */
+  clear(): void
 }
 
 /**
@@ -1330,6 +1337,22 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         loading = false
         update()
       },
+
+      clear() {
+        sync()
+        next()
+        remembered.clear()
+        has = false
+        data = undefined
+        owner = undefined
+        chosen = undefined
+        error = undefined
+        refused = undefined
+        loading = false
+        due = id !== undefined && !quit
+        if (active && due) schedule()
+        update()
+      },
     }
 
     if (!hook) return { query }
@@ -1506,7 +1529,7 @@ export interface HookQuery<T = unknown, C = T | undefined> {
   /** Goes over to the source and the options of a render that has stayed: in an effect. */
   go(source: QuerySource, options?: QueryOptions<T> | SelectOptions<T, C>): void
   /** The functions of a query, for the source it has gone over to. */
-  readonly query: Pick<Query<T, C>, 'refetch' | 'invalidate' | 'set' | 'change' | 'load' | 'stop'>
+  readonly query: Pick<Query<T, C>, 'refetch' | 'invalidate' | 'set' | 'change' | 'load' | 'stop' | 'clear'>
 }
 
 const NONE = {}

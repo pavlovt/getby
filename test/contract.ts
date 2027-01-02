@@ -84,7 +84,10 @@ export interface Seen<T> {
 
 export interface Mounted<T> {
   /** The functions of the query. */
-  query: Pick<Query<T>, 'refetch' | 'invalidate' | 'set' | 'load' | 'change' | 'stop' | 'stale' | 'storedAt'>
+  query: Pick<
+    Query<T>,
+    'refetch' | 'invalidate' | 'set' | 'load' | 'change' | 'stop' | 'clear' | 'stale' | 'storedAt'
+  >
   /** What each read saw, the first one first. */
   seen: Seen<T>[]
   /** What the last read saw, after the framework has done what was waiting. */
@@ -410,6 +413,48 @@ export function contract(name: string, make: () => Entry): void {
       open()
       await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 3 }))
       expect(view.last.loading).toBe(false)
+      view.unmount()
+    })
+
+    it('`clear()` shows nothing at once, and asks again while it is read', async () => {
+      const { api, server, gets } = setup()
+      const view = make().mount<Row>(api, () => '/me')
+      await idle(view)
+      server.refuse = 401
+      // Who signs out: a drop alone goes on showing the data, beside the error of the next request.
+      await api.invalidate()
+      await idle(view)
+      expect(view.last).toMatchObject({ current: { at: '/me' }, error: { status: 401 } })
+      view.query.clear()
+      await vi.waitFor(() => expect(view.last).toMatchObject({ current: undefined, loading: true }))
+      expect(view.last.error).toBeUndefined()
+      await idle(view)
+      expect(view.last).toMatchObject({ current: undefined, error: { status: 401 } })
+      expect(gets()).toBe(3)
+      // Nobody reads it: it asks for nothing, and what it remembered is gone.
+      view.unmount()
+      view.query.clear()
+      await tick()
+      expect(gets()).toBe(3)
+    })
+
+    it('`clear()` ends the request that runs, and of a query that was stopped asks for nothing', async () => {
+      const { api, requests, gets, hold } = setup()
+      const view = make().mount<Row>(api, () => '/me', { initial: { at: 'initial', n: 0 } })
+      await idle(view)
+      const open = hold()
+      void view.query.refetch()
+      await vi.waitFor(() => expect(gets()).toBe(2))
+      view.query.clear()
+      await vi.waitFor(() => expect(requests[1]!.signal.aborted).toBe(true))
+      open()
+      expect((await idle(view)).current?.at).toBe('/me')
+      view.query.stop()
+      const before = gets()
+      view.query.clear()
+      await vi.waitFor(() => expect(view.last.current?.at).toBe('initial'))
+      await tick()
+      expect([gets(), view.last.loading]).toEqual([before, false])
       view.unmount()
     })
 

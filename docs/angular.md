@@ -50,7 +50,7 @@ A part of the address of a page is the visitor's. Put it in a path with [`params
 
 ## What a query has
 
-The same as in [Svelte](svelte.md#what-a-query-has): `current`, `loading`, `error`, `stale`, `storedAt`, `refetch()`, `invalidate()`, `set(value)`, `change(value, write)`, `load()` and `stop()`. The options are the same too: `initial`, `keepPrevious`, `refetchOnFocus`, `refetchInterval`, `select`, `max` and the [cache options](cache.md#the-options). There is one more, `injector`.
+The same as in [Svelte](svelte.md#what-a-query-has): `current`, `loading`, `error`, `stale`, `storedAt`, `refetch()`, `invalidate()`, `set(value)`, `change(value, write)`, `load()`, `stop()` and `clear()`. The options are the same too: `initial`, `keepPrevious`, `refetchOnFocus`, `refetchInterval`, `select`, `max` and the [cache options](cache.md#the-options). There is one more, `injector`.
 
 **Read the properties where you use them**, such as `todos.current` in the template or in a `computed`. `const { current } = todos` copies the value of that moment, and it does not change. A query is not a signal: you read `todos.current`, not `todos()`.
 
