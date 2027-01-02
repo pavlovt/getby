@@ -37,13 +37,14 @@ const entries = [
  * `refetchOnReconnect`.
  * Raised on 2027-01-02 for 0.33.0: writes that wait while offline and go in order, `update` of a write with
  * the drops it spares, `finish`, `writeQuery`, and the fixes of nine bugs that the ports found.
+ * Then for 0.34.1: a path is one name however its characters are written, so that a drop finds it.
  */
 const limits = [
   {
     name: 'an app with a client',
     code: `import { createClient } from './src/index.ts'
       export const api = createClient({ baseURL: '/api' })`,
-    limit: 19_300,
+    limit: 19_350,
   },
   {
     name: 'an app with a client, the provider of React and `useQuery`',
@@ -51,7 +52,7 @@ const limits = [
       import { GetbyProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
       export { GetbyProvider, useQuery }`,
-    limit: 25_300,
+    limit: 25_350,
   },
 ]
 

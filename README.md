@@ -321,7 +321,7 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `getby.js` | 19.9 kB |
+| `getby.js` | 20 kB |
 | `getby.js/reactive` | 7.5 kB |
 | `getby.js/browser` | 4.2 kB |
 | `getby.js/svelte` | 7.1 kB |
@@ -329,7 +329,7 @@ There are no dependencies.
 | `getby.js/re-runes/react` | 11.2 kB |
 | `getby.js/re-runes/vue` | 11.1 kB |
 | `getby.js/re-runes/angular` | 11.1 kB |
-| `getby.js/sveltekit` | 19.5 kB |
+| `getby.js/sveltekit` | 19.6 kB |
 | `getby.js/react` | 8.3 kB |
 | `getby.js/vue` | 8.5 kB |
 | `getby.js/angular` | 9.1 kB |

@@ -342,9 +342,22 @@ export function storable(
   return true
 }
 
+/**
+ * The parts of a path, each in one spelling: `params` writes `%40` where a path that is typed has `@`, and
+ * a drop of one is a drop of the other. An encoded slash stays one. What is no valid encoding is as written.
+ */
+const partsOf = (url: URL) =>
+  url.pathname.split('/').map((part) => {
+    try {
+      return encodeURIComponent(decodeURIComponent(part))
+    } catch {
+      return part
+    }
+  })
+
 /** The origin and the path, without a trailing slash: what the `under:` and `exact:` tags name. */
 export function placeOf(url: URL): string {
-  return url.origin + url.pathname.replace(/\/+$/, '')
+  return url.origin + partsOf(url).join('/').replace(/\/+$/, '')
 }
 
 /** The place and each place above it, the origin first. */
@@ -352,7 +365,7 @@ function placesOf(url: URL): string[] {
   const places = [url.origin]
   let place = url.origin
   // The first part is the empty one before the leading slash.
-  for (const part of url.pathname.split('/').slice(1)) {
+  for (const part of partsOf(url).slice(1)) {
     place += `/${part}`
     // An empty part, as in `/p/https://host`, is kept in the names of the places below it.
     if (part !== '') places.push(place)

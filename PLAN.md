@@ -223,7 +223,9 @@ Every entry has these tags, each beginning with the namespace:
 - `exact:` for the whole path;
 - `tag:` for each name in `tags`.
 
-Paths are without a trailing slash. `api.invalidate('/users')` drops `under:<origin>/users`;
+Paths are without a trailing slash, and each part is decoded and encoded again, so that `%40` of `params` and
+a typed `@` are one name (since 0.34.1). The key keeps the URL as it is: two spellings are two entries.
+`api.invalidate('/users')` drops `under:<origin>/users`;
 `{ exact: '/users' }` drops that path with any query; `{ tags }` drops the names; no argument drops the
 namespace. A pattern is a path, not a glob: Hino's stores drop by tag without searching keys, and a tag
 costs the same for one entry as for a million.

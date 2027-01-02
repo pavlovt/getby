@@ -8,7 +8,7 @@ A minor version may break something. Its line in the changelog begins with **Bre
 A patch version does not. So pin the minor version, which is what `npm install` writes:
 
 ```json
-{ "dependencies": { "getby.js": "~0.34.0" } }
+{ "dependencies": { "getby.js": "~0.34.1" } }
 ```
 
 A fix is made for the last version only.
@@ -44,3 +44,5 @@ same store does not know the mark, and runs the hooks. While two versions share 
 `namespace` of their own.
 
 Another is `vary`, since 0.30.0: the headers that [the `Vary` of the answer](cache.md#the-vary-of-an-answer) named, with what the request had of each. An older version does not read it, and gives the answer to a request with another value, as it did before. An entry without it, as an older version wrote, is given to every request.
+
+The tags of an entry name its path in one spelling since 0.34.1: `@` is `%40`, and so for `:`, `,`, `+`, `$`, `&`, `=` and `;`. An entry that an older version wrote at such a path is not found by a drop, and is given until its time is over. If that matters, give the new version another `namespace`.

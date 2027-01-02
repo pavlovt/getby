@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.1
+
+- **Fixed:** a drop and a write find what is kept at their path however its characters are written. `api.put('/users/a@b.c')` left the answer of `api('/users/{id}', { params: { id: 'a@b.c' } })`, since `params` writes `%40` for the `@`. It was so for `:`, `,`, `+`, `$`, `&`, `=` and `;` too. An entry that an older version left in a store such as Redis keeps its old name: see [what is in a store after an upgrade](docs/versions.md#what-is-in-a-store-after-an-upgrade).
+
 ## 0.34.0
 
 - **Changed:** what `api.set` writes over a kept answer is given only to a request with the same values of the headers that the `Vary` of that answer named, as the answer itself was. It was given for every value, so a value written for one visitor could reach another.

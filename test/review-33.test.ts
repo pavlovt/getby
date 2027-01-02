@@ -127,3 +127,60 @@ describe('`mode: undefined`', () => {
     expect([await api('/a', said), await api('/a', said)]).toEqual([1, 1])
   })
 })
+
+describe('a path that is written in two ways', () => {
+  function counting() {
+    let calls = 0
+    return createClient({
+      baseURL: 'http://site.test',
+      cache: { shared: false, staleTime: 60_000 },
+      fetch: async () => json(++calls),
+    })
+  }
+  const filled = (id: string): [string, ClientOptions] => ['/users/{id}', { params: { id } }]
+
+  it.each(['a@b.c', 'a:b', 'a,b', 'a+b', 'a$b', 'a&b=c', "it's", 'ж', 'a b'])(
+    'is one path for a drop and for a write: %s',
+    async (id) => {
+      const api = counting()
+      expect(await api(...filled(id))).toBe(1)
+      await api.invalidate(`/users/${id}`)
+      expect(await api(...filled(id))).toBe(2)
+      await api.invalidate({ exact: `/users/${id}` })
+      expect(await api(...filled(id))).toBe(3)
+      await api.put(`/users/${id}`, {}) // 4
+      expect(await api(...filled(id))).toBe(5)
+    },
+  )
+
+  it('is one path the other way round, and for what is below it', async () => {
+    const api = counting()
+    expect(await api('/users/a@b.c/posts')).toBe(1)
+    await api.put('/users/{id}', {}, { params: { id: 'a@b.c' } }) // 2
+    expect(await api('/users/a@b.c/posts')).toBe(3)
+  })
+
+  it('is one path for the list that a write is in', async () => {
+    const api = counting()
+    expect(await api('/users/a@b.c/posts')).toBe(1)
+    await api.post('/users/{id}/posts/7', {}, { params: { id: 'a@b.c' } }) // 2
+    expect(await api('/users/a@b.c/posts')).toBe(3)
+  })
+
+  it('is two paths when an encoded slash makes it another', async () => {
+    const api = counting()
+    expect(await api('/files/{name}', { params: { name: 'a/b' } })).toBe(1)
+    await api.invalidate('/files/a')
+    await api.invalidate('/files/a/b')
+    expect(await api('/files/{name}', { params: { name: 'a/b' } })).toBe(1)
+    await api.invalidate('/files/a%2fb')
+    expect(await api('/files/{name}', { params: { name: 'a/b' } })).toBe(2)
+  })
+
+  it('that is no valid encoding is dropped as it is written', async () => {
+    const api = counting()
+    expect(await api('/rates/100%')).toBe(1)
+    await api.invalidate('/rates/100%')
+    expect(await api('/rates/100%')).toBe(2)
+  })
+})

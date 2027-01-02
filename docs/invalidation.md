@@ -94,7 +94,7 @@ await api.invalidate(['/users', '/teams']) // several
 await api.invalidate() // everything this client stored
 ```
 
-A string is a path, not a pattern: `'/users/*'` does not mean anything.
+A string is a path, not a pattern: `'/users/*'` does not mean anything. How a character is written makes no difference: `/users/a@b.c` and `/users/a%40b.c`, which `params` makes of it, are one path.
 
 If the store fails, `invalidate` rejects, because the old answer may still be there.
 
