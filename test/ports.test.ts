@@ -206,3 +206,44 @@ describe('what a write has written by its `update` (U-14, U-15, C-7)', () => {
     expect(await api('/todos')).toEqual({ n: 3 })
   })
 })
+
+describe("an empty body with `responseType: 'json'` (C-19)", () => {
+  const empty = (status: number) => () =>
+    new Response([204, 205].includes(status) ? null : '', {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+  const json = { responseType: 'json' } as const
+
+  it('is a failure of a `GET` that says it', async () => {
+    const { api } = site(json, empty(200))
+    await expect(api('/a')).rejects.toMatchObject({
+      name: 'GetbyError',
+      kind: 'parse',
+      status: 200,
+      data: '',
+    })
+    await expect(api.get('/a', { responseType: 'json' })).rejects.toMatchObject({ kind: 'parse' })
+  })
+
+  it('is `undefined` for a write, a 204, a 205, a HEAD, a status that is a failure, and without the option', async () => {
+    const { api } = site(json, empty(200))
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']) {
+      expect(await api('/a', { method })).toBeUndefined()
+    }
+    expect(await site(json, empty(204)).api('/a')).toBeUndefined()
+    expect(await site(json, empty(205)).api('/a')).toBeUndefined()
+    expect(await site(json, empty(500)).api('/a', { ignoreResponseError: true })).toBeUndefined()
+    expect(await site({}, empty(200)).api('/a')).toBeUndefined()
+  })
+
+  it('leaves `onError` and an answer that came before as with any other failure', async () => {
+    let cut = false
+    const onError = vi.fn()
+    const { api } = site({ ...json, onError }, () => (cut ? empty(200)() : Response.json([1])))
+    expect(await api('/a')).toEqual([1])
+    cut = true
+    await expect(api('/a', { cache: 'reload' })).rejects.toMatchObject({ kind: 'parse' })
+    expect(onError).toHaveBeenCalledOnce()
+  })
+})

@@ -100,7 +100,7 @@ An answer is parsed by its content type:
 | `text/*` and XML | a string |
 | `text/event-stream`, `application/x-ndjson`, `application/jsonl` | the stream, because it may have no end. See [Streams](streams.md) |
 | anything else | a `Blob` |
-| no body (204, 205, `HEAD`, an empty JSON body) | `undefined` |
+| no body (204, 205, `HEAD`, an empty JSON body) | `undefined`. With `responseType: 'json'` an empty body of a `GET` is a [failure](errors.md) of the kind `parse`, as one that was cut off |
 
 `responseType` says it by hand: `'json'`, `'text'`, `'blob'`, `'arrayBuffer'` or `'stream'`, and the type of what you get follows it.
 

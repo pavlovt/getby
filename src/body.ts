@@ -69,8 +69,12 @@ export async function parseAnswer(
   // An answer that says nothing about itself and holds nothing, as a 201 often does.
   if (!options.responseType && !type && (read as Blob).size === 0) return undefined
   if (as !== 'json') return read
-  if (read === '') return undefined
+  // Such as an answer that was cut off. Only where the app says that JSON comes, and never for a
+  // write, as APIs answer one with nothing.
+  const missing = read === '' && response.ok && request.method === 'GET' && options.responseType === 'json'
+  if (read === '' && !missing) return undefined
   try {
+    if (missing) throw new SyntaxError('The body is empty')
     return parseJson(read as string)
   } catch (error) {
     throw new GetbyError('parse', request, { response, data: read, cause: error })
