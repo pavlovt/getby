@@ -1,0 +1,36 @@
+name: Release check
+
+# A version bump is pushed together with its tag, so this passes for every push that is made as the
+# project's rules say. A failure means that a version was pushed and never released.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The job reads the repository and nothing more.
+permissions:
+  contents: read
+
+# Actions are pinned to a commit: a tag such as v4 can be moved to other code.
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: package
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: The version of package.json has a tag
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          found="$(git ls-remote --tags origin "refs/tags/v$VERSION")"
+          if [ -z "$found" ]; then
+            echo "::error::package.json says $VERSION, and origin has no tag v$VERSION. Push the tag of the version."
+            exit 1
+          fi
+          echo "v$VERSION is tagged."
