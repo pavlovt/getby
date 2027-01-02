@@ -1,6 +1,6 @@
 {
   "name": "getby.js",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "An HTTP client built on fetch, for the browser and the server, with a cache inside it.",
   "keywords": [
     "fetch",

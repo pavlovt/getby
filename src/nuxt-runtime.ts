@@ -27,6 +27,28 @@ export interface GetbyApp {
    * `event.fetch` is used, which also calls a server route of the app in the same process.
    */
   serverFetch?: Fetch | undefined
+  /**
+   * On a server, the address at which it reaches the site itself, such as `http://localhost:3000` or
+   * the address of the API behind the same proxy. Without it the origin is what the request says, which
+   * is the visitor's word. With it, and without `serverFetch`, the calls to it go over the network.
+   * It stands over `origin` of the module, and may come from the environment of the server.
+   */
+  serverOrigin?: string | URL | undefined
+}
+
+/** The origin of an address with `http` or `https`. */
+function originOf(address: string | URL): string {
+  let url: URL | undefined
+  try {
+    url = new URL(address)
+  } catch {}
+  if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+    throw new TypeError(
+      'getby: `serverOrigin`, or `origin` of the module, is the address at which the server reaches the site, ' +
+        'such as `http://localhost:3000`.',
+    )
+  }
+  return url.origin
 }
 
 /** What Nuxt puts on the event of a request: a `fetch` that answers in the same process. */
@@ -59,9 +81,11 @@ function ofRequest(
   serverFetch: Fetch | undefined,
   appFetch: Fetch | undefined,
   cookies: boolean,
+  named: string | URL | undefined,
 ): ClientOptions {
   const other: Fetch = appFetch ?? ((request, init) => fetch(request, init))
-  const { origin } = useRequestURL()
+  // What the app names, and only without it what the request says.
+  const origin = named === undefined ? useRequestURL().origin : originOf(named)
   const event = useRequestEvent() as LocalEvent | undefined
   const { cookie } = useRequestHeaders(['cookie'])
   return {
@@ -82,10 +106,12 @@ function ofRequest(
         return answer
       }
       if (serverFetch) return passed(await serverFetch(sent, init))
+      // An origin that the app named is reached over the network, as the API may be another server.
+      if (named !== undefined) return passed(await other(sent, init))
       // Not over the network: the origin is the request's `Host`, which is the visitor's word.
       if (!event?.fetch) {
         throw new TypeError(
-          'getby: this request has no `event.fetch`. Export `serverFetch` from the file of the client.',
+          'getby: this request has no `event.fetch`. Export `serverFetch` or `serverOrigin` from the file of the client.',
         )
       }
       // A path is answered in the same process. The headers as an object: Nitro spreads them.
@@ -107,6 +133,8 @@ export interface PluginOptions {
   status?: boolean | undefined
   /** The answer of a page has the cookies that the API sets for the visitor: see `cookies` of the module. */
   cookies?: boolean | undefined
+  /** The address at which the server reaches the site: see `origin` of the module. */
+  origin?: string | undefined
 }
 
 /** The plugin for `given`, the file of the app: the module writes the call. */
@@ -122,7 +150,12 @@ export function getbyPlugin(given: GetbyApp, options: PluginOptions = {}): Plugi
         client: given.default as Client,
         server: browser
           ? undefined
-          : ofRequest(given.serverFetch, fetchOf(given.default), options.cookies !== false),
+          : ofRequest(
+              given.serverFetch,
+              fetchOf(given.default),
+              options.cookies !== false,
+              given.serverOrigin ?? options.origin,
+            ),
         onServer,
       })
       nuxtApp.vueApp.use(getby)

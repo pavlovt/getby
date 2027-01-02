@@ -25,6 +25,14 @@ export interface ModuleOptions {
    * site's own origin with the visitor's own cookie. `true`.
    */
   cookies: boolean
+  /**
+   * The address at which the server reaches the site itself, such as `http://localhost:3000`, in place
+   * of what the request says, which is the visitor's word. A path of the client is resolved against
+   * it, the visitor's cookie goes to it and nowhere else, and without a `serverFetch` the calls to it
+   * go over the network. It is fixed when the app is built: for one of the environment of the server,
+   * export `serverOrigin` from the file of the client. None.
+   */
+  origin?: string | undefined
 }
 
 /** The module for `modules` of `nuxt.config`. */
@@ -35,12 +43,17 @@ const getby: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     // The package is built for the app's bundler: its imports of `nuxt/app` are of the app.
     nuxt.options.build.transpile.push('getby.js')
     const client = await resolvePath(options.client)
+    const passed = JSON.stringify({ status: options.status, cookies: options.cookies })
+    // Only in the build of the server: the address of an API behind the proxy is not the browser's to know.
+    const given = options.origin
+      ? `{ ...${passed}, origin: import.meta.server ? ${JSON.stringify(options.origin)} : undefined }`
+      : passed
     addPluginTemplate({
       filename: 'getby.plugin.mjs',
       getContents: () =>
         `import * as given from ${JSON.stringify(client)}\n` +
         "import { getbyPlugin } from 'getby.js/nuxt/runtime'\n" +
-        `export default getbyPlugin(given, ${JSON.stringify({ status: options.status, cookies: options.cookies })})\n`,
+        `export default getbyPlugin(given, ${given})\n`,
     })
     addImports(['query', 'action', 'stream', 'useClient'].map((name) => ({ name, from: 'getby.js/vue' })))
   },

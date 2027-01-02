@@ -44,7 +44,7 @@ const todo = query<Todo>(api, () => ({ url: '/api/todos/{id}', params: { id: rou
 
 Nothing has to be written for it:
 
-- **Each request gets a client of its own**, with the options of yours. A path is resolved against the origin of the request, and the visitor's cookie goes to that origin and nowhere else. That origin is what the request says in its `Host`, which `event.fetch` never leaves the process with.
+- **Each request gets a client of its own**, with the options of yours. A path is resolved against the origin of the request, and the visitor's cookie goes to that origin and nowhere else. That origin is what the request says in its `Host`, which `event.fetch` never leaves the process with, or [the one that you name](#an-api-on-another-server).
 - **A query of a `setup` is waited for**, and its answer is in the HTML.
 - **The answers go to the browser in the payload** of Nuxt. The browser shows them at its first read and asks for nothing while it takes the page over.
 - **The HTML has only what is in the payload.** A query that failed, or whose answer is [not handed over](server-rendering.md#what-is-not-in-the-html), renders as the browser has it before it has asked: `initial`, no `error`, and `loading` true. A failure with a status that stays, such as a `404`, is [handed over as that status](server-rendering.md#a-failure-is-handed-over-as-its-status): the page above shows "Not found" for a todo that is not there, in the HTML and in the browser, which does not ask again.
@@ -63,7 +63,32 @@ export const serverFetch = import.meta.server ? (request: Request) => hinoApp.fe
 
 A client with a `fetch` of its own keeps it for other origins.
 
-A `serverFetch` that goes over the network, such as `(request) => fetch(request)`, must put the origin of the API into the URL itself. The URL it gets has the `Host` that the visitor sent, and a visitor can send any: the server would call that host, and put its answer into the page.
+### An API on another server
+
+Where the API is another server behind the same proxy, say where the server of Nuxt reaches it. The calls to the site's own paths then go there over the network, with the visitor's cookie, and no `serverFetch` is needed:
+
+```ts no-check
+// nuxt.config.ts
+export default defineNuxtConfig({
+  modules: ['getby.js/nuxt'],
+  getby: { origin: 'http://localhost:4000' },
+})
+```
+
+That address is fixed when the app is built, and it is only in the build of the server. For one that the server reads when it starts, export `serverOrigin` beside the client, which stands over the option:
+
+```ts no-check
+// app/getby.ts
+export default createClient({ baseURL: '/api' })
+export const serverOrigin = import.meta.server ? process.env.API_ORIGIN : undefined
+```
+
+- **The browser is not told.** It calls `/api` of the address it is at, and takes the answers of the payload as they are: a path is the same entry on both sides.
+- **With a `serverFetch` too**, the request it gets has the named origin in its URL.
+- **The cookie goes to that origin and nowhere else**, and what it sets for the visitor [reaches them with the page](#what-happens-on-a-server).
+- **An address that is not `http` or `https`** fails the render, with a message that says so.
+
+Without a named origin, a `serverFetch` that goes over the network, such as `(request) => fetch(request)`, must put the origin of the API into the URL itself. The URL it gets has the `Host` that the visitor sent, and a visitor can send any: the server would call that host, and put its answer into the page.
 
 An answer of a call with headers other than `accept`, a `scope` or a `key` of its own is [not handed over](server-rendering.md#what-is-handed-over-and-what-is-not), so it is not in the HTML, and the browser asks for it.
 

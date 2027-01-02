@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.0
+
+- **Added:** `origin` of the Nuxt module, and `serverOrigin` beside the client, name the address at which the server reaches the site. A path of the client is resolved against it in place of the `Host` of the request, which is the visitor's word, the visitor's cookie goes there and nowhere else, and without a `serverFetch` the calls go there over the network. So an API on another server behind the same proxy needs no `serverFetch`.
+
 ## 0.35.0
 
 After [the audit of 2027-01-02](https://github.com/pavlovt/getby/blob/main/docs/audits/2027-01-02.md).

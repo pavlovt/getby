@@ -59,6 +59,9 @@ const page = (api: Client, url = '/me') => ({
   },
 })
 
+/** The address of the request, as its `Host` says it: a visitor can send any. */
+let host = 'http://site.test/'
+
 /** Renders a page as the server of Nuxt does: the plugin, the render, and the hook after it. */
 async function serve(
   given: GetbyApp,
@@ -68,7 +71,7 @@ async function serve(
   ssrContext?: object,
   options?: PluginOptions,
 ) {
-  current.url = new URL('http://site.test/')
+  current.url = new URL(host)
   current.cookie = cookie
   current.event = event
   const app = createSSRApp(page(given.default as Client, url))
@@ -86,7 +89,10 @@ async function serve(
   return { html, payload }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  host = 'http://site.test/'
+})
 
 describe('getby.js/nuxt on a server', () => {
   it('gives each of two visitors at once a client of its own, through `event.fetch`', async () => {
@@ -305,6 +311,112 @@ describe('getby.js/nuxt on a server', () => {
   })
 })
 
+describe('an origin that is named, and a `Host` that is forged', () => {
+  const forged = 'http://attacker.test/'
+
+  it.each([
+    ['`serverOrigin` of the file of the client', { serverOrigin: 'http://api.internal:4000/' }, undefined],
+    ['`origin` of the module', {}, { origin: 'http://api.internal:4000' }],
+  ])('%s is where `serverFetch` is asked, whatever the `Host` says', async (_, exported, options) => {
+    host = forged
+    const own = answering()
+    const given = { default: createClient({ baseURL: '/api' }), serverFetch: own.fetch, ...exported }
+    const { html } = await serve(given, 'ann', undefined, undefined, undefined, options)
+    expect(html).toBe('<p>ann</p>')
+    expect(own.requests.map((request) => request.url)).toEqual(['http://api.internal:4000/api/me'])
+  })
+
+  it('what the file exports stands over the option of the module', async () => {
+    host = forged
+    const own = answering()
+    const given = {
+      default: createClient({ baseURL: '/api' }),
+      serverFetch: own.fetch,
+      serverOrigin: 'http://a.test',
+    }
+    await serve(given, 'ann', undefined, undefined, undefined, { origin: 'http://b.test' })
+    expect(own.requests[0]!.url).toBe('http://a.test/api/me')
+  })
+
+  it('the host of the request is another origin then, and gets no cookie', async () => {
+    host = forged
+    const outside = answering()
+    vi.stubGlobal('fetch', outside.fetch)
+    const own = answering()
+    const given = {
+      default: createClient({ baseURL: '/api' }),
+      serverFetch: own.fetch,
+      serverOrigin: 'http://a.test',
+    }
+    const { html } = await serve(given, 'ann', undefined, 'http://attacker.test/me')
+    expect(html).toBe('<p>nobody</p>')
+    expect(own.requests).toHaveLength(0)
+    expect(outside.requests[0]!.headers.get('cookie')).toBeNull()
+  })
+
+  it('without `serverFetch` it is asked over the network, with the cookie, and not the app itself', async () => {
+    host = forged
+    const network = answering()
+    vi.stubGlobal('fetch', network.fetch)
+    const event = { fetch: vi.fn() }
+    const given = { default: createClient({ baseURL: '/api' }), serverOrigin: 'http://a.test' }
+    const { html } = await serve(given, 'ann', event)
+    expect(html).toBe('<p>ann</p>')
+    expect(network.requests.map((request) => request.url)).toEqual(['http://a.test/api/me'])
+    expect(event.fetch).not.toHaveBeenCalled()
+  })
+
+  it('a cookie that the named origin sets reaches the visitor with the page', async () => {
+    host = forged
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ cookie: 'ann', path: '/api/me' }, { headers: { 'set-cookie': 'session=new; Path=/' } }),
+    )
+    const headers: Record<string, unknown> = {}
+    const res = {
+      headersSent: false,
+      getHeader: (name: string) => headers[name] as string[] | undefined,
+      setHeader: (name: string, value: unknown) => (headers[name] = value),
+    }
+    const given = { default: createClient({ baseURL: '/api' }), serverOrigin: 'http://a.test' }
+    await serve(given, 'ann', { node: { res } })
+    expect(headers['set-cookie']).toEqual(['session=new; Path=/'])
+  })
+
+  it('is handed to a browser at another address, which asks for nothing', async () => {
+    const own = answering()
+    const given = {
+      default: createClient({ baseURL: '/api' }),
+      serverFetch: own.fetch,
+      serverOrigin: 'http://a.test',
+    }
+    const served = await serve(given, 'ann')
+
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('document', {
+      visibilityState: 'visible',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })
+    vi.stubGlobal('location', new URL('https://www.site.test/'))
+    const browser = answering()
+    const api = createClient({ baseURL: '/api', fetch: browser.fetch })
+    const plugin = getbyPlugin({ default: api }) as unknown as { setup(nuxtApp: unknown): void }
+    plugin.setup({ vueApp: createSSRApp({}), payload: served.payload, hook: () => {} })
+    const scope = effectScope()
+    const me = query<Me>(api, () => '/me')
+    scope.run(() => watchEffect(() => me.current))
+    expect(me.current).toEqual({ cookie: 'ann', path: '/api/me' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(browser.requests).toHaveLength(0)
+    scope.stop()
+  })
+
+  it.each(['ftp://a.test', 'a.test', '/api'])('%s is no origin, and says so', async (origin) => {
+    const given = { default: createClient({ baseURL: '/api' }), serverOrigin: origin }
+    await expect(serve(given, 'ann')).rejects.toThrow(/`serverOrigin`.*http:\/\/localhost:3000/)
+  })
+})
+
 describe('getby.js/nuxt in the browser', () => {
   it('takes the answers of the payload, and asks for nothing', async () => {
     const own = answering()
@@ -350,5 +462,12 @@ describe('the module of getby.js/nuxt', () => {
       { name: 'stream', from: 'getby.js/vue' },
       { name: 'useClient', from: 'getby.js/vue' },
     ])
+    await module.setup(
+      { client: '~/getby', status: false, cookies: true, origin: 'http://a.test' },
+      { options: { build: { transpile: [] } } },
+    )
+    expect(kit.templates[1]!.getContents()).toContain(
+      'getbyPlugin(given, { ...{"status":false,"cookies":true}, origin: import.meta.server ? "http://a.test" : undefined })',
+    )
   })
 })

@@ -163,10 +163,11 @@ Its options, under `getby` in `nuxt.config`:
 | `client` | `~/getby` | The file of the app whose default export is the client. |
 | `status` | `false` | The page has the [status of a query that was refused](nuxt.md#what-happens-on-a-server). |
 | `cookies` | `true` | A cookie that the API sets for the visitor while a page is rendered is on the answer of the page. |
+| `origin` | none | The [address at which the server reaches the site](nuxt.md#an-api-on-another-server), in place of what the request says. |
 
 The type `ModuleOptions` is exported too.
 
-`getby.js/nuxt/runtime` has `getbyPlugin(given, { status, cookies })`, the plugin that the module adds. `given` is what the app's file exports, of the type `GetbyApp`, and the options are of the type `PluginOptions`.
+`getby.js/nuxt/runtime` has `getbyPlugin(given, { status, cookies, origin })`, the plugin that the module adds. `given` is what the app's file exports, of the type `GetbyApp`: the client, and `serverFetch` and `serverOrigin` where it has them, and the options are of the type `PluginOptions`.
 
 ## getby.js/angular
 
