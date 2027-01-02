@@ -23,5 +23,7 @@ jobs:
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 12
-      # getby installs nothing with it, so these are the development tools.
+      # The package alone: what is installed with getby. Without the filter, --prod reads the examples too.
+      - run: pnpm --filter getby.js audit --prod
+      # getby installs nothing with it, so what this adds are the development tools and the examples.
       - run: pnpm audit

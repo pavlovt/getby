@@ -7,6 +7,8 @@ settings:
 overrides:
   '@mapbox/node-pre-gyp>tar': ^8.2.1
   readdir-glob>minimatch: ^11.0.8
+  ws@>=8.0.0 <8.23.4: ^8.23.4
+  '@vercel/nft>glob': ^15.0.14
 
 importers:
 
@@ -74,7 +76,7 @@ importers:
         version: 6.2.9
       hinojs:
         specifier: ^0.62.0
-        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
@@ -146,13 +148,13 @@ importers:
         version: link:../..
       hinojs:
         specifier: ^0.62.0
-        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
       openai:
         specifier: ^7.82.1
-        version: 7.82.1(undici@8.13.1)(ws@8.23.1)(zod@4.6.7)
+        version: 7.82.1(undici@8.13.1)(ws@8.23.4)(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -219,7 +221,7 @@ importers:
         version: link:../..
       hinojs:
         specifier: ^0.62.0
-        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
@@ -237,7 +239,7 @@ importers:
         version: link:../..
       hinojs:
         specifier: ^0.62.0
-        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7)
 
   examples/live:
     dependencies:
@@ -293,7 +295,7 @@ importers:
         version: link:../..
       hinojs:
         specifier: ^0.62.0
-        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7)
       hono:
         specifier: ^5.0.6
         version: 5.0.6
@@ -339,7 +341,7 @@ importers:
         version: link:../..
       hinojs:
         specifier: ^0.62.0
-        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7)
+        version: 0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7)
       openapi-fetch:
         specifier: ^0.17.0
         version: 0.17.0
@@ -1760,6 +1762,9 @@ packages:
 
   '@isaacs/nonrecursive-glob-match@1.1.13':
     resolution: {integrity: sha512-ap2HdFYRGVOtvlEWco4U6rroKG8eFIjVCZPggbCBzctGQ/b/U6AFpfYiQazEkpo7aHxf6e7rJjjuRttbcgCylQ==}
+
+  '@isaacs/nonrecursive-glob-match@1.1.15':
+    resolution: {integrity: sha512-k5L4bTNYePBv0vodIwXOLYyhJRHKI+V0imNgqVNZSAPf7m7Lsrt+4LwmiPAUAkFeNl/d5/V9c59S/IPSreedNg==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -4539,9 +4544,9 @@ packages:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
     engines: {node: '>= 6'}
 
-  glob@14.0.9:
-    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
-    engines: {node: 18 || 20 || >=22}
+  glob@15.0.21:
+    resolution: {integrity: sha512-UMX6Kc86y1UWPutrMn4XqfqDsCQMwvZN58FhO9SKYQ4F4Ygj/u6E66XkbGSc2Fgkk8ePiGGqcxHSUhA8GBJceQ==}
+    engines: {node: 20 || >=22}
 
   globby@16.2.4:
     resolution: {integrity: sha512-c8B/VNLmxRcmqqenRA9t+9IyOjf9+V6lTxPaUJLqOCONdQkWZ0ETYgX0qbtJqPsgCNusT9MZ5Jeidw8Eb9tn2g==}
@@ -4600,7 +4605,7 @@ packages:
       graphql: ^16.15.0
       hono: ^5.0.0
       nodemailer: '>=11.1.0'
-      ws: '>=8.17.1'
+      ws: ^8.23.4
       zod: '>=4.0.0'
     peerDependenciesMeta:
       '@braceml/html':
@@ -5082,9 +5087,9 @@ packages:
     resolution: {integrity: sha512-jtXG/cRrI1RoEbBqbbMYLA/+rXk52vFbsbo5wW4+YnBnUwhQHbVT0/mPgdfwTlKq2m2MGRrWKELY/UomAaL0VQ==}
     engines: {node: 20 || >=22}
 
-  minipass@7.1.3:
-    resolution: {integrity: sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==}
-    engines: {node: '>=16 || 14 >=14.17'}
+  minimatch@11.0.33:
+    resolution: {integrity: sha512-c3tJtUdqWVMukGJK5Zuw5Ch4dWm3iUYV6+dnHEiAoXedMbXpXBJiP21ZOiUOlYQmsgvORlVZih5gVlDqGQ0ddw==}
+    engines: {node: 20 || >=22}
 
   mlly@1.8.2:
     resolution: {integrity: sha512-d+ObxMQFmbt10sretNDytwt85VrbkhhUA/JBGm1MPaWJ65Cl4wOgLaB1NYvJSZ0Ef03MMEU/0xpPMXUIQ29UfA==}
@@ -5317,7 +5322,7 @@ packages:
       '@smithy/signature-v4': '>=5.4.0 <6'
       google-auth-library: '>=9.15.1 <12'
       undici: '>=5 <9'
-      ws: ^8.21.0
+      ws: ^8.23.4
       zod: ^3.25 || ^4.0
     peerDependenciesMeta:
       '@aws-sdk/credential-provider-node':
@@ -5396,9 +5401,9 @@ packages:
   path-parse@1.0.7:
     resolution: {integrity: sha512-LDJzPVEEEPR+y48z93A0Ed0yXb8pAByGWo/k5YYdYgpY2/2EsOsksJrq7lOHxryrVOn1ejG6oAp8ahvOIQD8sw==}
 
-  path-scurry@3.0.3:
-    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
-    engines: {node: 18 || 20 || >=22}
+  path-scurry@4.1.8:
+    resolution: {integrity: sha512-Mv6fY5Eyc8PaF4BzBYbAWaTzpcF8nEzFF9O6hRVuiPI7TdJg5HYVtqgkilP8HbGAHpfHzI5jtlaB8GDKFMAr3Q==}
+    engines: {node: 20 || >=22}
 
   path-to-regexp@8.4.2:
     resolution: {integrity: sha512-qRcuIdP69NPm4qbACK+aDogI5CBDMi1jKe0ry5rSQJz8JVLsC7jV8XpiJjGRLLol3N+R5ihGYcrPLTno6pAdBA==}
@@ -6722,8 +6727,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -8011,6 +8016,8 @@ snapshots:
       '@types/node': 26.6.12
 
   '@isaacs/nonrecursive-glob-match@1.1.13': {}
+
+  '@isaacs/nonrecursive-glob-match@1.1.15': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -9648,7 +9655,7 @@ snapshots:
       async-sema: 3.1.1
       bindings: 1.5.0
       estree-walker: 2.0.2
-      glob: 14.0.9
+      glob: 15.0.21
       graceful-fs: 4.2.12
       node-gyp-build: 4.8.4
       picomatch: 4.0.7
@@ -10661,11 +10668,10 @@ snapshots:
     dependencies:
       is-glob: 4.0.3
 
-  glob@14.0.9:
+  glob@15.0.21:
     dependencies:
-      minimatch: 11.0.28
-      minipass: 7.1.3
-      path-scurry: 3.0.3
+      minimatch: 11.0.33
+      path-scurry: 4.1.8
 
   globby@16.2.4:
     dependencies:
@@ -10723,7 +10729,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
 
-  hinojs@0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.1)(zod@4.6.7):
+  hinojs@0.62.0(@hono/node-server@2.2.0(hono@5.0.6))(@modelcontextprotocol/sdk@1.32.3(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.10.0)(croner@11.2.1)(esbuild@0.28.2)(hono@5.0.6)(ws@8.23.4)(zod@4.6.7):
     dependencies:
       '@standard-schema/spec': 1.1.0
       hono: 5.0.6
@@ -10733,7 +10739,7 @@ snapshots:
       '@opentelemetry/api': 1.10.0
       croner: 11.2.1
       esbuild: 0.28.2
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.7
 
   hono@4.13.28: {}
@@ -11180,7 +11186,7 @@ snapshots:
       sharp: 0.35.5(@types/node@26.6.12)
       undici: 8.13.1
       workerd: 1.20261217.1
-      ws: 8.23.1
+      ws: 8.23.4
       youch: 4.1.0-beta.10
       zod: 4.6.6
     transitivePeerDependencies:
@@ -11193,7 +11199,10 @@ snapshots:
       '@isaacs/nonrecursive-glob-match': 1.1.13
       brace-expansion: 5.1.6
 
-  minipass@7.1.3: {}
+  minimatch@11.0.33:
+    dependencies:
+      '@isaacs/nonrecursive-glob-match': 1.1.15
+      brace-expansion: 5.1.6
 
   mlly@1.8.2:
     dependencies:
@@ -11682,10 +11691,10 @@ snapshots:
       powershell-utils: 0.2.1
       wsl-utils: 1.0.1
 
-  openai@7.82.1(undici@8.13.1)(ws@8.23.1)(zod@4.6.7):
+  openai@7.82.1(undici@8.13.1)(ws@8.23.4)(zod@4.6.7):
     optionalDependencies:
       undici: 8.13.1
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.7
 
   openapi-fetch@0.17.0:
@@ -11770,10 +11779,7 @@ snapshots:
 
   path-parse@1.0.7: {}
 
-  path-scurry@3.0.3:
-    dependencies:
-      lru-cache: 11.6.8
-      minipass: 7.1.3
+  path-scurry@4.1.8: {}
 
   path-to-regexp@8.4.2: {}
 
@@ -13178,7 +13184,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   wsl-utils@1.0.1:
     dependencies:

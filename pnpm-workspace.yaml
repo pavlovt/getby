@@ -24,3 +24,8 @@ minimumReleaseAgeExclude:
 overrides:
   '@mapbox/node-pre-gyp>tar': '^8.2.1'
   'readdir-glob>minimatch': '^11.0.8'
+  # `ws` comes in through hinojs (a peer), miniflare and Nuxt, and no miniflare asked for here takes the
+  # fixed one itself. A newer version of the same major.
+  'ws@>=8.0.0 <8.23.4': '^8.23.4'
+  # Under nitropack too. @vercel/nft asks for glob 14, and the advisories are fixed only in 15.
+  '@vercel/nft>glob': '^15.0.14'
