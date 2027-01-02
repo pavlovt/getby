@@ -430,9 +430,10 @@ export function refusedBy(
 /**
  * The status that the server refused a call with, by the signal of the call. A load of a query
  * has a signal of its own, so this is the status of that load and of no other, whatever `mapError`
- * made of the failure.
+ * made of the failure. The feed of `followChanges` has one signal for many requests, and takes the
+ * status out before each.
  */
-const refusedOf = new WeakMap<AbortSignal, number>()
+export const refusedOf = new WeakMap<AbortSignal, number>()
 
 /** What hears of the failures of the queries of a page. No status: there was no answer. */
 export type Refused = (status: number | undefined) => void

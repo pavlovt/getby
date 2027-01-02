@@ -92,7 +92,7 @@ useEffect(() => followChanges(api, '/changes', { drops: '/todos' }), []) // Reac
 
 ### A feed that is refused
 
-A feed that the server refuses is asked for again for as long as the page is open, also when the session has ended and every answer is a `401`. `onRefused` is called with the error of each refusal, and `false` from it ends the feed:
+A feed that the server refuses is asked for again for as long as the page is open, also when the session has ended and every answer is a `401`. `onRefused` is called with the error and the status of each refusal, and `false` from it ends the feed:
 
 ```ts
 import { followChanges } from 'getby.js/browser'
@@ -101,7 +101,7 @@ declare function signIn(): Promise<boolean>
 
 followChanges(api, '/changes', {
   drops: '/todos',
-  async onRefused({ status }) {
+  async onRefused(_error, status) {
     // Such as a 503: it is asked for again after the wait.
     if (status !== 401) return
     // Without a new session there is nothing to follow.
@@ -110,10 +110,10 @@ followChanges(api, '/changes', {
 })
 ```
 
-- **A refusal is an answer with an error status**, a `503` as much as a `401`, so look at `status`. A lost connection is none, and neither is an answer that is no event stream, which is logged as before.
-- **The next try waits for the promise it gives**, and then for the usual wait. When it throws, that is logged and the feed goes on.
+- **A refusal is an answer with an error status**, a `503` as much as a `401`, so look at `status`. The error is the one that `onError` gets: a `GetbyError`, or what [`mapError`](errors.md#an-error-of-your-own) made of it. A lost connection is none, and neither is an answer that is no event stream, which is logged as before.
+- **The next try waits for the promise it gives**, and at least for the usual wait. It is not called again before that promise has ended. A call that is stopped is not waited for, and a page that comes meanwhile makes the feed ask at once. When `onRefused` throws, that is logged and the feed goes on.
 - **`false` ends the feed as the function that stops it does**, but at once, without `linger`. What `dropAtEnd` asks for is dropped. Where several follow one feed, each is asked, and `false` ends it only for the one that gave it.
-- **Give `false` when it signs the visitor out** with `api.invalidate()`: that opens the stream again at once, and without `false` it would be refused again, with no wait between.
+- **Give `false` when it signs the visitor out** with `api.invalidate()`: that opens the stream again, and without `false` it is refused again and again. After a refusal that `onRefused` was told of, also the stream that `api.invalidate()` opens waits for the rest of the usual wait, which grows up to 30 seconds.
 
 ### Several pages on one feed
 

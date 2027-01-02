@@ -596,11 +596,14 @@ describe('followChanges', () => {
       const onRefused = vi.fn()
       stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
       await later()
-      expect(onRefused.mock.calls).toEqual([[refused(401)]])
+      expect(onRefused.mock.calls).toEqual([[refused(401), 401]])
       expect(onRefused.mock.calls[0]![0]).toBeInstanceOf(GetbyError)
       status = 503
       await later(1000)
-      expect(onRefused.mock.calls).toEqual([[refused(401)], [refused(503)]])
+      expect(onRefused.mock.calls).toEqual([
+        [refused(401), 401],
+        [refused(503), 503],
+      ])
       // It goes on, as nothing was answered.
       status = 200
       await later(2000)
@@ -692,10 +695,8 @@ describe('followChanges', () => {
       })
       stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
       await later(120_000)
-      const tries = asked.length
-      expect(tries).toBeLessThanOrEqual(2)
-      await later(120_000)
-      expect(asked).toHaveLength(tries)
+      expect(asked).toHaveLength(1)
+      expect(onRefused).toHaveBeenCalledTimes(1)
     })
 
     it('goes on after one that throws or rejects, and logs what it threw', async () => {
@@ -726,6 +727,130 @@ describe('followChanges', () => {
       expect(console.error).not.toHaveBeenCalled()
       one()
       two()
+      await later(60_000)
+      expect(asked).toHaveLength(2)
+    })
+
+    it('hears of a status whatever the client makes of a failure', async () => {
+      status = 401
+      class Mine extends Error {}
+      const onError = vi.fn()
+      const mapped = api.create({ mapError: () => new Mine('mine'), onError })
+      const onRefused = vi.fn()
+      const one = followChanges(mapped, '/changes', { drops: '/todos', onRefused })
+      await later()
+      one()
+      // The same error as the hooks get.
+      expect(onRefused.mock.calls).toEqual([[onError.mock.calls[0]![0].error, 401]])
+      expect(onRefused.mock.calls[0]![0]).toBeInstanceOf(Mine)
+
+      const ignoring = api.create({ ignoreResponseError: true })
+      const two = followChanges(ignoring, '/changes', { drops: '/todos', onRefused })
+      await later()
+      two()
+      expect(onRefused.mock.calls[1]).toEqual([refused(401), 401])
+      expect(console.error).not.toHaveBeenCalled()
+    })
+
+    it('does not take a lost connection for the refusal before it', async () => {
+      let lost = false
+      const mapped = createClient({
+        baseURL: 'https://example.test',
+        mapError: () => new Error('mine'),
+        fetch: async () => {
+          if (lost) throw new TypeError('failed to fetch')
+          return new Response(null, { status: 401 })
+        },
+      })
+      const onRefused = vi.fn()
+      stop = followChanges(mapped, '/changes', { drops: '/todos', onRefused })
+      await later()
+      lost = true
+      await later(10_000)
+      expect(onRefused).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([0, 60_000])('does not wait for one that was stopped, with a `linger` of %i', async (linger) => {
+      status = 401
+      const never = vi.fn(() => new Promise<void>(() => {}))
+      const one = followChanges(api, '/changes', { drops: '/a', onRefused: never, linger })
+      const two = followChanges(api, '/changes', { drops: '/b', onRefused: () => {} })
+      await later(30_000)
+      expect(asked).toHaveLength(1)
+      one()
+      await later()
+      expect(asked).toHaveLength(2)
+      await later(2000)
+      expect(asked).toHaveLength(3)
+      expect(never).toHaveBeenCalledTimes(1)
+      two()
+      // The `linger` ends before the next test, which follows the same feed.
+      await later(60_000)
+    })
+
+    it('does not hold one who comes by the promise of another, which is asked once', async () => {
+      status = 401
+      let answer = (_: boolean) => {}
+      const slow = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve
+          }),
+      )
+      const one = followChanges(api, '/changes', { drops: '/a', onRefused: slow, dropAtEnd: true })
+      await later(30_000)
+      const comes = vi.fn()
+      const two = followChanges(api, '/changes', { drops: '/b', onRefused: comes })
+      await later()
+      expect(asked).toHaveLength(2)
+      await later(2000)
+      expect(asked).toHaveLength(3)
+      expect(comes).toHaveBeenCalledTimes(2)
+      expect(slow).toHaveBeenCalledTimes(1)
+      // Its late answer counts.
+      answer(false)
+      await later()
+      expect(dropped.mock.calls).toEqual([['/a']])
+      one()
+      two()
+    })
+
+    it('waits longer after each refusal also when everything is dropped for it', async () => {
+      status = 401
+      const onRefused = vi.fn(async () => {
+        // With no wait between, this would never end.
+        if (asked.length < 20) await api.invalidate()
+      })
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later(999)
+      expect(asked).toHaveLength(1)
+      await later(1)
+      expect(asked).toHaveLength(2)
+      await later(1999)
+      expect(asked).toHaveLength(2)
+      await later(1)
+      expect(asked).toHaveLength(3)
+      // Once it was open, a drop of everything opens the next at once, as ever.
+      status = 200
+      await later(4000)
+      expect(feeds).toHaveLength(1)
+      await api.invalidate()
+      await later()
+      expect(feeds).toHaveLength(2)
+    })
+
+    it('opens at once when the sign-in that it waited for drops everything', async () => {
+      status = 401
+      const onRefused = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5000))
+        status = 200
+        await api.invalidate()
+      }
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later(4999)
+      expect(asked).toHaveLength(1)
+      await later(1)
+      expect(feeds).toHaveLength(1)
       await later(60_000)
       expect(asked).toHaveLength(2)
     })

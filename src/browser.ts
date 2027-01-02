@@ -3,7 +3,14 @@
  * what a feed of the server says has changed.
  */
 import { type Invalidation, inBrowser, MAX_TTL } from './cache.js'
-import { type Client, type ClientOptions, dropTagged, namespaceOf, type TypedClient } from './client.js'
+import {
+  type Client,
+  type ClientOptions,
+  dropTagged,
+  namespaceOf,
+  refusedOf,
+  type TypedClient,
+} from './client.js'
 import { GetbyError } from './errors.js'
 import { joinHeaders } from './fetch.js'
 import { identityOf } from './identity.js'
@@ -301,12 +308,16 @@ export interface FollowOptions {
   dropAtEnd?: boolean
   /**
    * Called each time the server refuses the feed with an error status, such as a 401 after the
-   * session ended, in place of the line in the console. Not for a lost connection. `false` ends the
-   * feed for this call, as the function that stops it does, without `linger`. The next try waits for
-   * the promise it gives.
+   * session ended, in place of the line in the console. Not for a lost connection. It gets the error
+   * as `onError` does, so a `GetbyError` or what `mapError` made of it, and the status. `false` ends
+   * the feed for this call, as the function that stops it does, without `linger`. The next try waits
+   * for the promise it gives, and it is not called again before that has ended.
    */
-  // biome-ignore lint/suspicious/noConfusingVoidType: one that returns nothing is the usual one
-  onRefused?: (error: GetbyError) => boolean | undefined | void | PromiseLike<boolean | undefined | void>
+  onRefused?: (
+    error: unknown,
+    status: number,
+    // biome-ignore lint/suspicious/noConfusingVoidType: one that returns nothing is the usual one
+  ) => boolean | undefined | void | PromiseLike<boolean | undefined | void>
 }
 
 /** One call of `followChanges`. */
@@ -318,6 +329,8 @@ interface Follower {
   onRefused: FollowOptions['onRefused']
   /** It was stopped, and is heard until this ends. */
   leaving?: ReturnType<typeof setTimeout>
+  /** Its `onRefused` has not ended yet: this lets the feed go on without it. */
+  answered?: (() => void) | undefined
 }
 
 /** One stream, with all who follow it. */
@@ -401,6 +414,8 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
   let connection: AbortController | undefined
   /** Ends the wait for the next connection. */
   let hurry: (() => void) | undefined
+  /** After a refusal that was told: what holds for the next connection too, until a stream opens. */
+  let held: { failures: number; until: number } | undefined
 
   const drop = (targets: readonly Invalidation[], write?: string) => {
     // What several pages name is named once.
@@ -435,28 +450,52 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
     drop(targets, !unread && writes.size === 1 ? [...writes][0] : undefined)
   }
 
-  /** Tells all who follow, but for those who were stopped, also by one told before. */
-  const refused = (error: GetbyError, signal: AbortSignal) =>
+  /** Tells all who follow of a refusal. Ends when each has answered, or was stopped. */
+  const tell = (error: unknown, status: number, signal: AbortSignal) =>
     Promise.all(
-      [...followers].map(async (one) => {
-        if (signal.aborted || one.leaving !== undefined || !followers.has(one)) return
-        try {
-          // Also when the stream was opened again meanwhile: one that drops everything and then
-          // says `false` would be refused and told for ever.
-          if ((await one.onRefused?.(error)) === false) remove(one)
-        } catch (thrown) {
-          console.error(thrown)
-        }
+      [...followers].map((one) => {
+        const { onRefused } = one
+        // One told before may have stopped another, or dropped everything.
+        if (!onRefused || one.answered || one.leaving !== undefined) return undefined
+        if (signal.aborted || !followers.has(one)) return undefined
+        return new Promise<void>((done) => {
+          one.answered = () => {
+            one.answered = undefined
+            done()
+          }
+          const ask = async () => {
+            try {
+              // Also when it was waited for no more, or the stream was opened again meanwhile.
+              if ((await onRefused(error, status)) === false) remove(one)
+            } catch (thrown) {
+              console.error(thrown)
+            }
+            one.answered?.()
+          }
+          void ask()
+        })
       }),
     )
 
   const follow = async (signal: AbortSignal, again: boolean) => {
     const said: Said = {}
-    let failures = 0
+    let failures = held?.failures ?? 0
+    /** Waits for `ms` and for `answers`, or until a page comes that follows too. */
+    const pause = async (ms: number, answers?: Promise<unknown>) => {
+      await wait(ms, signal, answers, (end) => {
+        hurry = end
+      })
+      if (!signal.aborted) hurry = undefined
+    }
+    // One that is told of a refusal and drops everything would ask again and again with no wait.
+    const rest = held ? held.until - Date.now() : 0
+    if (rest > 0) await pause(rest)
     /** A stream was open before: a change may have been missed since. */
     let gap = again
     while (!signal.aborted) {
       let opened: number | undefined
+      let refusal: { error: unknown; status: number } | undefined
+      refusedOf.delete(signal)
       try {
         // Joined as those of any call: a function is asked for each connection, and `null` takes one out.
         const headers = joinHeaders(request.headers, {
@@ -471,6 +510,8 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
           cache: 'no-store',
           retry: 0,
           responseType: 'stream',
+          // A bad status is a refusal, whatever the client says.
+          ignoreResponseError: false,
           signal,
         })
         // `204`: the server says there is nothing to follow, so nobody speaks of it from now on.
@@ -488,6 +529,7 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
           throw new TypeError(`getby: ${url} is not an event stream: \`${type}\``)
         }
         opened = Date.now()
+        held = undefined
         if (gap) drop(all())
         for await (const event of eventsOf(body, said)) {
           // What is still read of a stream that was closed may be for the visitor before.
@@ -497,20 +539,22 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
       } catch (error) {
         // A lost connection is the life of a feed, also when the page is left or loaded again, and
         // nothing is said of it. A refusal is said, once for a row of failures, unless all are told.
-        const refusal = error instanceof GetbyError && error.kind === 'http'
-        const lost = error instanceof GetbyError && !refusal
+        const lost = error instanceof GetbyError && error.kind !== 'http'
+        // By the signal: a `mapError` may have made anything of the error.
+        const status = refusedOf.get(signal)
+        if (status !== undefined) refusal = { error, status }
         const told = refusal && [...followers].every((one) => one.onRefused)
         if (!lost && !told && !signal.aborted && failures === 0) console.error(error)
-        if (refusal) await refused(error, signal)
       }
       gap = true
       if (opened !== undefined && Date.now() - opened >= GOOD) failures = 0
       const grown = Math.min(1000 * 2 ** failures++, 30_000) * (0.5 + Math.random() / 2)
       // A timer cannot wait for longer than `MAX_TTL`: a larger number would fire it at once.
-      await wait(Math.min(Math.max(said.retry ?? 0, grown), MAX_TTL), signal, (end) => {
-        hurry = end
-      })
-      if (!signal.aborted) hurry = undefined
+      const ms = Math.min(Math.max(said.retry ?? 0, grown), MAX_TTL)
+      if (signal.aborted) return
+      // Before they are told, as what they do may open the stream again.
+      if (refusal && [...followers].some((one) => one.onRefused)) held = { failures, until: Date.now() + ms }
+      await pause(ms, refusal && tell(refusal.error, refusal.status, signal))
     }
   }
 
@@ -532,6 +576,7 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
   const remove = (gone: Follower) => {
     clearTimeout(gone.leaving)
     if (!followers.delete(gone)) return
+    gone.answered?.()
     const heir = [...followers].find((one) => covers(one, gone))
     if (heir) heir.dropAtEnd ||= gone.dropAtEnd
     // First closed, so that who hears the drop and follows again opens another.
@@ -567,14 +612,24 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
     },
     leave(follower, linger) {
       if (!followers.has(follower) || follower.leaving !== undefined) return
-      if (linger > 0) follower.leaving = setTimeout(remove, Math.min(linger, MAX_TTL), follower)
-      else remove(follower)
+      if (linger > 0) {
+        follower.leaving = setTimeout(remove, Math.min(linger, MAX_TTL), follower)
+        follower.answered?.()
+      } else remove(follower)
     },
   }
 }
 
-/** Waits, or ends at once when `signal` aborts. `given` gets the function that ends it before. */
-const wait = (ms: number, signal: AbortSignal, given: (end: () => void) => void) =>
+/**
+ * Waits for `ms` and for `also`, or ends at once when `signal` aborts. `given` gets the function that
+ * ends it before.
+ */
+const wait = (
+  ms: number,
+  signal: AbortSignal,
+  also: Promise<unknown> | undefined,
+  given: (end: () => void) => void,
+) =>
   new Promise<void>((done) => {
     if (signal.aborted) return done()
     const end = () => {
@@ -582,7 +637,7 @@ const wait = (ms: number, signal: AbortSignal, given: (end: () => void) => void)
       signal.removeEventListener('abort', end)
       done()
     }
-    const timer = setTimeout(end, ms)
+    const timer = setTimeout(() => (also ? void also.then(end) : end()), ms)
     signal.addEventListener('abort', end)
     given(end)
   })
