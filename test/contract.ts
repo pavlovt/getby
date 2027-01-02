@@ -411,6 +411,39 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('does not ask for what was deleted, and asks for the list above', async () => {
+      const { api, requests } = setup()
+      const one = make().mount<Row>(api, () => '/todos/1')
+      const list = make().mount<Row>(api, () => '/todos')
+      await Promise.all([idle(one), idle(list)])
+      await api.delete('/todos/1')
+      await vi.waitFor(() => expect(list.last.current?.n).toBe(4))
+      await idle(one)
+      expect(one.last.current?.at).toBe('/todos/1')
+      expect(
+        requests.map((request) => `${request.method} ${new URL(request.url).pathname}`).slice(2),
+      ).toEqual(['DELETE /todos/1', 'GET /todos'])
+      one.unmount()
+      list.unmount()
+      // Nothing keeps it: who reads it next asks.
+      await api('/todos/1')
+      expect(requests).toHaveLength(5)
+    })
+
+    it('does not ask for what the `update` of a write has written', async () => {
+      const { api, gets } = setup()
+      const list = make().mount<Row>(api, () => '/todos')
+      const other = make().mount<Row>(api, () => '/todos?done=1')
+      await Promise.all([idle(list), idle(other)])
+      await api.post('/todos', {}, { update: () => api.set('/todos', { at: 'by hand', n: 0 }) })
+      await vi.waitFor(() => expect(other.last.current?.n).toBe(4))
+      await idle(list)
+      expect(list.last.current).toEqual({ at: 'by hand', n: 0 })
+      expect(gets()).toBe(3)
+      list.unmount()
+      other.unmount()
+    })
+
     it('asks the server after a drop right after an `api.set` that was not awaited', async () => {
       const { api, gets } = setup()
       const view = make().mount<Row>(api, () => '/todos')

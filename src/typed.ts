@@ -105,10 +105,12 @@ type WithBody<Paths, P, M extends Method> = [BodyOf<Paths, P, M>] extends [never
     ? { body?: BodyOf<Paths, P, M> }
     : { body: BodyOf<Paths, P, M> }
 
-type Rest = Omit<ClientOptions, 'params' | 'query' | 'body' | 'method'>
+type Rest = Omit<ClientOptions, 'params' | 'query' | 'body' | 'method' | 'update'>
 
-type Placed<Paths, P, M extends Method> = Rest &
-  WithParams<ParamsOf<Paths, P, M>> &
+type Placed<Paths, P, M extends Method> = Rest & {
+  /** See `update` of `ClientOptions`. */
+  update?: ((answer: DataOf<Paths, P, M>) => unknown) | undefined
+} & WithParams<ParamsOf<Paths, P, M>> &
   WithQuery<QueryOf<Paths, P, M>>
 
 /** The options of a typed call. */

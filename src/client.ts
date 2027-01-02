@@ -1,13 +1,15 @@
 import { failureOf, ofFailure, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
-import { cacheInfo, type Entry } from './cache.js'
+import { type CacheInfo, cacheInfo, type Entry } from './cache.js'
 import { GetbyError } from './errors.js'
-import { type Changes, type Listener, takenIn } from './events.js'
+import { type Changes, type Listener, type Patch, takenIn } from './events.js'
 import {
   createFetcher,
   type Fetcher,
   type FetchInput,
   type FetchOptions,
+  isRead,
   joinHeaders,
+  LATER,
   type Place,
 } from './fetch.js'
 import { createMemory, type Dehydrated, type Known, type Memory, REFUSALS } from './memory.js'
@@ -18,6 +20,14 @@ import type { TypedAny, TypedCall, TypedHead, TypedKept, TypedRaw, TypedSend } f
 export interface ClientOptions extends FetchOptions, ParseOptions {
   /** A status outside 200 to 299 is given as any answer, not thrown. As in ofetch. */
   ignoreResponseError?: boolean
+  /**
+   * Of one write: runs with its parsed answer before what it made old is dropped, and the call waits
+   * for it. What it writes by hand, with `api.set` or with `set()` and `update()` of a bound resource,
+   * is not dropped and not asked for again: `update: (todo) => list.update((all) => [...all, todo])`.
+   * What it throws is reported with `console.error`, and then everything is dropped. An answer that
+   * failed does not run it. Not in the options of a client.
+   */
+  update?: (answer: any) => unknown
   /**
    * Makes the failure of a call into an error of your own: `mapError: (error) => new AppError(error)`.
    * It gets the `GetbyError` of a bad status, a failure of the network, a time limit or a body
@@ -51,6 +61,8 @@ export interface RawResponse<T = unknown> {
 }
 
 type Bytes = ReadableStream<Uint8Array> | undefined
+/** The options of a call whose answer is a `T`. */
+type Options<T> = Omit<ClientOptions, 'update'> & { update?: ((answer: T) => unknown) | undefined }
 type As<R extends ResponseType> = ClientOptions & { responseType: R }
 
 /**
@@ -62,7 +74,7 @@ interface Call {
   (url: FetchInput, options: As<'arrayBuffer'>): Promise<ArrayBuffer>
   (url: FetchInput, options: As<'text'>): Promise<string>
   (url: FetchInput, options: As<'stream'>): Promise<Bytes>
-  <T = unknown>(url: FetchInput, options?: ClientOptions): Promise<T>
+  <T = unknown>(url: FetchInput, options?: Options<T>): Promise<T>
 }
 
 /** The shortcuts that take a body before the options. */
@@ -71,7 +83,7 @@ interface Send {
   (url: FetchInput, body: ClientOptions['body'], options: As<'arrayBuffer'>): Promise<ArrayBuffer>
   (url: FetchInput, body: ClientOptions['body'], options: As<'text'>): Promise<string>
   (url: FetchInput, body: ClientOptions['body'], options: As<'stream'>): Promise<Bytes>
-  <T = unknown>(url: FetchInput, body?: ClientOptions['body'], options?: ClientOptions): Promise<T>
+  <T = unknown>(url: FetchInput, body?: ClientOptions['body'], options?: Options<T>): Promise<T>
 }
 
 /** `api.raw`. */
@@ -285,6 +297,11 @@ export function listenTo(api: Client, listener: Listener): (() => void) | undefi
 }
 
 export { taken } from './events.js'
+
+/** The `update` of a write that what is written by hand now belongs to, for a layer above that keeps answers. */
+export function patchingOf(api: Client): Patch | undefined {
+  return fetchers.get(api)?.patching()
+}
 
 /**
  * For how long `api` keeps the answer of a call with these options, in milliseconds: the larger of
@@ -523,9 +540,10 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   async function raw<T>(url: FetchInput, call: ClientOptions = {}): Promise<RawResponse<T>> {
     const before = memory ? fetcher.changes().count : 0
     const map = mapping(call)
-    const response = await fetcher.fetch(url, { ...call, mapError: map })
+    const { update, ...sent } = call
+    const response = await fetcher.fetch(url, { ...sent, mapError: map, ...(update && { [LATER]: true }) })
     // Every response of the caching fetch has these.
-    const { cached, stale, url: asked, request, entry, place, unkept } = cacheInfo(response)!
+    const { cached, stale, url: asked, request, entry, place, unkept, drop } = cacheInfo(response)!
     const parse = parsing(call)
     const answer = (data: T, ok: boolean): RawResponse<T> => ({
       data,
@@ -557,6 +575,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         return answer(data as T, false)
       }
       const data = (await parsed(response, request, parse)) as T
+      if (update && !isRead(request.method)) await updated(() => update(data), drop)
       // Only an answer that is cached: nothing says whose another one is.
       if (memory && entry && place && carried(data)) {
         if (saysWho(place, call)) memory.take(url, call, data, { ...place, entry }, before)
@@ -565,12 +584,26 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       else if (memory && !place && reads(call.cache)) memory.forget(url, call)
       return answer(data, true)
     } catch (error) {
+      // The write is done, and its answer cannot be read.
+      await drop?.()
       if (request.signal.aborted) throw error
       // A bad status or a body that cannot be parsed: the failures that the layer below does not see.
       const mapped = map(error, request)
       await fetcher.report(request, mapped, call)
       throw mapped
     }
+  }
+
+  /** Runs the `update` of a write, and then its drop, which leaves what that has written. */
+  async function updated(update: () => unknown, drop: CacheInfo['drop']): Promise<void> {
+    let patch: Patch | undefined
+    try {
+      patch = await fetcher.patched(update)
+    } catch (error) {
+      // The write itself went well, and its caller is to know.
+      console.error(error)
+    }
+    await drop?.(patch)
   }
 
   const call = async <T>(url: FetchInput, options?: ClientOptions) => (await raw<T>(url, options)).data

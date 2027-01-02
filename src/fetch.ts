@@ -42,6 +42,7 @@ import {
   createEvents,
   type Events,
   type Listener,
+  type Patch,
   takenIn,
   touches,
 } from './events.js'
@@ -288,6 +289,14 @@ export interface Fetcher {
    * what is written back or taken from a page in that time may be from before it.
    */
   begun(): { count: number; at: number | undefined }
+  /**
+   * Runs the `update` of a write: what is written by hand until it has ended is what the drop of this
+   * write leaves. Of two that run at once neither can tell what is its own, and both leave nothing
+   * that was written then.
+   */
+  patched(update: () => unknown): Promise<Patch>
+  /** The `update` that a write by hand belongs to now. */
+  patching(): Patch | undefined
   /** The events since `from`, for who follows them without listening. */
   changes(from?: number): Changes
   /**
@@ -330,6 +339,12 @@ export interface Fetcher {
  */
 export const JOINS = Symbol('getby.joins')
 
+/**
+ * In the options of a write, for the client alone: its drop is left to who sent it, and is in the
+ * `cacheInfo` of the answer. The `update` of the write comes before it, with the parsed answer.
+ */
+export const LATER = Symbol('getby.later')
+
 /** The names that are options of getby and not fields of `RequestInit`. */
 const OWN = [
   'baseURL',
@@ -352,6 +367,7 @@ const OWN = [
   'responseType',
   'parseJson',
   'ignoreResponseError',
+  'update',
 ]
 
 /** The fields of `RequestInit` that a `Request` keeps. Any other one is given to `fetch` beside it. */
@@ -388,6 +404,8 @@ interface Family {
   writes: Map<string, Write>
   /** The writes by hand that are not stored yet. */
   puts: Set<Put>
+  /** The `update` functions that run now. */
+  patches: Set<Patch>
 }
 
 /** A write by hand that is not stored yet: a drop after it waits for it, and then drops it too. */
@@ -395,6 +413,20 @@ interface Put {
   done: Promise<Written | undefined>
   /** Which answers the drops that waited in vain have made old. */
   old: ((tags: readonly string[]) => boolean)[]
+}
+
+/** What a drop is told beside its tags. */
+interface Dropping {
+  /**
+   * What another drop has dropped after the same change. What has one of these was asked for again
+   * since: its request stays, and the store is told to keep it.
+   */
+  except?: readonly string[]
+  /** What the event names, when the other drop took a part of it from the store already. */
+  said?: readonly string[]
+  /** See the event. */
+  gone?: readonly string[] | undefined
+  patch?: Patch | undefined
 }
 
 /** For how long a drop waits for the writes by hand before it, in milliseconds. */
@@ -479,6 +511,8 @@ interface Resolved {
   }
   /** See `JOINS`. */
   joins: boolean
+  /** See `LATER`. */
+  later: boolean
 }
 
 /** What is known of the body of a built request. */
@@ -514,7 +548,7 @@ interface Located extends Place {
 const list = <T>(value: OneOrMore<T> | undefined): T[] =>
   value === undefined ? [] : Array.isArray(value) ? [...(value as readonly T[])] : [value as T]
 
-const isRead = (method: string) => method === 'GET' || method === 'HEAD'
+export const isRead = (method: string) => method === 'GET' || method === 'HEAD'
 
 /** What is sent as JSON. */
 const isJson = (value: object) => Array.isArray(value) || isPlain(value)
@@ -533,6 +567,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     said: { scope: 0, key: 0, fetch: 0 },
     cache: { on: true, mode: undefined, options: {}, explicit: false },
     joins: init !== undefined && JOINS in init,
+    later: init !== undefined && LATER in init,
   }
   let query: Query | undefined
   const add = (layer: FetchOptions, call: boolean) => {
@@ -900,13 +935,14 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     renewals: new WeakMap(),
     writes: new Map(),
     puts: new Set(),
+    patches: new Set(),
   }
   return make(family, [options])
 }
 
 function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   refuseFunction(layers.at(-1)?.baseURL)
-  const { store, namespace, events, flights, writes, puts } = family
+  const { store, namespace, events, flights, writes, puts, patches } = family
 
   const stageOn = (resolved: Resolved) =>
     resolved.cache.on && resolved.cache.mode !== 'no-store' && family.switch.enabled
@@ -1068,12 +1104,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     }
   }
 
-  /**
-   * `except`: what another drop has dropped after the same change. What has one of these was asked
-   * for again since: its request stays, and the store is told to keep it.
-   * `said` is what the event names, when the other drop took a part of it from the store already.
-   */
-  async function drop(tags: readonly string[], except?: readonly string[], said = tags): Promise<void> {
+  async function drop(
+    tags: readonly string[],
+    { except, said = tags, gone, patch }: Dropping = {},
+  ): Promise<void> {
     if (said.length === 0) return
     events.begin()
     if (tags.length > 0) {
@@ -1081,18 +1115,27 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const before = [...puts]
       detach((_, flight) => old(flight.tags))
       await store.deleteTags(tags, except)
-      if (before.length > 0) await dropWritten(before, old)
+      if (before.length > 0) await dropWritten(before, old, patch)
+      for (const one of patch?.back.values() ?? []) if (old(one.tags)) await one.store()
     }
-    events.emit(
-      except?.length ? { type: 'invalidate', tags: said, except } : { type: 'invalidate', tags: said },
-    )
+    events.emit({
+      type: 'invalidate',
+      tags: said,
+      ...(except?.length && { except }),
+      ...(gone && { gone }),
+      ...(patch && { patch }),
+    })
   }
 
   /**
    * Drops the writes by hand that began before a drop, and were not stored when it came. Who listens
    * hears of them first. One that takes too long, or never ends, is not kept when it comes.
    */
-  async function dropWritten(before: readonly Put[], old: Put['old'][number]): Promise<void> {
+  async function dropWritten(
+    before: readonly Put[],
+    old: Put['old'][number],
+    patch: Patch | undefined,
+  ): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<true>((resolve) => {
       timer = setTimeout(resolve, PUT_WAIT, true)
@@ -1104,7 +1147,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           // A resource that is bound puts it in its place first: the drop is of that place.
           if (written && written !== true) await Promise.race([takenIn(written.entry), late])
           if (written === true) put.old.push(old)
-          else if (written && old(written.tags)) await store.delete(written.key)
+          else if (written && old(written.tags) && !patch?.keys.has(written.key))
+            await store.delete(written.key)
         }),
       )
     } finally {
@@ -1118,18 +1162,23 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
    * dropped: that was asked for again then. An id that is not known, a second event of an id, and
    * an event that comes long after its write drop all.
    */
-  async function dropOnce(id: string | undefined, by: 'write' | 'event', tags: readonly string[]) {
+  async function dropOnce(
+    id: string | undefined,
+    by: 'write' | 'event',
+    tags: readonly string[],
+    more: Pick<Dropping, 'gone' | 'patch'> = {},
+  ) {
     const write = id === undefined ? undefined : writes.get(id)
-    if (id === undefined || !write) return drop(tags)
+    if (id === undefined || !write) return drop(tags, more)
     const { first } = write
     if (first) {
       writes.delete(id)
-      if (first.by === by || (by === 'event' && Date.now() - first.at > WRITE_HEARD)) return drop(tags)
+      if (first.by === by || (by === 'event' && Date.now() - first.at > WRITE_HEARD)) return drop(tags, more)
       // The event names all of it: what the first could not ask for again is asked for now.
-      await drop(uncovered(namespace, tags, first.tags), first.tags, tags)
+      await drop(uncovered(namespace, tags, first.tags), { ...more, except: first.tags, said: tags })
       // Not done before the first is: a call made after this one must not read what that still drops.
       // And when the first failed, what was left out for it is dropped after all.
-      if (!(await first.done)) await drop(tags)
+      if (!(await first.done)) await drop(tags, more)
       return
     }
     let settle!: (dropped: boolean) => void
@@ -1138,7 +1187,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     })
     write.first = { by, tags, at: Date.now(), done }
     try {
-      await drop(tags)
+      await drop(tags, more)
       settle(true)
     } catch (error) {
       if (writes.get(id) === write) writes.delete(id)
@@ -1542,6 +1591,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
     }
     let result: Result
+    let later: ((patch?: Patch) => Promise<void>) | undefined
     // What an `onRequest` hook throws is given as it is, on the second send as on the first.
     let unmapped: { error: unknown } | undefined
     try {
@@ -1582,22 +1632,31 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const drops = dropsOf(request, resolved)
       // Also with the cache stage off: what is kept is as old after the write.
       if (!answer.kept && answer.response.ok && drops !== false) {
-        try {
-          const url = new URL(request.url)
-          // `202`: the server has taken the write and not done it yet. What is asked for now may
-          // be as it was, so the id is forgotten, and the event of the write drops all.
-          const accepted = answer.response.status === 202
-          if (accepted && write !== undefined) writes.delete(write)
-          await dropOnce(
-            accepted ? undefined : write,
-            'write',
-            drops === 'auto'
-              ? writeTags(namespace, url)
-              : dropTags(namespace, drops, (path) => resolveUrl(path, options.baseURL ?? url.origin)),
-          )
-        } catch (error) {
-          await report(error, true)
+        const id = write
+        const dropIt = async (patch?: Patch) => {
+          try {
+            const url = new URL(request.url)
+            // `202`: the server has taken the write and not done it yet. What is asked for now may
+            // be as it was, so the id is forgotten, and the event of the write drops all.
+            const accepted = answer.response.status === 202
+            if (accepted && id !== undefined) writes.delete(id)
+            const own = drops === 'auto' ? writeTags(namespace, url) : undefined
+            await dropOnce(
+              accepted ? undefined : id,
+              'write',
+              own ??
+                dropTags(namespace, drops as Invalidation[], (path) =>
+                  resolveUrl(path, options.baseURL ?? url.origin),
+                ),
+              // Not one that the server has only taken: it is there until it is done.
+              { patch, gone: own && !accepted && request.method === 'DELETE' ? own.slice(0, 1) : undefined },
+            )
+          } catch (error) {
+            await report(error, true)
+          }
         }
+        if (resolved.later) later = dropIt
+        else await dropIt()
       }
     } catch (error) {
       forget(write)
@@ -1607,9 +1666,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       throw mapped
     }
 
-    forget(write)
     const { cached, stale, storedAt, entry, located } = result
     const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
+    if (later) {
+      info.drop = async (patch) => {
+        await later!(patch)
+        forget(write)
+      }
+    } else forget(write)
     if (entry && located) {
       // With the names the entry has: a drop of one of them makes the answer old.
       const { key, tags, scope, apart } = joined(located, entry)
@@ -1621,7 +1685,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const { key, tags, scope, apart } = located
       info.unkept = { key, tags, scope, apart }
     }
-    return heard(answered(result.response, info, resolved), request, resolved)
+    try {
+      return await heard(answered(result.response, info, resolved), request, resolved)
+    } catch (error) {
+      await info.drop?.()
+      throw error
+    }
   }
 
   /** An `onResponse` hook that throws: the hooks of `onError` hear of it, as it was thrown. */
@@ -1646,10 +1715,23 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     return located && { located, request: built.request, resolved }
   }
 
+  const patching = () => (patches.size === 1 ? [...patches][0] : undefined)
+
+  async function patched(update: () => unknown): Promise<Patch> {
+    const patch: Patch = { keys: new Set(), places: new Set(), back: new Map() }
+    patches.add(patch)
+    try {
+      await update()
+      return patch
+    } finally {
+      patches.delete(patch)
+    }
+  }
+
   /** Writes an answer by hand. */
   function put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined> {
     const old: Put['old'] = []
-    const written = putIt(input, answer, init, old)
+    const written = putIt(input, answer, init, old, patching())
     const mine: Put = { done: written.catch(() => undefined), old }
     puts.add(mine)
     void mine.done.then(() => puts.delete(mine))
@@ -1661,6 +1743,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     answer: Answer,
     init: FetchOptions | undefined,
     old: Put['old'],
+    patch: Patch | undefined,
   ): Promise<Written | undefined> {
     const found = await find(input, init)
     if (!found || found.located.ttl <= 0 || answer.body.length > family.maxBodySize) return undefined
@@ -1687,7 +1770,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const dropped = () => old.some((of) => of(tags))
     if (dropped()) return undefined
     detach((other) => other === key)
-    await store.set(key, JSON.stringify(entry), ttl, tags)
+    const keep = () => store.set(key, JSON.stringify(entry), ttl, tags)
+    patch?.keys.add(key)
+    await keep()
+    patch?.back.set(key, { tags, store: keep })
     if (dropped()) {
       await store.delete(key)
       return undefined
@@ -1762,6 +1848,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     drops: () => events.drops,
     begun: () => events.begun,
 
+    patched,
+    patching,
+
     changes: (from) => events.changes(from),
 
     address(input, init) {
@@ -1810,7 +1899,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     subscribe: (listener) => events.subscribe(listener),
 
-    drop,
+    drop: (tags) => drop(tags),
 
     async report(request, error, init) {
       const resolved = resolve(layers, init)

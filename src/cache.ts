@@ -1,3 +1,4 @@
+import type { Patch } from './events.js'
 import type { Store } from './store.js'
 
 /** One of these alone, or a function that gives one. */
@@ -99,6 +100,8 @@ export interface CacheInfo {
    * (`no-store`): that is decided from the server's answer, before any `onResponse` hook.
    */
   unkept?: CallPlace | undefined
+  /** Of a write sent with `LATER`: what drops what it made old. It does not fail. */
+  drop?: ((patch?: Patch) => Promise<void>) | undefined
 }
 
 /** Where the answer of a call is kept, or would be. */

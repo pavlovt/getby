@@ -2,6 +2,8 @@
 
 ## 0.33.0
 
+- **Added:** `update` of a write: `api.post('/todos', todo, { update: (made) => list.update((all) => [...all, made]) })`. It runs with the parsed answer before the write drops what it made old, and what it writes by hand, with `api.set` or a bound resource, is not dropped and not asked for again. See [writing the answer of a write](docs/invalidation.md#writing-the-answer-of-a-write).
+- **Changed:** a `DELETE` forgets its own path and no longer has it asked for again by who shows it, which gave a `404`. The lists above are asked for as before. For an address that goes on existing, such as `/cart`, name it: `api.delete('/cart', { invalidates: ['/cart'] })`.
 - **Fixed:** `api.set` for a page of a bound `pages` is no longer lost when the list is loading again and that page has been answered. The list ended with the answer from before the write.
 - **Fixed:** a drop right after an `api.set` that is not awaited drops what was written too. It came first, so the written value stayed as fresh and the server was not asked.
 

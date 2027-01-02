@@ -3,8 +3,8 @@
  * with getby under them.
  */
 import type { Entry } from '../cache.js'
-import { type Client, changesOf, listenTo, sharedBetweenVisitors, taken } from '../client.js'
-import { type ClientEvent, touches } from '../events.js'
+import { type Client, changesOf, listenTo, patchingOf, sharedBetweenVisitors, taken } from '../client.js'
+import { type ClientEvent, type Patch, touches } from '../events.js'
 import type { Whereabouts } from '../fetch.js'
 import { identityOf, sameData } from '../identity.js'
 import { type BindOptions, cacheOf, type QueryCall, type ResourceCall } from '../reactive.js'
@@ -239,10 +239,17 @@ export function createResource<Bound extends (source: () => any, options: any) =
       }
       if (held && options?.hydrate) hold(JSON.parse(options.hydrate.key))
 
+      /** Whether the `update` of the write that drops has written what is kept there. */
+      const isPatched = (where: Whereabouts | undefined, patch: Patch | undefined) =>
+        !!where &&
+        !!patch &&
+        (patch.places.has(where) || (where.key !== undefined && patch.keys.has(where.key)))
+
       /** Notes which answers a drop names. Not those that were asked for again after the same change. */
-      const lose = ({ tags, except }: Extract<ClientEvent, { type: 'invalidate' }>) => {
+      const lose = ({ tags, except, patch }: Extract<ClientEvent, { type: 'invalidate' }>) => {
         doubt ||= spilled
         for (const one of held?.values() ?? []) {
+          if (patch?.places.has(one) || isPatched(places.get(JSON.stringify(one.call)), patch)) continue
           if (!one.tags || (touches(one.tags, tags) && !(except && touches(one.tags, except)))) one.drops++
         }
       }
@@ -287,13 +294,18 @@ export function createResource<Bound extends (source: () => any, options: any) =
       }
 
       /** Whether a drop that came while nothing listened was of what is kept there. In doubt it was. */
-      const wasDropped = ({ tags }: Whereabouts) => {
+      const wasDropped = (where: Whereabouts) => {
+        const { tags } = where
         if (followed || api.drops() === seen) return false
         const { list } = changesOf(api, heard)
         return (
           !list ||
           list.some(
-            (one) => one.tags && touches(tags, one.tags) && !(one.except && touches(tags, one.except)),
+            (one) =>
+              one.tags &&
+              touches(tags, one.tags) &&
+              !(one.except && touches(tags, one.except)) &&
+              !isPatched(where, one.patch),
           )
         )
       }
@@ -540,9 +552,19 @@ export function createResource<Bound extends (source: () => any, options: any) =
             // What a write of this client and its event both speak of was asked for at the first
             // of the two, unless that failed.
             const asked = made.error === undefined ? event.except : undefined
+            const gone = new Set<Place>()
             const dropped = (where: Whereabouts) =>
-              touches(where.tags, event.tags) && !(asked && touches(where.tags, asked))
-            if (lost || brought || [...places.values()].some(dropped)) all()
+              touches(where.tags, event.tags) &&
+              !(asked && touches(where.tags, asked)) &&
+              !isPatched(where, event.patch)
+            for (const where of event.gone ? places.values() : []) {
+              if (!dropped(where) || !touches(where.tags, event.gone!)) continue
+              // It was deleted: who shows it is about to go, and who reads it next asks.
+              where.dropped = Date.now()
+              gone.add(where)
+            }
+            if (lost || brought || [...places.values()].some((where) => !gone.has(where) && dropped(where)))
+              all()
           }
           const off = api.subscribe(hear)
           const online = () => reconnected(shown)
@@ -647,11 +669,18 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const wrote = (call: ResourceCall, value: Mark['value']) => {
           mark(call, value)
           const one = held?.get(nameOf(call)) ?? hold(call)
+          if (one) patchingOf(api)?.places.add(one)
           // `update()` changes a part, and what it changes stays as old as it was.
           if (one && before === undefined) one.drops = 0
         }
+        const calls = next && Array.isArray(after) ? callsOf(after, first, next) : [first]
+        // A list is patched as a whole: a drop of any of its pages would ask for all of it.
+        for (const call of calls) {
+          const place = places.get(JSON.stringify(call))
+          if (place) patchingOf(api)?.places.add(place)
+        }
         if (!next || !Array.isArray(after)) return wrote(first, { is: after })
-        for (const [at, page] of callsOf(after, first, next).entries()) {
+        for (const [at, page] of calls.entries()) {
           if (!Array.isArray(before) || before[at] !== after[at]) wrote(page, { is: after[at] })
         }
       }

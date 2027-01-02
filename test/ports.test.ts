@@ -91,3 +91,118 @@ describe('a drop right after an `api.set` that is not awaited (G-2)', () => {
     expect(await api.peek('/a')).toBeUndefined()
   })
 })
+
+describe('what a write has written by its `update` (U-14, U-15, C-7)', () => {
+  const todos = () =>
+    site({}, (request, n) =>
+      request.method === 'GET' ? Response.json([{ n }]) : Response.json({ id: 9 }, { status: 201 }),
+    )
+
+  it('is not dropped by the write, and the rest is', async () => {
+    const { api, asked } = todos()
+    await api('/todos')
+    await api('/todos?done=1')
+    const made = await api.post(
+      '/todos',
+      { title: 'x' },
+      {
+        update: async (todo: { id: number }) => {
+          await api.set('/todos', [todo])
+        },
+      },
+    )
+    expect(made).toEqual({ id: 9 })
+    expect(await api('/todos')).toEqual([{ id: 9 }])
+    expect(asked).toEqual(['GET /todos', 'GET /todos', 'POST /todos'])
+    expect(api.known('/todos')?.data).toEqual([{ id: 9 }])
+    expect(await api('/todos?done=1')).toEqual([{ n: 4 }])
+  })
+
+  it('may be written without being awaited', async () => {
+    const { api } = todos()
+    await api('/todos')
+    await api.post('/todos', {}, { update: (todo) => void api.set('/todos', [todo]) })
+    expect(await api('/todos')).toEqual([{ id: 9 }])
+  })
+
+  it('is dropped by the event of the write, which names what it made old later', async () => {
+    const { api, asked } = todos()
+    await api('/todos')
+    await api.post('/todos', {}, { update: (todo) => api.set('/todos', [todo]) })
+    await api.invalidate('/todos')
+    await api('/todos')
+    expect(asked).toHaveLength(3)
+  })
+
+  it('is dropped too when the function throws, and the write has its answer', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { api } = todos()
+    await api('/todos')
+    const made = await api.post(
+      '/todos',
+      {},
+      {
+        update: async () => {
+          await api.set('/todos', ['half'])
+          throw new Error('no')
+        },
+      },
+    )
+    expect(made).toEqual({ id: 9 })
+    expect(said).toHaveBeenCalledOnce()
+    expect(await api('/todos')).toEqual([{ n: 3 }])
+    said.mockRestore()
+  })
+
+  it('does not run for a failure or a read', async () => {
+    const update = vi.fn()
+    const { api } = site(
+      {},
+      (request) => new Response('{}', { status: request.method === 'GET' ? 200 : 500 }),
+    )
+    await expect(api.post('/todos', {}, { update })).rejects.toThrow()
+    await api.post('/todos', {}, { update, ignoreResponseError: true })
+    await api('/todos', { update })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('runs with `invalidates: false` too, and nothing is dropped', async () => {
+    const { api, asked } = todos()
+    await api('/todos')
+    await api.post('/todos', {}, { invalidates: false, update: (todo) => api.set('/todos/9', todo) })
+    await api('/todos')
+    expect(await api('/todos/9')).toEqual({ id: 9 })
+    expect(asked).toHaveLength(2)
+  })
+
+  it('leaves nothing of two writes whose functions ran at once', async () => {
+    const { api } = todos()
+    await Promise.all([api('/a'), api('/b')])
+    const both = (path: string) =>
+      api.post(
+        path,
+        {},
+        {
+          update: async (made) => {
+            await settle()
+            await api.set(path, made)
+            await settle()
+          },
+        },
+      )
+    await Promise.all([both('/a'), both('/b')])
+    expect(await api('/a')).toEqual([{ n: 5 }])
+    expect(await api('/b')).toEqual([{ n: 6 }])
+  })
+
+  it('drops what the write made old when its answer cannot be read', async () => {
+    const { api } = site({}, (request, n) =>
+      request.method === 'GET'
+        ? Response.json({ n })
+        : new Response('{', { headers: { 'content-type': 'application/json' } }),
+    )
+    await api('/todos')
+    await expect(api.post('/todos', {}, { update: () => {} })).rejects.toThrow()
+    expect(await api('/todos')).toEqual({ n: 3 })
+  })
+})

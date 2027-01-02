@@ -1,6 +1,18 @@
 import type { Entry } from './cache.js'
 
 /**
+ * What the `update` of a write has written by hand: the drop of that write leaves it, and nobody asks for it.
+ */
+export interface Patch {
+  /** The keys of what `api.set` has written. */
+  keys: Set<string>
+  /** What a layer above keeps itself, such as a place of a resource that is bound. */
+  places: Set<object>
+  /** Puts back what the store had of them, after a drop. */
+  back: Map<string, { tags: readonly string[]; store(): void | PromiseLike<void> }>
+}
+
+/**
  * What a client tells its subscribers. `set`: an answer for this key was stored, by a request or
  * by hand; the entry is there so that a listener needs no read of the store. `invalidate`: the
  * answers with one of these tags were dropped. A listener that shows a URL compares the key and
@@ -30,6 +42,10 @@ export type ClientEvent =
        * and need not be now, unless that failed. The store has dropped all of `tags`.
        */
       except?: readonly string[]
+      /** Of these `tags`, the names of what a `DELETE` has deleted. It is dropped, and who shows it need not ask for it. */
+      gone?: readonly string[]
+      /** What the `update` of the write has written: it is dropped for nobody. */
+      patch?: Patch
     }
 
 /**
@@ -37,7 +53,12 @@ export type ClientEvent =
  * URL of an answer that was stored. The entry is held weakly: it is there to be compared.
  */
 export type Change =
-  | { tags: readonly string[]; except?: readonly string[] | undefined; key?: undefined }
+  | {
+      tags: readonly string[]
+      except?: readonly string[] | undefined
+      patch?: Patch | undefined
+      key?: undefined
+    }
   | { key: string; url: string; entry: WeakRef<Entry>; tags?: undefined }
 
 /** The events since `from`. No `list`: it was too long ago, and what happened is not known. */
@@ -105,7 +126,7 @@ export function createEvents(): Events {
       count++
       log.push(
         event.type === 'invalidate'
-          ? { tags: event.tags, except: event.except }
+          ? { tags: event.tags, except: event.except, patch: event.patch }
           : { key: event.key, url: event.url, entry: new WeakRef(event.entry) },
       )
       if (log.length > LOG) log.shift()

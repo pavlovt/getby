@@ -518,6 +518,45 @@ export function resourceContract(
       stop()
     })
 
+    it('does not ask for what its own `set()` or `update()` has written in the `update` of a write', async () => {
+      const { api, resource, gets } = make()
+      const todos = resource<Todo[]>(() => '/todos')
+      const done = resource<Todo[]>(() => '/todos?done=true')
+      const stop = watch(() => void [todos.current, done.current])
+      await settle()
+      const add = { update: (todo: Todo) => todos.update((all) => [...all, { ...todo, title: 'mine' }]) }
+      await api.post('/todos', { title: 'three' }, add)
+      await settle()
+      expect([titles(todos.current), gets('/todos?done')]).toEqual([['one', 'two', 'mine'], 2])
+      expect(gets()).toBe(3)
+      // A drop after it is another one.
+      await api.invalidate('/todos')
+      await settle()
+      expect([titles(todos.current), gets()]).toEqual([['one', 'two', 'three'], 5])
+      stop()
+    })
+
+    it('does not ask for what was deleted, until somebody reads it anew', async () => {
+      const { api, resource, gets } = make()
+      const on = state(true)
+      const other = state(0)
+      const one = resource<Todo[]>(() => on.get() && '/other', { staleTime: 60_000 })
+      const list = resource<Todo[]>(() => '/todos', { staleTime: 60_000 })
+      const stop = watch(() => void [other.get(), one.current, one.loading, list.current])
+      await settle()
+      await api.delete('/other', { invalidates: 'auto' })
+      await settle()
+      other.set(1)
+      await settle()
+      expect([gets('/other'), gets()]).toEqual([1, 1])
+      on.set(false)
+      await settle()
+      on.set(true)
+      await settle()
+      expect(gets('/other')).toBe(asks ? 2 : 1)
+      stop()
+    })
+
     it('keeps to `cache: false` of a call at `refetch()`', async () => {
       const { api, resource, gets } = make()
       const call = { url: '/todos', cache: false as const }

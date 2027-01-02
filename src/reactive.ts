@@ -957,8 +957,9 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         seen = api.drops()
         if (owner) owner.fresh = 0
         if (refused) refused.fresh = 0
+        const patched = (key: string | undefined) => key !== undefined && event.patch?.keys.has(key)
         for (const [name, answer] of remembered) {
-          if (touches(answer.tags, event.tags)) remembered.delete(name)
+          if (touches(answer.tags, event.tags) && !patched(answer.key)) remembered.delete(name)
         }
         // The old data stays while the new is fetched. Not for what a write of this client and its
         // event both speak of: it was asked for again at the first of the two.
@@ -971,8 +972,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         // It is asked for when the query is started again: the store has it no longer.
         if (quit) return
         if (asked && busy) skipped = true
-        if (id !== undefined && place && !asked && touches(place.tags, event.tags)) {
+        if (id !== undefined && place && !asked && touches(place.tags, event.tags) && !patched(place.key)) {
           old = true
+          // What was deleted is not asked for: who shows it is about to go.
+          if (event.gone && touches(place.tags, event.gone)) return
           if (!unmoved()) return
           void load(false)
           update()
