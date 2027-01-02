@@ -17,6 +17,7 @@ import {
 } from 'react'
 import { inBrowser } from './cache.js'
 import { type Client, forRequest, sharedBetweenVisitors, type TypedClient } from './client.js'
+import { refuseFunction } from './fetch.js'
 import type { Dehydrated } from './memory.js'
 import type { Held, InitialOf, SourceOf } from './query-types.js'
 import {
@@ -88,6 +89,7 @@ export interface GetbyProviderProps {
  */
 export function GetbyProvider({ client, baseURL, children }: GetbyProviderProps): ReactNode {
   const above = useContext(Context)
+  refuseFunction(baseURL)
   const base = baseURL === undefined ? undefined : String(baseURL)
   const value = useMemo<Provided>(() => {
     // A provider above for the same client has its own already, with what was handed to it.

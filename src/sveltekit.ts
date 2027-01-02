@@ -6,6 +6,7 @@
 import { getContext, setContext } from 'svelte'
 import { inBrowser } from './cache.js'
 import { type Client, type ClientOptions, createClient, forRequest, type TypedClient } from './client.js'
+import { refuseFunction } from './fetch.js'
 
 const KEY = Symbol.for('getby.client')
 
@@ -27,6 +28,7 @@ export function eventClient(event: LoadEvent, options?: ClientOptions): Client
 export function eventClient<Paths extends {}>(event: LoadEvent, options?: ClientOptions): TypedClient<Paths>
 export function eventClient(event: LoadEvent, options: ClientOptions = {}): Client {
   const { cache, ...rest } = options
+  refuseFunction(rest.baseURL)
   // A store that was given could be read by the next visitor's request, and is left out.
   const api = createClient({
     ...rest,

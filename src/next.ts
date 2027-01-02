@@ -13,6 +13,7 @@ import {
   namespaceOf,
   type TypedClient,
 } from './client.js'
+import { refuseFunction } from './fetch.js'
 import { COOKIE, namesOf, SECONDS, written } from './next-drops.js'
 
 /** The options of `requestClient`: `{ origin: 'https://example.com' }` and those of a client. */
@@ -123,6 +124,7 @@ function makeClient(options: RequestClientOptions): Client {
   const asked = headers()
   asked.catch(() => {})
   const where = actionDrops ? present(asked) : undefined
+  refuseFunction(rest.baseURL)
   const api = createClient({
     ...rest,
     // A path such as `/api` is one of the site's own.

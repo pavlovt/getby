@@ -657,7 +657,7 @@ export function joinHeaders(
 const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i
 
 /** The types refuse a function too. Without them its source text would become a part of the path. */
-function refuseFunction(baseURL: unknown): void {
+export function refuseFunction(baseURL: unknown): void {
   if (typeof baseURL !== 'function') return
   throw new TypeError(
     'getby: `baseURL` is a text or a `URL`, not a function. Where it depends on the call, give it with the call.',

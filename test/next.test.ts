@@ -27,6 +27,12 @@ function server() {
 const origin = 'http://site.test:3000'
 
 describe('requestClient', () => {
+  it('refuses a function as `baseURL`, as `createClient` does (G-3)', () => {
+    expect(() => requestClient({ origin, baseURL: (() => '/x') as never })()).toThrow(
+      'getby: `baseURL` is a text or a `URL`, not a function',
+    )
+  })
+
   it('sends the cookies of the visitor to the site, and hands the answers over by their path', async () => {
     const { fetch, asked } = server()
     visitor = new Headers({ cookie: 'session=ann; theme=dark', authorization: 'Bearer of-the-visitor' })

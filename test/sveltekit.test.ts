@@ -38,6 +38,13 @@ describe('eventClient', () => {
     expect(second.asked).toHaveLength(1)
   })
 
+  it('refuses a function as `baseURL`, as `createClient` does (G-3)', () => {
+    const { fetch } = server()
+    expect(() => eventClient(event(fetch), { baseURL: (() => '/x') as never })).toThrow(
+      'getby: `baseURL` is a text or a `URL`, not a function',
+    )
+  })
+
   it('stays without a cache when the options say so', async () => {
     const { fetch } = server()
     const api = eventClient(event(fetch), { cache: false })

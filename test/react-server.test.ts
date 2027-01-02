@@ -29,6 +29,13 @@ describe('the client of a render', () => {
   const text = (query: Query<Me>) =>
     query.current ? `is ${query.current.who}` : query.loading ? 'loads' : 'nobody'
 
+  it('refuses a function as `baseURL` (G-3)', () => {
+    const api = createClient({ baseURL: '/api' })
+    expect(() => renderToString(h(GetbyProvider, { client: api, baseURL: (() => '/x') as never }))).toThrow(
+      'getby: `baseURL` is a text or a `URL`, not a function',
+    )
+  })
+
   it('on a server is one for each render, with what `<Hydrate>` gives it and nothing else', async () => {
     const { api, asked, visit } = site()
     const clients = new Set<unknown>()

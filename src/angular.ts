@@ -34,6 +34,7 @@ import {
   statusOfPage,
   type TypedClient,
 } from './client.js'
+import { refuseFunction } from './fetch.js'
 import { identityOf } from './identity.js'
 import type { Dehydrated } from './memory.js'
 import {
@@ -277,6 +278,7 @@ function provided(): Provided {
 export function provideGetby<C extends Client | TypedClient<any> = Client>(
   options: GetbyOptions<C>,
 ): EnvironmentProviders {
+  refuseFunction(options.server?.baseURL)
   return makeEnvironmentProviders([
     { provide: GIVEN, multi: true, useValue: options },
     { provide: PROVIDED, useFactory: provided },

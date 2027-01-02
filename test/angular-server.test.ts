@@ -186,6 +186,13 @@ describe('getby.js/angular on a server', () => {
     own.destroy()
   })
 
+  it('refuses a function as `baseURL` of `server` (G-3)', () => {
+    const api = createClient({ baseURL: '/api' })
+    expect(() => provideGetby({ client: api, server: { baseURL: (() => '/x') as never } })).toThrow(
+      'getby: `baseURL` is a text or a `URL`, not a function',
+    )
+  })
+
   it('takes what the config of the server gives again for a client, and hands over each client on its own', async () => {
     const first = shared('/api')
     const second = shared('/other')
