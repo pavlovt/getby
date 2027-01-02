@@ -160,6 +160,8 @@ interface Tools {
   subscribe(listener: Listener): () => void
   /** Makes the client forget what it knows of a call. The store is not touched. */
   forget(url: FetchInput | ReadyCall, options?: ClientOptions): void
+  /** Keeps what the client knows of a call while it is shown. Gives the function that ends that. */
+  hold(url: FetchInput | ReadyCall, options?: ClientOptions): () => void
   /**
    * The answers the client knows, as plain data: what a server gives the page it has rendered.
    * It throws on a client whose cache is shared between visitors.
@@ -699,6 +701,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
 
     known: (url: FetchInput | ReadyCall, options?: ClientOptions) => memory?.known(...split(url, options)),
     forget: (url: FetchInput | ReadyCall, options?: ClientOptions) => memory?.forget(...split(url, options)),
+    hold: (url: FetchInput | ReadyCall, options?: ClientOptions) =>
+      memory?.hold(...split(url, options)) ?? (() => {}),
 
     dehydrate(): Dehydrated {
       if (!memory) throw new TypeError(SHARED)

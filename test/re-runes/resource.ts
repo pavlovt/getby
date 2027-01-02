@@ -856,6 +856,56 @@ export function resourceContract(
       })
     })
 
+    it.skipIf(tools.forEver)(
+      'with `finish` keeps the answer of a request that nobody waits for',
+      async () => {
+        for (const finish of [false, true]) {
+          const sent: Request[] = []
+          let open = () => {}
+          const api = createClient({
+            baseURL: 'http://localhost',
+            cache: { staleTime: 60_000 },
+            fetch: async (input, init) => {
+              const request = new Request(input, init)
+              sent.push(request)
+              await new Promise<void>((resolve, reject) => {
+                open = resolve
+                request.signal.addEventListener('abort', () => reject(request.signal.reason))
+              })
+              return Response.json([{ id: 1, title: 'one' }])
+            },
+          })
+          const resource = bind(api, { resource: { finish } }).resource as Resource
+          const todos = resource<Todo[]>(() => '/todos')
+          const stop = watch(() => void todos.current)
+          await vi.waitFor(() => expect(sent).toHaveLength(1))
+          stop()
+          await settle()
+          expect(sent[0]!.signal.aborted).toBe(!finish)
+          open()
+          await settle()
+          const again = resource<Todo[]>(() => '/todos')
+          const end = watch(() => void again.current)
+          await settle()
+          open()
+          await settle()
+          expect([titles(again.current), sent.length]).toEqual([['one'], finish ? 1 : 2])
+          // A drop and `refetch()` do not wait for the one before.
+          for (const anew of [() => api.invalidate('/todos'), () => void again.refetch()]) {
+            const before = sent.length
+            void again.refetch()
+            await vi.waitFor(() => expect(sent).toHaveLength(before + 1))
+            void anew()
+            await vi.waitFor(() => expect(sent).toHaveLength(before + 2))
+            expect(sent[before]!.signal.aborted).toBe(true)
+            open()
+            await settle()
+          }
+          end()
+        }
+      },
+    )
+
     describe('with `forgetDropped`', () => {
       const forgetful = (given: object = {}) => {
         const made = site()

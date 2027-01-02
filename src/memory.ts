@@ -86,6 +86,8 @@ interface Slot {
   since: number
   /** Of an answer of a call: when the store lets it go. */
   end?: number | undefined
+  /** When the last of those who showed it left: its keep time counts from then. */
+  left?: number
   /** The call has headers other than `accept`, a scope or a key of its own: it is not handed over. */
   own?: boolean
 }
@@ -193,6 +195,8 @@ export interface Memory {
    */
   refused(url: FetchInput, options: FetchOptions | undefined, page: boolean): Refused | undefined
   forget(url: FetchInput, options?: FetchOptions): void
+  /** Keeps what is known of a call, now or later, while it is shown. Gives what ends that: its keep time begins. */
+  hold(url: FetchInput, options?: FetchOptions): () => void
   dehydrate(): Dehydrated
   /** True when it took something. */
   hydrate(data: Dehydrated | null | undefined): boolean
@@ -210,6 +214,8 @@ export interface Memory {
 export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
   /** The one used last at the end. */
   const slots = new Map<string, Slot>()
+  /** What is shown, and by how many. */
+  const shown = new Map<string, number>()
   let seen = fetcher.changes().count
   /**
    * By how much the server's clock has been seen ahead of this one: an answer of `hydrate()` that
@@ -266,7 +272,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
     slots.set(name, slot)
     for (const oldest of slots.keys()) {
       if (slots.size <= max) break
-      slots.delete(oldest)
+      if (!shown.has(oldest)) slots.delete(oldest)
     }
   }
 
@@ -282,7 +288,8 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
     const slot = slots.get(name)
     if (!slot || (slot.failed !== undefined) !== failed) return undefined
     const now = Date.now()
-    if ((slot.end !== undefined && now >= slot.end) || now >= slot.since + fetcher.lifetime(options)) {
+    const { since, end = Number.POSITIVE_INFINITY, left = since } = slot
+    if (!shown.has(name) && (now >= end + (left - since) || now >= left + fetcher.lifetime(options))) {
       // The store has let it go, or would have for this call: what is remembered is a copy of it.
       slots.delete(name)
       return undefined
@@ -387,6 +394,19 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
     forget(url, options) {
       const name = nameOf(url, options)
       if (name !== undefined) slots.delete(name)
+    },
+
+    hold(url, options) {
+      const name = nameOf(url, options)
+      if (name === undefined) return () => {}
+      shown.set(name, (shown.get(name) ?? 0) + 1)
+      return () => {
+        const others = shown.get(name)! - 1
+        if (others > 0) return void shown.set(name, others)
+        shown.delete(name)
+        const slot = slots.get(name)
+        if (slot) slot.left = Date.now()
+      }
     },
 
     dehydrate() {

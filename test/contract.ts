@@ -416,6 +416,33 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('with `finish` a request goes on without readers, and the next one has its answer', async () => {
+      const cache = { staleTime: 60_000 }
+      const { api, requests, gets, hold } = setup()
+      for (const finish of [false, true]) {
+        const before = gets()
+        const open = hold()
+        const view = make().mount<Row>(api, () => `/me?${finish}`, { ...cache, finish })
+        await vi.waitFor(() => expect(gets()).toBe(before + 1))
+        view.unmount()
+        await tick()
+        expect(requests.at(-1)!.signal.aborted).toBe(!finish)
+        open()
+        await tick()
+        const again = make().mount<Row>(api, () => `/me?${finish}`, { ...cache, finish })
+        await idle(again)
+        expect(gets()).toBe(before + (finish ? 1 : 2))
+        // What is asked for anew takes the place of the one before, also with it.
+        const closed = hold()
+        void again.query.refetch()
+        await vi.waitFor(() => expect(gets()).toBe(before + (finish ? 2 : 3)))
+        again.query.stop()
+        await vi.waitFor(() => expect(requests.at(-1)!.signal.aborted).toBe(true))
+        closed()
+        again.unmount()
+      }
+    })
+
     it('`clear()` shows nothing at once, and asks again while it is read', async () => {
       const { api, server, gets } = setup()
       const view = make().mount<Row>(api, () => '/me')

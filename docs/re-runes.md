@@ -212,6 +212,8 @@ These are options of `bind`, for every `resource` and `pages` that it gives.
 
 `refetchOnReconnect` asks again when the network returns and the answer is stale or the last request failed, and not when the tab is shown. The resource's own `refetchOnFocus` does both.
 
+`finish` lets a request end, and getby's cache keep its answer, also when nothing waits for it any more: the last reader left, or the source gives another call. Without it the request is aborted, and a page that was left early and is opened again asks twice. `refetch()`, `clear()` and a drop end the request all the same, and a call with `cache: false` is always aborted.
+
 ### A list that grows: pages
 
 `bind(api)` also gives `pages`: the [`pages` of re-runes](https://pavlovt.github.io/projects/re-runes/docs/resource/), for a list that shows more as you scroll. `next` gives the call of the page after the last one, or `undefined` at the end. It is given the last page, the first call, and the pages so far.

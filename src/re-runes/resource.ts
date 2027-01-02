@@ -146,7 +146,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
 ): (api: Client, binding?: BindOptions['resource']) => Bound {
   /** Whether this re-runes asks `isOld`: each answer is then old by its own call. Before, a missed drop made all old. */
   let asks = false
-  return (api, { forgetDropped = false, refetchOnReconnect = false } = {}) => {
+  return (api, { forgetDropped = false, refetchOnReconnect = false, finish = false } = {}) => {
     const marks = written.get(api) ?? new Map<string, Mark>()
     written.set(api, marks)
     const mark = (call: ResourceCall, value?: Mark['value']) => {
@@ -452,7 +452,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
         // for the same one, and would ask again, with an answer that undoes the write.
         const sending = new AbortController()
         const abort = () => {
-          if (!own.newest) sending.abort(signal.reason)
+          // Who asks anew, and a drop, do not wait for the one before.
+          const ends = finish && key !== undefined && !refetching && outside
+          if (!own.newest && !ends) sending.abort(signal.reason)
         }
         if (signal.aborted) abort()
         signal.addEventListener('abort', abort)
@@ -463,6 +465,8 @@ export function createResource<Bound extends (source: () => any, options: any) =
           const sent = reload ? { url, ...rest, cache: cacheOf(rest.cache, {}, true) } : ready(call)
           // A read drops nothing, also one that is a POST.
           const answer = await api.send(sent, { signal: sending.signal, invalidates: false })
+          // With `finish`: getby has the answer, and nothing waits for it here.
+          if (signal.aborted && !own.newest) throw signal.reason
           if (reload && marks.get(nameOf(call)) === made) marks.delete(nameOf(call))
           place.at = Date.now()
           // Not one that re-runes has given up, nor one that a drop came after.

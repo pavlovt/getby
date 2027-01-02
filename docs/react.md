@@ -107,6 +107,7 @@ const mayAct = () => version.current !== undefined && !version.loading && !versi
 |---|---|---|
 | `initial` | `undefined` | What `current` is while there is no answer. |
 | `keepPrevious` | `false` | While another page or filter loads, show the one before. When that load fails, `current` is `initial` beside the `error`. |
+| `finish` | `false` | Let a request end and keep its answer when the last reader left, and keep what was shown for its `gcTime` [from then](cache.md#an-answer-that-outlives-its-reader). |
 | `refetchOnFocus` | `false` | Fetch a stale answer again when the tab is shown or the network returns. |
 | `refetchOnReconnect` | `false` | Fetch a stale answer again when the network returns, and not when the tab is shown. `refetchOnFocus` does both. |
 | `refetchInterval` | none | Ask again this many milliseconds after the last answer. |

@@ -487,3 +487,65 @@ describe('what the review of the fixes found', () => {
     stop()
   })
 })
+
+describe('`finish`: the keep time counts from the last reader (U-33)', () => {
+  const cache = { staleTime: 0, gcTime: 60_000 }
+
+  /** A page that is left after `shown`, and opened again after `away`. What does it show at once? */
+  async function back(shown: number, away: number, finish: boolean) {
+    vi.useFakeTimers()
+    const { api } = site({ cache: { shared: false } })
+    const options = { ...cache, finish }
+    const open = () => {
+      const made = createHookQuery(api, '/a', options)
+      const first = made.snapshot('/a', options, false).current
+      const stop = made.subscribe(() => {})
+      made.go('/a', options)
+      return { first, stop }
+    }
+    const page = open()
+    await vi.advanceTimersByTimeAsync(shown)
+    page.stop()
+    await vi.advanceTimersByTimeAsync(away)
+    const again = open()
+    again.stop()
+    return again.first
+  }
+
+  it('shows what was there, also after a page that was open for long', async () => {
+    expect(await back(50_000, 50_000, false)).toBeUndefined()
+    expect(await back(50_000, 50_000, true)).toEqual({ n: 1 })
+    expect(await back(600_000, 50_000, true)).toEqual({ n: 1 })
+  })
+
+  it('lets it go after the `gcTime` all the same, and after a drop at once', async () => {
+    expect(await back(50_000, 61_000, true)).toBeUndefined()
+    vi.useFakeTimers()
+    const { api } = site({ cache: { shared: false } })
+    const options = { ...cache, finish: true }
+    const made = createHookQuery(api, '/a', options)
+    const stop = made.subscribe(() => {})
+    made.go('/a', options)
+    await vi.advanceTimersByTimeAsync(10)
+    stop()
+    await api.invalidate()
+    expect(createHookQuery(api, '/a', options).snapshot('/a', options, false).current).toBeUndefined()
+  })
+
+  it('what is shown stays when much else is remembered', async () => {
+    const { api } = site()
+    await api('/shown')
+    const end = api.hold('/shown')
+    const other = api.hold('/shown')
+    for (let i = 0; i < 510; i++) await api(`/a/${i}`)
+    expect(api.known('/shown')?.data).toEqual({ n: 1 })
+    expect(api.known('/a/0')).toBeUndefined()
+    end()
+    for (let i = 0; i < 510; i++) await api(`/b/${i}`)
+    other()
+    for (let i = 0; i < 510; i++) await api(`/c/${i}`)
+    expect(api.known('/shown')).toBeUndefined()
+    // A call that has no name, as a `Request`.
+    api.hold(new Request('http://test/a'))()
+  })
+})

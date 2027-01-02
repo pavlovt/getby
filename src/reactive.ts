@@ -83,6 +83,12 @@ export interface QueryOptions<T = unknown> extends SharedCache {
    * or failure, whatever the `staleTime`. A function gets the data and can stop it with `false`.
    */
   refetchInterval?: number | ((data: T | undefined) => number | false)
+  /**
+   * A request ends and its answer is kept also when nobody waits for it any more: the page was left,
+   * or the source is another one. Without it the request is aborted. And what was shown is kept for
+   * its `gcTime` from when its last reader left, not from when it came. Only of a call that is cached.
+   */
+  finish?: boolean
   /** Only with `SelectOptions`, which give `current` another type. */
   select?: never
 }
@@ -361,7 +367,7 @@ const shapeOf = (name: string) => name.replace(/#\d+/g, '#')
  */
 function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf) {
   return <T>(api: Client, source: () => QuerySource, options: Loose<T> = {}) => {
-    let { initial, keepPrevious = false, max = 50, refetchInterval, select } = options
+    let { initial, keepPrevious = false, max = 50, refetchInterval, finish = false, select } = options
     let { refetchOnFocus = false, refetchOnReconnect = false } = options
     let shared = sharedOf(options as Loose<never>)
     /** Of a hook: the options of the cache, which are a part of what the source is. */
@@ -454,13 +460,23 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let value = hook ? source() : undefined
     const from = hook ? () => value : source
 
-    const next = () => {
+    /** With `finish`: ends what has the client keep the answer that is shown. */
+    let release: (() => void) | undefined
+    /** When the last reader left. */
+    let left = 0
+
+    /** `leaves`: nobody waits for the request any more, and no other one takes its place. */
+    const next = (leaves = false) => {
       clearTimeout(timer)
       timer = undefined
       busy = false
       skipped = false
       latest = undefined
-      controller?.abort()
+      if (leaves) {
+        release?.()
+        release = undefined
+      }
+      if (!(leaves && finish && place?.key !== undefined)) controller?.abort()
       controller = undefined
       return ++turn
     }
@@ -496,7 +512,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
      */
     const forgetOld = () => {
       if (!has || !call || !owner || owner.id !== id || owner.adopt) return
-      if (Date.now() < (at ?? 0) + lifetimeOf(api, baseOf(call).base)) return
+      if (Date.now() < Math.max(at ?? 0, finish ? left : 0) + lifetimeOf(api, baseOf(call).base)) return
       has = false
       data = undefined
       owner = undefined
@@ -716,7 +732,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       id = name
       broken = why
       ended = false
-      next()
+      next(true)
       place = undefined
       error = why ? new TypeError(why) : undefined
       refused = undefined
@@ -798,6 +814,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const name = id!
       const { url, rest, base } = baseOf(call!)
       const current = () => turn === mine
+      if (finish && active) release ??= api.hold(url, base)
       const abort = new AbortController()
       controller = abort
       const both = rest.signal ? eitherSignal(rest.signal, abort.signal) : undefined
@@ -1106,7 +1123,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         off()
         offHydrate()
         stop?.()
-        next()
+        next(true)
+        left = Date.now()
         clearTimeout(pause)
         pause = undefined
         loading = false
@@ -1462,7 +1480,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     /** Goes over to a source and to the options of its render. In an effect: the render has stayed. */
     const go = (to: QuerySource, opts: Loose<T>) => {
       const before = snapshot(to, opts, true)
-      ;({ initial, keepPrevious = false, max = 50, refetchInterval, select } = opts)
+      ;({ initial, keepPrevious = false, max = 50, refetchInterval, finish = false, select } = opts)
       ;({ refetchOnFocus = false, refetchOnReconnect = false } = opts)
       shared = sharedOf(opts as Loose<never>)
       tail = identityOf(shared)
@@ -2149,6 +2167,12 @@ export interface BindOptions {
     forgetDropped?: boolean
     /** While read: fetch again, if stale, when the network returns. `refetchOnFocus` does that too. */
     refetchOnReconnect?: boolean
+    /**
+     * A request ends and its answer is kept in getby's cache also when nothing waits for it any more:
+     * the last reader left, or the source is another one. Without it the request is aborted. Only for a
+     * call that is cached.
+     */
+    finish?: boolean
   }
 }
 
