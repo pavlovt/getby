@@ -100,6 +100,8 @@ export interface CacheInfo {
    * (`no-store`): that is decided from the server's answer, before any `onResponse` hook.
    */
   unkept?: CallPlace | undefined
+  /** It is the answer of a `POST` that reads, by its cache options. */
+  reads?: boolean
   /** Of a write sent with `LATER`: what drops what it made old. It does not fail. */
   drop?: ((patch?: Patch) => Promise<void>) | undefined
 }

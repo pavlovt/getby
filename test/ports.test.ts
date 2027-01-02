@@ -1,6 +1,7 @@
 /** What the ports of three apps to getby found: each test was seen to fail before its fix. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type ClientEvent, type ClientOptions, createClient, memoryStore, type Store } from '../src/index.js'
+import { createHookQuery, type Query } from '../src/reactive.js'
 
 /** Lets everything that is on its way, and waits for no time, end. */
 const settle = () => new Promise((done) => setTimeout(done, 5))
@@ -309,5 +310,180 @@ describe('a test in plain Node that says it is a browser (C-6)', () => {
     const live = client()
     await live.api('/me')
     expect(live.api.known('/me')).toBeUndefined()
+  })
+})
+
+describe('what the review of the fixes found', () => {
+  const gate = () => {
+    let open!: () => void
+    const until = new Promise<void>((resolve) => {
+      open = resolve
+    })
+    return { until, open }
+  }
+
+  it('an `update` brings nothing back that was dropped while it ran', async () => {
+    const { api } = site()
+    await api.post(
+      '/todos',
+      {},
+      {
+        update: async () => {
+          await api.set('/todos', 'of who left')
+          await api.invalidate()
+        },
+      },
+    )
+    expect(await api.peek('/todos')).toBeUndefined()
+  })
+
+  it('nor what an answer of the server or a newer write has replaced', async () => {
+    const { api } = site()
+    const { until, open } = gate()
+    const first = api.post(
+      '/todos',
+      {},
+      {
+        update: async () => {
+          await api.set('/todos', 'by hand')
+          await until
+        },
+      },
+    )
+    await settle()
+    await api.post('/todos', {})
+    await api('/todos')
+    open()
+    await first
+    expect((await api.peek('/todos'))?.data).not.toBe('by hand')
+  })
+
+  it('leaves nothing where another `update` began while it ran', async () => {
+    const { api } = site()
+    const { until, open } = gate()
+    const first = api.post(
+      '/todos',
+      {},
+      {
+        update: async () => {
+          await api.set('/todos', ['first'])
+          await until
+        },
+      },
+    )
+    await settle()
+    await api.post('/todos', {}, { update: () => api.set('/todos', ['first', 'second']) })
+    open()
+    await first
+    expect(await api.peek('/todos')).toBeUndefined()
+  })
+
+  it('keeps what was written by hand while the store dropped', async () => {
+    const store = memoryStore()
+    const slow: Store = {
+      ...store,
+      deleteTags: async (...given) => {
+        await store.deleteTags(...given)
+        await settle()
+        await settle()
+      },
+    }
+    const { api } = site({ cache: { staleTime: 60_000, shared: false, store: slow } })
+    const write = api.post('/todos', {}, { update: () => api.set('/todos', 'older') })
+    await settle()
+    await settle()
+    await api.set('/todos', 'newer')
+    await write
+    expect((await api.peek('/todos'))?.data).toBe('newer')
+  })
+
+  it('a write by hand that never ends is waited for once', async () => {
+    const store = memoryStore()
+    let calls = 0
+    const hung: Store = {
+      ...store,
+      set: (...given) => (calls++ ? store.set(...given) : new Promise<void>(() => {})),
+    }
+    const { api } = site({ cache: { staleTime: 60_000, shared: false, store: hung } })
+    void api.set('/a', 'by hand')
+    await api.invalidate('/a')
+    const from = Date.now()
+    await api.invalidate('/b')
+    await api.post('/other', {})
+    expect(Date.now() - from).toBeLessThan(500)
+  })
+
+  it('an answer that cannot be parsed is asked for again', async () => {
+    const { api, asked } = site({ responseType: 'json' }, (_, n) =>
+      n === 1 ? new Response('') : Response.json([n]),
+    )
+    await expect(api('/a')).rejects.toMatchObject({ kind: 'parse' })
+    expect(await api('/a')).toEqual([2])
+    expect(await api('/a')).toEqual([2])
+    expect(asked).toHaveLength(2)
+  })
+
+  it('leaves the newer answer where an older one could not be parsed', async () => {
+    const { api } = site({}, () => new Response('{', { headers: { 'content-type': 'application/json' } }))
+    const parseJson = async () => {
+      await api.set('/a', 'mine')
+      throw new Error('cut off')
+    }
+    await expect(api('/a', { parseJson: parseJson as never })).rejects.toThrow()
+    expect((await api.peek('/a'))?.data).toBe('mine')
+  })
+
+  it('`update` does not run for a `POST` that reads', async () => {
+    const { api } = site()
+    const update = vi.fn()
+    await api.post('/search', {}, { cache: true, update })
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('`clear()` leaves the reason why a source is not asked for', async () => {
+    const { api } = site()
+    const source = () => ({ url: '/a', method: 'POST', body: new Blob(['x']) })
+    const made = createHookQuery(api, source(), {})
+    const stop = made.subscribe(() => {})
+    for (let i = 0; i < 6; i++) made.go(source(), {})
+    await settle()
+    expect((made.query as Query).error).toBeInstanceOf(TypeError)
+    made.query.clear()
+    made.go(source(), {})
+    expect((made.query as Query).error).toBeInstanceOf(TypeError)
+    stop()
+  })
+
+  it('a `set()` that is under way at `clear()` is not shown', async () => {
+    const { api } = site({}, () => new Promise<Response>(() => {}))
+    const made = createHookQuery<string>(api, '/a', {})
+    const stop = made.subscribe(() => {})
+    made.go('/a', {})
+    const writing = made.query.set('of who left')
+    const dropping = api.invalidate()
+    made.query.clear()
+    await Promise.all([writing, dropping])
+    await settle()
+    expect((made.query as Query).current).toBeUndefined()
+    stop()
+  })
+
+  it('a load from before a `DELETE` ends with an old answer', async () => {
+    const { until, open } = gate()
+    const { api } = site({}, async (request, n) => {
+      if (request.method === 'GET' && n === 2) await until
+      return Response.json({ n })
+    })
+    const made = createHookQuery(api, '/todos/1', {})
+    const stop = made.subscribe(() => {})
+    made.go('/todos/1', {})
+    await settle()
+    const again = made.query.refetch()
+    await settle()
+    await api.delete('/todos/1')
+    open()
+    await again
+    expect((made.query as Query).stale).toBe(true)
+    stop()
   })
 })

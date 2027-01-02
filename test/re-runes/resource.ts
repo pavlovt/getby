@@ -536,6 +536,28 @@ export function resourceContract(
       stop()
     })
 
+    it.runIf(asks)(
+      'asks only for what it shows, and for the calls before it when they are read',
+      async () => {
+        const { api, resource, gets } = make()
+        const url = state('/todos')
+        const todos = resource<Todo[]>(() => url.get(), { staleTime: 60_000 })
+        const stop = watch(() => void todos.current)
+        await settle()
+        url.set('/todos?done=true')
+        await settle()
+        const add = { update: () => todos.update((all) => all.slice(1)) }
+        const shown = titles(todos.current)!
+        await api.post('/todos', { title: 'three' }, add)
+        await settle()
+        expect([titles(todos.current), gets('/todos?done')]).toEqual([shown.slice(1), 1])
+        url.set('/todos')
+        await settle()
+        expect([titles(todos.current), gets()]).toEqual([['one', 'two', 'three'], 3])
+        stop()
+      },
+    )
+
     it('does not ask for what was deleted, until somebody reads it anew', async () => {
       const { api, resource, gets } = make()
       const on = state(true)

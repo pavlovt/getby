@@ -308,6 +308,10 @@ export interface Fetcher {
    * that was written then.
    */
   patched(update: () => unknown): Promise<Patch>
+  /** Of a patch whose write drops nothing: nothing is left to do for it. */
+  settle(patch: Patch): void
+  /** Lets go of an answer that cannot be parsed, unless a newer one is kept by now: the next call asks. */
+  spoil(key: string, entry: Entry): Promise<void>
   /** The `update` that a write by hand belongs to now. */
   patching(): Patch | undefined
   /**
@@ -432,6 +436,8 @@ interface Family {
   puts: Set<Put>
   /** The `update` functions that run now. */
   patches: Set<Patch>
+  /** Those whose drop has not ended yet: another change may come before it. */
+  open: Set<Patch>
   turns: Turns
 }
 
@@ -440,6 +446,8 @@ interface Put {
   done: Promise<Written | undefined>
   /** Which answers the drops that waited in vain have made old. */
   old: ((tags: readonly string[]) => boolean)[]
+  /** A drop has waited for it in vain: no other one does. */
+  late?: boolean
 }
 
 /** What a drop is told beside its tags. */
@@ -993,6 +1001,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     writes: new Map(),
     puts: new Set(),
     patches: new Set(),
+    open: new Set(),
   }
   return make(family, [options])
 }
@@ -1003,7 +1012,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   if (layers.at(-1)?.order !== undefined) {
     throw new TypeError('getby: `order` is an option of a call, and not of a client.')
   }
-  const { store, namespace, events, flights, writes, puts, patches, turns } = family
+  const { store, namespace, events, flights, writes, puts, patches, open, turns } = family
 
   const stageOn = (resolved: Resolved) =>
     resolved.cache.on && resolved.cache.mode !== 'no-store' && family.switch.enabled
@@ -1180,10 +1189,15 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     if (tags.length > 0) {
       const old = (of: readonly string[]) => touches(of, tags) && !(except && touches(of, except))
       const before = [...puts]
+      // What another write is to leave is old now too: it must not come back after this drop.
+      for (const other of open) if (other !== patch) disown(other, (_, of) => old(of))
       detach((_, flight) => old(flight.tags))
       await store.deleteTags(tags, except)
       if (before.length > 0) await dropWritten(before, old, patch)
-      for (const one of patch?.back.values() ?? []) if (old(one.tags)) await one.store()
+      for (const [key, one] of [...(patch?.back ?? [])]) {
+        // Gone from there, when a drop or something newer came while the store was busy.
+        if (old(one.tags) && patch?.back.get(key) === one) await one.store()
+      }
     }
     events.emit({
       type: 'invalidate',
@@ -1192,6 +1206,17 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       ...(gone && { gone }),
       ...(patch && { patch }),
     })
+  }
+
+  /** A drop or a newer answer came for what the `update` of a write has written: its own drop does not leave it. */
+  function disown(patch: Patch, old: (key: string | undefined, tags: readonly string[]) => boolean): void {
+    for (const [key, { tags }] of patch.back) {
+      if (!old(key, tags)) continue
+      patch.back.delete(key)
+      patch.keys.delete(key)
+    }
+    for (const place of patch.places)
+      if (!place.tags || old(undefined, place.tags)) patch.places.delete(place)
   }
 
   /**
@@ -1210,11 +1235,15 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     try {
       await Promise.all(
         before.map(async (put) => {
-          const written = await Promise.race([put.done, late])
+          const written = put.late || (await Promise.race([put.done, late]))
           // A resource that is bound puts it in its place first: the drop is of that place.
           if (written && written !== true) await Promise.race([takenIn(written.entry), late])
-          if (written === true) put.old.push(old)
-          else if (written && old(written.tags) && !patch?.keys.has(written.key))
+          if (written === true) {
+            put.late = true
+            // One that never ends hears of each drop: after many it is not kept whatever it is.
+            if (put.old.length < 100) put.old.push(old)
+            else put.old.splice(0, put.old.length, () => true)
+          } else if (written && old(written.tags) && !patch?.keys.has(written.key))
             await store.delete(written.key)
         }),
       )
@@ -1423,7 +1452,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         const keep = fill !== undefined && about !== false
         await end(keep ? JSON.stringify(entry) : undefined)
         if (!keep) await forget()
-        if (keep && !flight.old) events.emit({ type: 'set', key, tags, url: request.url, entry })
+        if (keep && !flight.old) {
+          for (const other of open) disown(other, (of) => of === key)
+          events.emit({ type: 'set', key, tags, url: request.url, entry })
+        }
         // What its `Vary` names could not be written down: it is the answer of this request alone.
         return { type: 'entry', entry, cached: false, ...(about === false && { gone: true }) }
       } catch (error) {
@@ -1745,6 +1777,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
             )
           } catch (error) {
             await report(error, true)
+          } finally {
+            if (patch) open.delete(patch)
           }
         }
         if (resolved.later) later = dropIt
@@ -1761,6 +1795,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
     const { cached, stale, storedAt, entry, located } = result
     const info: CacheInfo = { cached, stale, storedAt, url: request.url, request, entry }
+    if (readsBy(request.method, resolved)) info.reads = true
     if (later) {
       info.drop = async (patch) => {
         await later!(patch)
@@ -1813,11 +1848,24 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   async function patched(update: () => unknown): Promise<Patch> {
     const patch: Patch = { keys: new Set(), places: new Set(), back: new Map() }
     patches.add(patch)
+    open.add(patch)
     try {
       await update()
       return patch
+    } catch (error) {
+      open.delete(patch)
+      throw error
     } finally {
       patches.delete(patch)
+    }
+  }
+
+  async function spoil(key: string, entry: Entry): Promise<void> {
+    try {
+      const kept = await read(key, () => {})
+      if (kept?.storedAt === entry.storedAt && kept.body === entry.body) await store.delete(key)
+    } catch {
+      // The store is down. What was wrong with the answer is what the caller hears.
     }
   }
 
@@ -1825,6 +1873,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   function put(input: FetchInput, answer: Answer, init?: FetchOptions): Promise<Written | undefined> {
     const old: Put['old'] = []
     const written = putIt(input, answer, init, old, patching())
+    return underWay(written, old)
+  }
+
+  /** Has a drop that comes before `written` is stored wait for it. */
+  function underWay(written: Promise<Written | undefined>, old: Put['old']) {
     const mine: Put = { done: written.catch(() => undefined), old }
     puts.add(mine)
     void mine.done.then(() => puts.delete(mine))
@@ -1863,10 +1916,22 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const dropped = () => old.some((of) => of(tags))
     if (dropped()) return undefined
     detach((other) => other === key)
-    const keep = () => store.set(key, JSON.stringify(entry), ttl, tags)
-    patch?.keys.add(key)
+    const keep = async () => store.set(key, JSON.stringify(entry), ttl, tags)
+    for (const other of open) if (other !== patch) disown(other, (of) => of === key)
+    if (patch) {
+      const written: Written = { entry, key, tags, scope, apart }
+      patch.keys.add(key)
+      // A drop that comes while it is put back waits for it, as for any write by hand.
+      patch.back.set(key, {
+        tags,
+        store: () =>
+          underWay(
+            keep().then(() => written),
+            old,
+          ),
+      })
+    }
     await keep()
-    patch?.back.set(key, { tags, store: keep })
     if (dropped()) {
       await store.delete(key)
       return undefined
@@ -1942,7 +2007,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     begun: () => events.begun,
 
     patched,
+    settle: (patch) => void open.delete(patch),
     patching,
+    spoil,
 
     changes: (from) => events.changes(from),
 

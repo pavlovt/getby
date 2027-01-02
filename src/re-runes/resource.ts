@@ -341,20 +341,14 @@ export function createResource<Bound extends (source: () => any, options: any) =
        * answer it would be a list of that page alone, and to make the list old would have two lists of
        * the same calls ask each other for ever.
        */
-      const turn = (
-        of: ResourceCall,
-        value: unknown,
-        after: NonNullable<Options['next']>,
-        /** With it, only in the place of this answer. */
-        instead?: { is: unknown },
-      ) => {
+      const turn = (of: ResourceCall, value: unknown, after: NonNullable<Options['next']>) => {
         const page = JSON.stringify(of)
         // Which of the calls begins a list is not known: `update` does nothing for one that does not.
         for (const { call: first } of [...places.values()]) {
           put.update(
             (list: unknown[]) => {
               const at = callsOf(list, first, after).findIndex((call) => JSON.stringify(call) === page)
-              if (at < 0 || (instead && list[at] !== instead.is)) return list
+              if (at < 0) return list
               return list.map((one, index) => (index === at ? value : one))
             },
             { for: first as never },
@@ -392,10 +386,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
             if (next) {
               turn(call, value, next)
               const page = load?.pages.find((one) => one.name === name)
-              if (!page) return
-              page.written = { is: value }
-              // The load may have ended, and its list not be kept yet.
-              setTimeout(() => {})
+              if (page) page.written = { is: value }
               return
             }
             const now = followed ? showing() : undefined
@@ -563,8 +554,17 @@ export function createResource<Bound extends (source: () => any, options: any) =
               where.dropped = Date.now()
               gone.add(where)
             }
-            if (lost || brought || [...places.values()].some((where) => !gone.has(where) && dropped(where)))
+            const hit = [...places.values()].filter((where) => !gone.has(where) && dropped(where))
+            const now = shown()
+            const own = now === undefined ? undefined : places.get(JSON.stringify(now))
+            // A re-runes that asks hears of the others when they are read: only the one that is shown is asked for.
+            if (
+              lost ||
+              brought ||
+              (hit.length && (!asks || next || (own !== undefined && hit.includes(own))))
+            )
               all()
+            else for (const where of hit) where.dropped = Date.now()
           }
           const off = api.subscribe(hear)
           const online = () => reconnected(shown)

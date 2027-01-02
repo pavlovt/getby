@@ -12,11 +12,11 @@ allowBuilds:
   workerd: false
 minimumReleaseAgeExclude:
   - hinojs@0.62.0
-  - '@re-runes/angular@0.20.0'
-  - '@re-runes/core@0.20.0'
-  - '@re-runes/react@0.20.0'
-  - '@re-runes/transform@0.20.0'
-  - '@re-runes/vue@0.20.0'
+  - '@re-runes/angular@0.20.0 || 0.22.0'
+  - '@re-runes/core@0.20.0 || 0.22.0'
+  - '@re-runes/react@0.20.0 || 0.22.0'
+  - '@re-runes/transform@0.20.0 || 0.22.0'
+  - '@re-runes/vue@0.20.0 || 0.22.0'
 # Both come in through Nuxt's nitropack, which has no release with the fixed ones: `tar` under
 # @vercel/nft > @mapbox/node-pre-gyp, and `minimatch` under archiver > readdir-glob. Their advisories
 # are fixed only in the next major, so that is forced here. Neither is run by a build of the examples.

@@ -548,7 +548,17 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     const { update, ...sent } = call
     const response = await fetcher.fetch(url, { ...sent, mapError: map, ...(update && { [LATER]: true }) })
     // Every response of the caching fetch has these.
-    const { cached, stale, url: asked, request, entry, place, unkept, drop } = cacheInfo(response)!
+    const {
+      cached,
+      stale,
+      url: asked,
+      request,
+      entry,
+      place,
+      unkept,
+      drop,
+      reads: search,
+    } = cacheInfo(response)!
     const parse = parsing(call)
     const answer = (data: T, ok: boolean): RawResponse<T> => ({
       data,
@@ -579,8 +589,15 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         if (!ignores(call)) throw new GetbyError('http', request, { response, data })
         return answer(data as T, false)
       }
-      const data = (await parsed(response, request, parse)) as T
-      if (update && !isRead(request.method)) await updated(() => update(data), drop)
+      let data: T
+      try {
+        data = (await parsed(response, request, parse)) as T
+      } catch (error) {
+        // Such as one that was cut off. Kept, it would be given again until it is old.
+        if (entry && place) await fetcher.spoil(place.key, entry)
+        throw error
+      }
+      if (update && !search && !isRead(request.method)) await updated(() => update(data), drop)
       // Only an answer that is cached: nothing says whose another one is.
       if (memory && entry && place && carried(data)) {
         if (saysWho(place, call)) memory.take(url, call, data, { ...place, entry }, before)
@@ -608,6 +625,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       // The write itself went well, and its caller is to know.
       console.error(error)
     }
+    if (patch && !drop) fetcher.settle(patch)
     await drop?.(patch)
   }
 

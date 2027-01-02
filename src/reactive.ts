@@ -433,6 +433,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let active = false
     /** Of `stop()`: nothing is asked, and what is shown stays, until it is asked for by hand. */
     let quit = false
+    /** How often `clear()` was called: a write that began before it does not show what it wrote. */
+    let cleared = 0
+    /** The load that was running when what it asks for was deleted: its answer is old. */
+    let overtaken: number | undefined
     let due = false
     let queued = false
     let update: () => void = () => {}
@@ -933,7 +937,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             failed = false
           }
           if (failed) throw failure
-          show(name, value as T, where, stored, dated)
+          show(name, value as T, where, stored, dated || overtaken === mine)
           error = undefined
         } catch (thrown) {
           if (current()) {
@@ -1008,7 +1012,10 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         if (id !== undefined && place && !asked && touches(place.tags, event.tags) && !patched(place.key)) {
           old = true
           // What was deleted is not asked for: who shows it is about to go.
-          if (event.gone && touches(place.tags, event.gone)) return
+          if (event.gone && touches(place.tags, event.gone)) {
+            if (busy) overtaken = turn
+            return
+          }
           if (!unmoved()) return
           void load(false)
           update()
@@ -1127,6 +1134,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
      * the source when it was asked. Gives what was there and what is there now.
      */
     const write = (name: string, url: string | URL, base: ClientOptions, value: NewValue<T>) => {
+      const since = cleared
       const run = async () => {
         const before =
           has && owner?.id === name && !nobody()
@@ -1134,7 +1142,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             : (api.known<T>(url, base)?.data ?? (await api.peek<T>(url, base))?.data)
         const next = typeof value === 'function' ? (value as (old?: T) => T | undefined)(before) : value
         if (next === undefined) return undefined
-        await put(name, url, base, next)
+        await put(name, url, base, next, undefined, since)
         return { before, next }
       }
       const done = writes.then(run, run)
@@ -1149,6 +1157,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       base: ClientOptions,
       value: T,
       allowed: () => boolean = () => true,
+      since = cleared,
     ): Promise<boolean> => {
       let where: Whereabouts
       writing++
@@ -1166,7 +1175,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         return false
       }
       // The cache has it, by its own rule of what all visitors may get. The query shows nothing of it.
-      if (nobody()) return true
+      if (nobody() || cleared !== since) return true
       if (id !== name) {
         if (active) remember(name, value, where, Date.now())
         return true
@@ -1346,9 +1355,11 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         data = undefined
         owner = undefined
         chosen = undefined
-        error = undefined
+        // What says why a source is not asked for stays.
+        if (!broken) error = undefined
         refused = undefined
         loading = false
+        cleared++
         due = id !== undefined && !quit
         if (active && due) schedule()
         update()

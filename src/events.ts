@@ -7,9 +7,9 @@ export interface Patch {
   /** The keys of what `api.set` has written. */
   keys: Set<string>
   /** What a layer above keeps itself, such as a place of a resource that is bound. */
-  places: Set<object>
+  places: Set<{ tags?: readonly string[] }>
   /** Puts back what the store had of them, after a drop. */
-  back: Map<string, { tags: readonly string[]; store(): void | PromiseLike<void> }>
+  back: Map<string, { tags: readonly string[]; store(): Promise<unknown> }>
 }
 
 /**
