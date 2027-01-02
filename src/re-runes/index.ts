@@ -2,7 +2,7 @@
  * getby for a rune file that is written once for React, Vue and Angular: the types of `query`,
  * `action`, `stream` and `bind`, and functions that throw. The plugin of `@re-runes/react` or
  * `@re-runes/vue`, or the builder of `@re-runes/angular`, reads `getby.js/re-runes` as the entry of its
- * own framework, such as `getby.js/re-runes/vue`, from version 0.19. So none of this runs in an app.
+ * own framework, such as `getby.js/re-runes/vue`, from version 0.22. So none of this runs in an app.
  */
 import type { BoundPages, BoundResource } from '@re-runes/core/runes/reactivity'
 import type { Bind, CreateAction, CreateQuery, CreateStream, ResourceCall } from '../reactive.js'
@@ -40,7 +40,7 @@ function refused(name: string): () => never {
   return () => {
     throw new Error(
       `getby: ${name} of getby.js/re-runes ran in a file that was not compiled. The plugin of \
-@re-runes/react or @re-runes/vue, or the builder of @re-runes/angular, 0.19 or later, puts the entry of its \
+@re-runes/react or @re-runes/vue, or the builder of @re-runes/angular, 0.22 or later, puts the entry of its \
 framework in its place: set it up, or check its version and that it processes this file (it leaves out what \
 is in node_modules). Without it, import from getby.js/re-runes/react, /vue or /angular.`,
     )

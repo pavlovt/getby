@@ -98,7 +98,7 @@ The types `Bind`, `Bound`, `BoundQuery`, `BoundAction`, `BoundStream` and `Resou
 
 ## getby.js/re-runes
 
-The same exports, for a rune file that is written once for React, Vue and Angular. They are types, and functions that throw: the plugin of `@re-runes/*` 0.19 or later reads the name as the entry of its framework. See [One rune file for three frameworks](re-runes.md#one-rune-file-for-three-frameworks).
+The same exports, for a rune file that is written once for React, Vue and Angular. They are types, and functions that throw: the plugin of `@re-runes/*` 0.22 or later reads the name as the entry of its framework. See [One rune file for three frameworks](re-runes.md#one-rune-file-for-three-frameworks).
 
 ## getby.js/react
 

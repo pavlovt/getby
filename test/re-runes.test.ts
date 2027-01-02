@@ -85,7 +85,7 @@ describe('getby.js/re-runes', () => {
       const { message } = thrown as Error
       expect(message).toContain(`getby: ${name} of getby.js/re-runes ran in a file that was not compiled.`)
       for (const framework of ['react', 'vue', 'angular']) expect(message).toContain(`@re-runes/${framework}`)
-      expect(message).toContain('0.19 or later')
+      expect(message).toContain('0.22 or later')
     }
   })
 })

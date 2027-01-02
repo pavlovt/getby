@@ -6,9 +6,9 @@
 
 | Framework | Import from | With |
 |---|---|---|
-| React 19 | `getby.js/re-runes/react` | `@re-runes/react` 0.20 or later |
-| Vue | `getby.js/re-runes/vue` | `@re-runes/vue` 0.20 or later |
-| Angular | `getby.js/re-runes/angular` | `@re-runes/angular` 0.20 or later |
+| React 19 | `getby.js/re-runes/react` | `@re-runes/react` 0.22 or later |
+| Vue | `getby.js/re-runes/vue` | `@re-runes/vue` 0.22 or later |
+| Angular | `getby.js/re-runes/angular` | `@re-runes/angular` 0.22 or later |
 
 They are the `query`, `action` and `stream` of [`getby.js/svelte`](svelte.md). Name the client once, in a file of the app: `bind(api)` gives the three for that client, and a [`resource`](#resource-bound-to-the-client).
 
@@ -79,7 +79,7 @@ export const add = action(async (title: string) => {
 })
 ```
 
-- **It needs `@re-runes/*` 0.19 or later**: `@re-runes/core`, and the package of the app's framework with its plugin, or the builder of Angular. That reads `getby.js/re-runes` as `getby.js/re-runes/react`, `/vue` or `/angular` in every file of the app that it processes. The three entries themselves need 0.17, as above.
+- **It needs `@re-runes/*` 0.22 or later**: `@re-runes/core`, and the package of the app's framework with its plugin, or the builder of Angular. That reads `getby.js/re-runes` as `getby.js/re-runes/react`, `/vue` or `/angular` in every file of the app that it processes. The three entries themselves need the same, as above.
 - **Without the plugin, or with an older one, the first call throws**: `getby: bind of getby.js/re-runes ran in a file that was not compiled`, and the message says what to set up. The plugin leaves out what is in `node_modules`, so the shared files are source of the app or of its workspace.
 - **The types are the same in all three**, and `getby.js/re-runes` has those. What differs is when a query or a stream stops and what `loading` says before anything reads it, as [Where to make a query](#where-to-make-a-query) and [An answer that comes in parts](#an-answer-that-comes-in-parts) say. A shared file relies on neither.
 
@@ -283,7 +283,7 @@ For an app that uses both, with a Hino API and one set of rune files for React, 
 - **A call is plain data.** It is the key of its answer in the resource: a string for the URL, and objects, lists, strings, numbers and booleans beside it. A `URL` object, a `Headers` object, a function or a `signal` in a call throws where the source gives it, with a message that names the resource. Write `String(url)`, and headers as an object.
 - **The type of an answer** is the one you name, `resource<Todo[]>(…)`, or the one that the call carries: a call of [Hino's client](hino.md), `resource(() => client.todos.list.request())`, is typed by its controller. A client that knows its API from [OpenAPI](openapi.md) does not give a resource the type by its path: name it, or use `query`.
 - **A resource does not know who asked.** It keeps an answer by the call alone. When the user changes in a tab that stays open, call `clear()` on the resources of the old one, or put them in a `resourceGroup` and clear that: see [Data that belongs to a user](https://pavlovt.github.io/projects/re-runes/docs/resource/#data-that-belongs-to-a-user). A query needs none of it where the key says whose an answer is: with a `scope`, a header that `vary` names, or the credential in the `headers` of the call. A credential that the client adds by itself, in its own `headers`, is not in the key.
-- **In React**, a component follows a bound resource wherever the file that made it is, from `@re-runes/react` 0.17: its plugin takes a file that imports `getby.js/re-runes/react` for a rune file. A `*.rune.ts` file is still where state belongs.
+- **In React**, a component follows a bound resource wherever the file that made it is: the plugin of `@re-runes/react` takes a file that imports `getby.js/re-runes/react` for a rune file. A `*.rune.ts` file is still where state belongs.
 - **In Vue and Angular** a resource of a module is followed for ever from its first read, as a query is. It goes on listening, and asks again after a drop while no component shows it.
 
 ### A resource on a server
