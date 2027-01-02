@@ -18,7 +18,8 @@ import { sections as indexSections, llmsFullTxt, llmsTxt, markdownOf, plain, TAG
 const GITHUB = 'https://github.com/pavlovt/getby'
 const NPM = 'https://www.npmjs.com/package/getby.js'
 const COVER = 'getby.png?v=2'
-const BANNER = 'banner.png?v=1'
+// A WebP copy of the README's banner: a ninth of the PNG's size, for a page that shows it first.
+const BANNER = 'banner.webp?v=1'
 const ORIGIN = 'https://pavlovt.github.io/'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
@@ -156,6 +157,33 @@ function sidebar(current) {
     .join('\n')
 }
 
+/**
+ * The description of a page: the line about it in the index, then as many whole sentences of its first
+ * paragraph as fit in the 155 characters that a search result shows. When that leaves it under 100
+ * characters, the next sentence follows up to its last comma that fits, if that is 40 characters or more.
+ */
+function describe(about, text, limit = 155) {
+  let description = about
+  const sentences = text.split(/(?<=[.!?])\s+/).filter(Boolean)
+  while (sentences.length && `${description} ${sentences[0]}`.length <= limit)
+    description = `${description} ${sentences.shift()}`
+  if (description.length >= 100 || !sentences.length) return description
+  const cut = sentences[0].slice(0, limit - description.length - 2)
+  const clause = cut.lastIndexOf(', ')
+  return clause >= 40 ? `${description} ${cut.slice(0, clause)}.` : description
+}
+
+/** The first paragraph of a page as plain text: what follows the line about it in its description. */
+function lead(markdown) {
+  const paragraph = markdown
+    .replace(/```[\s\S]*?```/g, '')
+    .split(/\n\n+/)
+    .map((block) => block.trim())
+    .find((block) => block && !/^(#|[-*>|]|\d+\.|<|!\[)/.test(block))
+  if (!paragraph) return ''
+  return plain(paragraph.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_]/g, '')).replace(/\s+/g, ' ')
+}
+
 function docsPage(name) {
   const markdown = markdownOf(name)
   const title = plain(/^# (.+)$/m.exec(markdown)[1])
@@ -170,7 +198,9 @@ function docsPage(name) {
   return document_(
     isIndex ? 3 : 4,
     isIndex ? 'getby documentation' : `${title} · getby`,
-    isIndex ? `getby documentation. ${TAGLINE}` : `getby, ${title}: ${pages[index].blurb}`,
+    isIndex
+      ? `getby documentation. ${TAGLINE}`
+      : describe(`getby, ${title}: ${pages[index].blurb}`, name === 'changelog' ? '' : lead(markdown)),
     `<div class="wrap docs">
 <details class="docs-menu">
 <summary>Documentation pages</summary>
@@ -256,7 +286,7 @@ function write(file, text) {
 
 write('index.html', landing())
 // The banner of the README, which the landing page shows.
-copyFileSync(join(repo, 'docs/banner.png'), join(site, 'projects', 'getby', 'banner.png'))
+copyFileSync(join(repo, 'docs/banner.webp'), join(site, 'projects', 'getby', 'banner.webp'))
 write('docs/index.html', docsPage('README'))
 write('docs/README.md', markdownOf('README'))
 for (const { name } of pages) {
