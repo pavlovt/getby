@@ -86,7 +86,7 @@ export const serverOrigin = import.meta.server ? process.env.API_ORIGIN : undefi
 - **The browser is not told.** It calls `/api` of the address it is at, and takes the answers of the payload as they are: a path is the same entry on both sides.
 - **With a `serverFetch` too**, the request it gets has the named origin in its URL.
 - **The cookie goes to that origin and nowhere else**, and what it sets for the visitor [reaches them with the page](#what-happens-on-a-server).
-- **An address that is not `http` or `https`** fails the render, with a message that says so.
+- **An address that is not `http` or `https`** fails with a message that says so: the build for `origin` of the module, also when it is empty, and the render for `serverOrigin`.
 
 Without a named origin, a `serverFetch` that goes over the network, such as `(request) => fetch(request)`, must put the origin of the API into the URL itself. The URL it gets has the `Host` that the visitor sent, and a visitor can send any: the server would call that host, and put its answer into the page.
 

@@ -15,7 +15,7 @@
 The types `Client`, `ClientOptions`, `CacheOptions`, `RawResponse`, `ReadyCall`, `ReadyOptions`, `Kept`, `Known`, `Dehydrated`, `Store`, `Invalidation`, `ClientEvent` and `ServerEvent` are exported too. The others are:
 
 - of the hooks: `RequestHook`, `ResponseHook`, `ErrorHook` and `UnauthorizedHook`;
-- of the options: `FetchInput`, `FetchOptions`, `HeadersSource`, `Query`, `Params`, `Fetch`, `Retry`, `RetryOptions`, `CacheSetting`, `ParseOptions` and `ResponseType`;
+- of the options: `FetchInput`, `FetchOptions`, `HeadersSource`, `Query`, `Params`, `Fetch`, `Retry`, `RetryOptions`, `CacheSetting`, `ParseOptions`, `ResponseType` and `Tag` (a name of [`tags`](invalidation.md#tags));
 - of what is kept: `Entry`, `CacheInfo`, `Place` (of `api.keyOf`), `Whereabouts` (of `api.where`), `StoreFill` (of a store's `claim`) and `Listener` (of `api.subscribe`);
 - of an error: `ErrorKind`;
 - of a client that knows its API: `TypedClient`, `DataOf`, `BodyOf`, `QueryOf`, `ParamsOf`, `PathsOf` and `Method`.
@@ -42,9 +42,9 @@ The types `Client`, `ClientOptions`, `CacheOptions`, `RawResponse`, `ReadyCall`,
 
 `url` is a string, a `URL` or a `Request`. `api.peek`, `api.set`, `api.known` and `api.forget` also take a call as `api.send` does, in place of the URL.
 
-`api.keyOf`, `api.where`, `api.drops`, `api.read`, `api.known`, `api.forget` and `api.onHydrate` are for code that builds a reactive layer on the client. You do not need them otherwise.
+`api.keyOf`, `api.where`, `api.drops`, `api.read`, `api.known`, `api.forget`, `api.hold` and `api.onHydrate` are for code that builds a reactive layer on the client. You do not need them otherwise.
 
-`api.known(url, options?)` gives what the client knows of a call at once, without a read of the store, and nothing once the answer is older than the call keeps one (its `gcTime`): `{ data, key, tags, scope, hydrated, fresh, freshUntil, storedAt }` or `undefined`. `api.forget(url, options?)` makes it forget that. `api.onHydrate(listener)` runs the listener after each `hydrate()` that brought something.
+`api.known(url, options?)` gives what the client knows of a call at once, without a read of the store, and nothing once the answer is older than the call keeps one (its `gcTime`): `{ data, key, tags, scope, hydrated, fresh, freshUntil, storedAt }` or `undefined`. `api.forget(url, options?)` makes it forget that. `api.hold(url, options?)` keeps what it knows of a call while that is shown, past its `gcTime`, and gives the function that ends that. `api.onHydrate(listener)` runs the listener after each `hydrate()` that brought something.
 
 ## Options
 
@@ -69,6 +69,7 @@ Of a client and of a call.
 | `parseJson` | `JSON.parse` | How JSON text is read. |
 | `cache` | on | `false`, `true`, [cache options](cache.md#the-options), or one of `fetch`'s own strings. |
 | `invalidates` | `'auto'`; `false` for a `POST` that asks for the cache | What a write drops: `'auto'`, `false`, or a list. |
+| `update` | none | For a write only: gets the parsed answer before the drop, which leaves [what it has written](invalidation.md#writing-the-answer-of-a-write). |
 | `offline` | `'fail'` | `'wait'`: a call made while the browser is offline is sent when it is online. See [offline](errors.md#calls-that-wait-while-offline). |
 | `order` | | For a call only: the name of a line whose calls are sent one after another. See [order](errors.md#calls-one-after-another). |
 | `writeId` | `false` | `true` gives each write to the client's own origin an id in the header `x-getby-write`, and a string names another header. See [a write of your own](streams.md#a-write-of-your-own). |
@@ -93,8 +94,10 @@ Every other option goes to `fetch`.
 | `stream(api, open, options?)` | An answer that comes in parts. See [re-runes](re-runes.md#an-answer-that-comes-in-parts). |
 | `bind(api)` | `query`, `action` and `stream` of one client, called without it: `export const { query, action, stream, resource } = bind(api)`. Its second argument has [the options of its `resource` and `pages`](re-runes.md#forgetting-what-was-dropped). See [re-runes](re-runes.md#query-action-and-stream). |
 | `resource(source, options?)` of `bind(api)` | The `resource` of re-runes with no fetcher: the source gives the call, and a write through the client is shown. See [re-runes](re-runes.md#resource-bound-to-the-client). |
+| `resource(source, fetcher, options?)` of `bind(api)` | The same for [a read that is made of several calls](re-runes.md#a-read-that-is-made-of-several-calls): the fetcher gets the value of the source and `{ signal, api }`, and a drop of what it read has it run again. |
+| `pages(source, { next })` of `bind(api)` | The `pages` of re-runes with no fetcher: [a list that grows](re-runes.md#a-list-that-grows-pages) with `more()`. `next` gives the call of the page after the last one. |
 
-The types `Bind`, `Bound`, `BoundQuery`, `BoundAction`, `BoundStream` and `ResourceCall` are exported too, with the types of a query and of a stream.
+The types `Bind`, `BindOptions`, `Bound`, `BoundQuery`, `BoundAction`, `BoundStream` and `ResourceCall` are exported too, with the types of a query and of a stream, and those of a `resource` with a fetcher: `FetchedResource`, `FetcherContext` and `FetcherOptions`.
 
 ## getby.js/re-runes
 
@@ -208,9 +211,10 @@ The types are `OpenApiDocument`, `PathGroup`, `GroupOptions` and `SourceOptions`
 | `createQuery(createSubscriber, page?)` | Makes `query` for a framework. See [Another framework](reactive.md). `page`, of the type `PageOf`, is for an entry that renders on a server with the client that fetched: it says that a query shows only what is handed over. |
 | `createAction(createSubscriber)` | Makes `action` for a framework. |
 | `createStream(createSubscriber)` | Makes `stream` for a framework: an answer that comes in parts. See [Calling a model](ai.md#a-stream-in-a-component). |
-| `createBind(query, action, stream, resource)` | Makes [`bind`](re-runes.md#query-action-and-stream) for an entry, of its `query`, `action` and `stream`, and of a function that makes the `resource` of a client. |
+| `createBind(query, action, stream, resource, pages)` | Makes [`bind`](re-runes.md#query-action-and-stream) for an entry, of its `query`, `action` and `stream`, and of two functions that make the `resource` and the `pages` of a client. |
+| `cacheOf(cache, shared, reload)` | The `cache` of a call of a query: that of its source over the cache options of the query, with `vary` and `tags` joined. With `reload`, the call asks the server. |
 | `createHookQuery(api, source, options?)` | A query for a framework that runs a component again as a whole: `subscribe`, `snapshot` and `go`. See [Another framework](reactive.md#a-framework-with-hooks). |
 | `createHookAction(api, write)` | The state of a write, followed the same way. |
 | `createHookStream(api, open, options?)` | A stream, followed the same way: `subscribe`, `snapshot()`, `run`, `stop` and `reset`. |
 
-The types `CreateSubscriber`, `CreateQuery`, `Query`, `QueryOptions`, `SelectOptions`, `NewValue`, `QuerySource`, `TypedSource`, `QueryCall`, `Action`, `CreateAction`, `HookQuery`, `HookAction`, `Snapshot`, `Stream`, `StreamOptions`, `StreamResult`, `OpenStream`, `CreateStream`, `HookStream`, `CreateHookStream`, `StreamSnapshot`, `Bind`, `Bound`, `BoundQuery`, `BoundAction`, `BoundStream` and `ResourceCall` are exported too.
+The types `CreateSubscriber`, `CreateQuery`, `Query`, `QueryOptions`, `SelectOptions`, `NewValue`, `QuerySource`, `TypedSource`, `QueryCall`, `Action`, `CreateAction`, `RunOptions`, `HookQuery`, `HookAction`, `Snapshot`, `Stream`, `StreamOptions`, `StreamResult`, `OpenStream`, `CreateStream`, `HookStream`, `CreateHookStream`, `StreamSnapshot`, `Bind`, `BindOptions`, `Bound`, `BoundQuery`, `BoundAction`, `BoundStream` and `ResourceCall` are exported too.

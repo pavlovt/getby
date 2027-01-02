@@ -20,7 +20,7 @@ section named below before you change that part, and do not copy it here.
   `%LOCALAPPDATA%`, where Windows does not find the DLLs beside `firefox.exe` (`spawn UNKNOWN`). It starts with
   the browsers in a folder outside AppData, named by `PLAYWRIGHT_BROWSERS_PATH`.
 - `node scripts/floors.mjs react --dir=C:/work/ai` runs the tests of an entry with the lowest version of its peer
-  range, in a copy that it deletes. With no name it runs all six, as the `floors` job of CI does.
+  range, in a copy that it deletes. With no name it runs all seven (the six frameworks and `re-runes`), as the `floors` job of CI does.
 - After a change of the size of an entry: `node scripts/size.mjs` writes the table in the README. CI fails when
   a size is off by more than 5%.
 - `docs/llms.txt` is committed, and a test fails when it is not what `pnpm llms` writes.

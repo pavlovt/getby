@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.36.1
+
+After [the second audit of 2027-01-02](https://github.com/pavlovt/getby/blob/main/docs/audits/2027-01-02-2.md).
+
+- **Fixed:** `pages` of `bind(api)` with `refetchInterval` asks the server for every page at each interval. Once a second page was loaded, and getby kept the pages fresh (`staleTime`), it asked for none: the list never showed what had changed.
+- **Fixed:** `api.set(url, 'text')` for a call with `responseType: 'text'` keeps the text as it is. It was kept as JSON, so the call and `api.peek` gave it in quotes, `'"text"'`, while `api.known` gave it right.
+- **Fixed:** a `POST` that reads (`cache: true`) with both `invalidates` and `update` drops what `invalidates` names. It dropped nothing: the drop waited for the `update`, which does not run for a read.
+- **Fixed:** `peek`, `set` and `known` of a client that knows its API refuse `method: 'POST'` for a path that has a `GET` and no `POST` that can be a read. They took it, with the answer typed `unknown`.
+- **Fixed:** `query` of `getby.js/re-runes/react` is not `loading` after `stop()` while no component reads it, and does not run its source then.
+- **Fixed:** `indexedDBStore()` keeps nothing for a `set` with a lifetime of 0 or less, and lets no other entry go for it, as `memoryStore()` does. Its `max` has to be a whole number: `1.5` and `Infinity` are refused. getby itself never writes without a lifetime, so this is for code that uses the store directly.
+- **Fixed:** with `followMaxAge`, `max-age=60abc` says nothing, as any other value that is not a number: it was read as 60 seconds. An `Age` below 0 counts as 0: it made the answer fresh for longer than its `max-age`.
+- **Fixed:** `origin` of the Nuxt module is checked when the app is built. An empty one, as of a variable of the environment that is not set, was taken as none, so the server went by the `Host` of the request again. Any value that is not an address with `http` or `https` fails the build with a message that names it.
+
 ## 0.36.0
 
 - **Added:** `origin` of the Nuxt module, and `serverOrigin` beside the client, name the address at which the server reaches the site. A path of the client is resolved against it in place of the `Host` of the request, which is the visitor's word, the visitor's cookie goes there and nowhere else, and without a `serverFetch` the calls go there over the network. So an API on another server behind the same proxy needs no `serverFetch`.

@@ -321,19 +321,19 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `getby.js` | 20.1 kB |
+| `getby.js` | 20.2 kB |
 | `getby.js/reactive` | 7.5 kB |
 | `getby.js/browser` | 4.6 kB |
 | `getby.js/svelte` | 7.1 kB |
 | `getby.js/re-runes` | 0.3 kB |
-| `getby.js/re-runes/react` | 11.2 kB |
-| `getby.js/re-runes/vue` | 11.1 kB |
-| `getby.js/re-runes/angular` | 11.1 kB |
-| `getby.js/sveltekit` | 19.7 kB |
+| `getby.js/re-runes/react` | 11.3 kB |
+| `getby.js/re-runes/vue` | 11.2 kB |
+| `getby.js/re-runes/angular` | 11.2 kB |
+| `getby.js/sveltekit` | 19.8 kB |
 | `getby.js/react` | 8.3 kB |
 | `getby.js/vue` | 8.5 kB |
 | `getby.js/angular` | 9.1 kB |
-| `getby.js/next` | 20.5 kB |
+| `getby.js/next` | 20.6 kB |
 | `getby.js/next/client` | 0.7 kB |
 | `getby.js/nuxt/runtime` | 1.8 kB |
 | `getby.js/openapi` | 1.4 kB |

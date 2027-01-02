@@ -72,6 +72,17 @@ const frameworks = {
     tests: ['angular.test.ts', 'angular-server.test.ts'],
     entries: ['angular.ts'],
   }),
+  // All four have one version, and the plugin that compiles the rune files of the tests goes with them.
+  're-runes': () => ({
+    install: Object.fromEntries(
+      ['angular', 'core', 'react', 'vue', 'transform'].map((name) => [
+        `@re-runes/${name}`,
+        floor(name === 'transform' ? '@re-runes/core' : `@re-runes/${name}`),
+      ]),
+    ),
+    tests: ['re-runes', 're-runes.test.ts'],
+    entries: ['re-runes/index.ts', 're-runes/react.ts', 're-runes/vue.ts', 're-runes/angular.ts'],
+  }),
 }
 
 const args = process.argv.slice(2)
