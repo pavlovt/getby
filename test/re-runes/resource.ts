@@ -5,7 +5,7 @@
 import { bindResource } from '@re-runes/core/reactivity'
 import { describe, expect, it, vi } from 'vitest'
 import { type Client, createClient } from '../../src/index.js'
-import { createResource } from '../../src/re-runes/resource.js'
+import { createResource, type FetcherContext } from '../../src/re-runes/resource.js'
 import type { BindOptions, ResourceCall } from '../../src/reactive.js'
 
 interface Todo {
@@ -26,6 +26,12 @@ interface Made<T> {
   load(): Promise<T | undefined>
   clear(): void
 }
+
+type Fetched = <S, T>(
+  source: () => S,
+  fetcher: (value: S, context: FetcherContext) => Promise<T>,
+  options?: object,
+) => Made<T>
 
 type Resource = <T>(source: () => ResourceCall | null | undefined | false, options?: object) => Made<T>
 
@@ -854,6 +860,160 @@ export function resourceContract(
         todos.set([...(await api.peek<Todo[]>('/todos', { cache }))!.data])
         expect([titles((await read()).current), gets()]).toEqual([['one', 'two'], 3])
       })
+    })
+
+    describe('with a fetcher', () => {
+      const made = (options?: object, binding?: BindOptions) => {
+        const all = site()
+        const resource = bind(all.api, binding).resource as Fetched
+        const which = state('/todos')
+        let runs = 0
+        const board = resource(
+          () => which.get(),
+          async (path, { api }) => {
+            runs++
+            const [todos, other] = await Promise.all([api<Todo[]>(path), api<{ other: number }>('/other')])
+            return { titles: titles(todos), other: other.other }
+          },
+          options,
+        )
+        return { ...all, which, board, runs: () => runs }
+      }
+
+      it('runs it for the value of the source, and again when a call inside is dropped', async () => {
+        const { api, board, which, runs, gets } = made()
+        const stop = watch(() => void board.current)
+        await settle()
+        expect(board.current?.titles).toEqual(['one', 'two'])
+        which.set('/todos?done=true')
+        await settle()
+        expect([board.current?.titles, runs()]).toEqual([['two'], 2])
+        await api.post('/todos', { title: 'three', done: true })
+        await settle()
+        expect([board.current?.titles, runs()]).toEqual([['two', 'three'], 3])
+        // What no call inside has read is nothing to it.
+        await api.invalidate('/elsewhere')
+        await api.invalidate({ tags: ['board'] })
+        await settle()
+        expect(runs()).toBe(3)
+        await api.invalidate('/other')
+        await settle()
+        expect([runs(), gets('/other')]).toEqual([4, 4])
+        await api.invalidate()
+        await settle()
+        expect(runs()).toBe(5)
+        stop()
+      })
+
+      it('hears a drop of its `tags`, which reaches the calls inside too', async () => {
+        for (const tags of [['board', ['user', 1]], (path: string) => [path, 'board', ['user', 1]]]) {
+          const { api, board, runs, asked } = made({ tags, staleTime: 60_000 })
+          const stop = watch(() => void board.current)
+          await settle()
+          expect(asked).toHaveLength(2)
+          await api.invalidate({ tags: ['board'] })
+          await settle()
+          expect([runs(), asked.length]).toEqual([2, 4])
+          await api.invalidate({ tags: [['user']] })
+          await settle()
+          expect([runs(), asked.length]).toEqual([3, 6])
+          stop()
+        }
+      })
+
+      it('hears a drop that came while nothing read it', async () => {
+        const { api, board, runs } = made({ staleTime: 60_000 })
+        const stop = watch(() => void board.current)
+        await settle()
+        if (!forEver) stop()
+        await api.invalidate('/other')
+        const end = watch(() => void board.current)
+        await settle()
+        expect(runs()).toBe(2)
+        end()
+        if (forEver) stop()
+      })
+
+      it('asks the server at `refetch()` and after a write by hand, and the cache of getby else', async () => {
+        const { board, asked, which } = made()
+        const stop = watch(() => void board.current)
+        await settle()
+        await board.refetch()
+        await settle()
+        expect(asked).toHaveLength(4)
+        // `/other` is as fresh as it was.
+        board.set({ titles: ['mine'], other: 0 }, { for: '/todos' })
+        expect(board.current?.titles).toEqual(['mine'])
+        await board.invalidate()
+        await settle()
+        expect([board.current?.titles, asked.length]).toEqual([['one', 'two'], 6])
+        which.set('/todos?done=true')
+        await settle()
+        expect(board.current?.titles).toEqual(['two'])
+        stop()
+      })
+
+      it.skipIf(tools.forEver)('ends its calls with the last reader, and not with `finish`', async () => {
+        for (const finish of [false, true]) {
+          const { api, board, state: server, gets } = made({}, { resource: { finish } })
+          let open = () => {}
+          server.gate = new Promise((resolve) => {
+            open = resolve
+          })
+          const stop = watch(() => void board.current)
+          await vi.waitFor(() => expect(gets()).toBe(1))
+          stop()
+          await settle()
+          open()
+          await settle()
+          expect((await api.peek('/todos')) !== undefined).toBe(finish)
+        }
+      })
+
+      it('puts the failure of a call in `error`', async () => {
+        const { board, state: server } = made()
+        server.fails = true
+        const stop = watch(() => void [board.current, board.error])
+        await settle()
+        expect(board.error).toMatchObject({ status: 500 })
+        stop()
+      })
+
+      it('leaves a client with `cache: false` without a cache', async () => {
+        const { api, asked } = site()
+        const off = api.create({ cache: false })
+        const resource = bind(off).resource as Fetched
+        const one = resource(
+          () => 1,
+          (_, { api: own }) => own<Todo[]>('/todos'),
+          { tags: ['a'] },
+        )
+        const stop = watch(() => void one.current)
+        await settle()
+        expect(titles(one.current)).toEqual(['one', 'two'])
+        expect(await api.peek('/todos')).toBeUndefined()
+        expect(asked).toHaveLength(1)
+        stop()
+      })
+    })
+
+    it('`refetchInterval` asks the server, whatever is fresh, while it is read', async () => {
+      const { resource, gets } = make()
+      const call = { url: '/todos', cache: { staleTime: 60_000 } }
+      const todos = resource<Todo[]>(() => call, { refetchInterval: 40 })
+      const stop = watch(() => void todos.current)
+      await vi.waitFor(() => expect(gets()).toBeGreaterThan(2))
+      if (forEver) return
+      stop()
+      await settle()
+      const before = gets()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(gets()).toBe(before)
+      // A new reader has the answer that is fresh.
+      const end = watch(() => void todos.current)
+      await settle()
+      expect(gets()).toBe(before)
+      end()
     })
 
     it.skipIf(tools.forEver)(

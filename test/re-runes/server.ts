@@ -215,6 +215,22 @@ export function onServer(name: string, entry: { query: CreateQuery; action: Crea
       expect([ends.current, ends.hasMore]).toEqual([undefined, false])
     })
 
+    it('a fetcher gives its answer to the one who asked', async () => {
+      const { api } = site(undefined)
+      const fetched = entry.bind(api).resource as (
+        source: () => number,
+        fetcher: (id: number, context: { api: Client }) => Promise<unknown>,
+        options?: object,
+      ) => Made<unknown>
+      const mine = fetched(
+        () => 7,
+        async (id, { api: own }) => ({ id, me: await own<Mine>('/me') }),
+        { tags: ['me'] },
+      )
+      expect(await mine.load()).toMatchObject({ id: 7, me: { of: expect.any(String) } })
+      expect(mine.current).toBeUndefined()
+    })
+
     it('with a client of one visitor, is the resource of re-runes: `load()` keeps the answer for the page', async () => {
       const { api, state } = site({ shared: false })
       const mine = resourceOf(api)<Mine>(() => '/me')

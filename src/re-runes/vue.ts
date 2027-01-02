@@ -20,7 +20,9 @@ import {
   type ResourceCall,
   type Stream,
 } from '../reactive.js'
-import { createResource } from './resource.js'
+import { createResource, type FetchedResource } from './resource.js'
+
+export type { FetchedResource, FetcherContext, FetcherOptions } from './resource.js'
 
 /**
  * Where re-runes follows nothing: it goes by `document`, when it is loaded. A query shows there
@@ -87,6 +89,6 @@ export const bind = createBind(
   query,
   action,
   stream,
-  createResource<BoundResource<ResourceCall>>(bindResource, SERVER),
+  createResource<FetchedResource & BoundResource<ResourceCall>>(bindResource, SERVER),
   createResource<BoundPages<ResourceCall>>(bindPages, SERVER, true),
 )

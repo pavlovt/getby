@@ -391,7 +391,7 @@ export const query = ((api: Client, source: never, options: never) => {
   return made
 }) as CreateQuery
 
-/** The state of a write: `action(api, (todo) => api.post('/todos', todo))` gives `run`, `pending` and `error`. */
+/** The state of a write: `action(api, (todo) => api.post('/todos', todo))` gives `run`, `pending`, `error` and `reset`. */
 export const action = ((api: AnyClient, write: (input: unknown, api: AnyClient) => unknown) => {
   const given = provided()
   const make = createAction(rendered(given) ? unfollowed : following)

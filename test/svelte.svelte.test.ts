@@ -300,6 +300,10 @@ contract('getby.js/svelte', () => ({
     flushSync()
     return {
       action: {
+        reset() {
+          state.reset()
+          flushSync()
+        },
         run(input: I, options?: RunOptions) {
           const done = state.run(input, options)
           flushSync()

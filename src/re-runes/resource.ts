@@ -2,12 +2,60 @@
  * The `resource` and the `pages` of `bind(api)`, for the three entries of re-runes: those of re-runes
  * with getby under them.
  */
-import type { Entry } from '../cache.js'
-import { type Client, changesOf, listenTo, patchingOf, sharedBetweenVisitors, taken } from '../client.js'
+import type { Resource, ResourceIdle, ResourceOptions } from '@re-runes/core/runes/reactivity'
+import type { Entry, Tag } from '../cache.js'
+import {
+  type Client,
+  changesOf,
+  clientWithin,
+  listenTo,
+  patchingOf,
+  sharedBetweenVisitors,
+  type TypedClient,
+  taggedOf,
+  taken,
+} from '../client.js'
 import { type ClientEvent, type Patch, touches } from '../events.js'
 import type { Whereabouts } from '../fetch.js'
 import { identityOf, sameData } from '../identity.js'
 import { type BindOptions, cacheOf, type QueryCall, type ResourceCall } from '../reactive.js'
+
+/** What a fetcher of a bound `resource` gets beside the value of the source. */
+export interface FetcherContext<A extends Client | TypedClient<any> = Client> {
+  /** Aborts when the source changes or the last reader goes. The calls of `api` have it already. */
+  signal: AbortSignal
+  /**
+   * The client, for the calls inside: what they read is what the answer depends on, so a drop of any of
+   * it has the fetcher run again. Those of another client, or of `fetch`, are not heard of.
+   */
+  api: A
+}
+
+/** The options of a bound `resource` with a fetcher: those of `resource` of re-runes, and `tags`. */
+export type FetcherOptions<S, T> = ResourceOptions<T> & {
+  /**
+   * Names that the answer depends on beside what the calls of `api` read: a drop of one of them,
+   * `{ tags: ['board'] }`, has the fetcher run again. The calls of `api` are kept with them too.
+   */
+  tags?: readonly Tag[] | ((value: Exclude<S, ResourceIdle>) => readonly Tag[])
+}
+
+/**
+ * The `resource` of `bind(api)` with a fetcher, for a read that is made of several calls:
+ * `resource(() => id, async (id, { api }) => ({ user: await api(`/users/${id}`), … }))`.
+ */
+export interface FetchedResource {
+  <S, T, A extends Client | TypedClient<any> = Client>(
+    source: () => S,
+    fetcher: (value: Exclude<S, ResourceIdle>, context: FetcherContext<A>) => Promise<T>,
+    options: FetcherOptions<S, T> & { initial: NoInfer<T> },
+  ): Resource<T, T, Exclude<S, ResourceIdle>>
+  <S, T, A extends Client | TypedClient<any> = Client>(
+    source: () => S,
+    fetcher: (value: Exclude<S, ResourceIdle>, context: FetcherContext<A>) => Promise<T>,
+    options?: FetcherOptions<S, T>,
+  ): Resource<T, T | undefined, Exclude<S, ResourceIdle>>
+}
 
 /** What `bindResource` and `bindPages` of re-runes take: how a call is sent, and what says that an answer is old. */
 interface ResourceClient {
@@ -38,7 +86,13 @@ interface Options {
   all?: boolean
   staleTime?: number
   refetchOnFocus?: boolean
+  refetchOnReconnect?: boolean
+  refetchInterval?: number
+  tags?: readonly Tag[] | ((value: never) => readonly Tag[])
 }
+
+/** A fetcher as the code has it: its source gives any value that is plain data, and it is taken as a call. */
+type Fetcher = (value: never, context: FetcherContext) => Promise<unknown>
 
 /**
  * Where a call is kept, and the call. `dropped`: when a drop was noticed that came while nobody listened.
@@ -147,35 +201,38 @@ export function createResource<Bound extends (source: () => any, options: any) =
   /** Whether this re-runes asks `isOld`: each answer is then old by its own call. Before, a missed drop made all old. */
   let asks = false
   return (api, { forgetDropped = false, refetchOnReconnect = false, finish = false } = {}) => {
-    const marks = written.get(api) ?? new Map<string, Mark>()
-    written.set(api, marks)
-    const mark = (call: ResourceCall, value?: Mark['value']) => {
-      const name = nameOf(call)
-      const before = marks.get(name)
-      marks.delete(name)
-      // What was said to be old is so also where the same is written again.
-      marks.set(name, { at: Date.now(), value: before && !before.value ? undefined : value })
-      if (marks.size > WRITTEN) marks.delete(marks.keys().next().value!)
-      const past = [...marks.values()].at(-HELD - 1)
-      if (past) past.value = undefined
-    }
-    /**
-     * Whether what getby keeps for a call is from before it was written, and says something else. In
-     * doubt it does.
-     */
-    const outdated = async (call: ResourceCall) => {
-      const name = nameOf(call)
-      const made = marks.get(name)
-      if (!made) return false
-      const { url, ...rest } = ready(call)
-      const kept = await api.peek(url, rest).catch(() => undefined)
-      if (!kept?.storedAt) return true
-      if (kept.storedAt <= made.at) return !made.value || !sameData(kept.data, made.value.is)
-      if (marks.get(name) === made) marks.delete(name)
-      return false
-    }
-    return ((source: () => ResourceCall | null | undefined | false, given?: unknown) => {
-      const options = given as Options | undefined
+    const shared = written.get(api) ?? new Map<string, Mark>()
+    written.set(api, shared)
+    return ((source: () => ResourceCall | null | undefined | false, second?: unknown, third?: unknown) => {
+      const fetcher = !paged && typeof second === 'function' ? (second as Fetcher) : undefined
+      const options = (fetcher ? third : second) as Options | undefined
+      /** With a fetcher they are of this resource: its source gives values and no calls. */
+      const marks = fetcher ? new Map<string, Mark>() : shared
+      const mark = (call: ResourceCall, value?: Mark['value']) => {
+        const name = nameOf(call)
+        const before = marks.get(name)
+        marks.delete(name)
+        // What was said to be old is so also where the same is written again.
+        marks.set(name, { at: Date.now(), value: before && !before.value ? undefined : value })
+        if (marks.size > WRITTEN) marks.delete(marks.keys().next().value!)
+        const past = [...marks.values()].at(-HELD - 1)
+        if (past) past.value = undefined
+      }
+      /**
+       * Whether what getby keeps for a call is from before it was written, and says something else. In
+       * doubt it does.
+       */
+      const outdated = async (call: ResourceCall) => {
+        const name = nameOf(call)
+        const made = marks.get(name)
+        if (!made) return false
+        const { url, ...rest } = ready(call)
+        const kept = await api.peek(url, rest).catch(() => undefined)
+        if (!kept?.storedAt) return true
+        if (kept.storedAt <= made.at) return !made.value || !sameData(kept.data, made.value.is)
+        if (marks.get(name) === made) marks.delete(name)
+        return false
+      }
       const next = paged ? options?.next : undefined
       /** Where each call that was sent is kept: its tags say which drop makes it old. */
       const places = new Map<string, Place>()
@@ -236,6 +293,18 @@ export function createResource<Bound extends (source: () => any, options: any) =
           spilled = true
         }
         return one
+      }
+      /** The call that was sent last, and when who reads the resource began to. */
+      let last: string | undefined
+      let began = 0
+      /**
+       * Whether `refetchInterval` asks: for what was sent last and has been answered since somebody
+       * reads. It asks the server, whatever getby's cache has.
+       */
+      const isPolled = (name: string) => {
+        const again = last === name
+        last = name
+        return Boolean(options?.refetchInterval) && followed && again && (places.get(name)?.at ?? 0) >= began
       }
       if (held && options?.hydrate) hold(JSON.parse(options.hydrate.key))
 
@@ -433,16 +502,66 @@ export function createResource<Bound extends (source: () => any, options: any) =
         if (made.error !== undefined || age >= (options?.staleTime ?? 0)) void refetch()
       }
 
-      /** Sends a call, and notes where its answer is kept. */
-      const ask = async (call: ResourceCall, signal: AbortSignal): Promise<unknown> => {
-        const { url, ...rest } = ready(call)
-        const where = await api.where(url, rest)
+      const placeOf = (where: Whereabouts, call: ResourceCall): Place => {
         if (places.size >= PLACES) {
           places.clear()
           lost = true
         }
         const place: Place = { ...where, call }
         places.set(JSON.stringify(call), place)
+        return place
+      }
+
+      /** Runs the fetcher of the app, and notes what its answer depends on. */
+      const run = async (fetch: Fetcher, value: ResourceCall, signal: AbortSignal): Promise<unknown> => {
+        const named = options?.tags
+        const names = (typeof named === 'function' ? named(value as never) : named) ?? []
+        const text = JSON.stringify(value)
+        const polled = isPolled(text)
+        const heard = new Set(taggedOf(api, names))
+        // Until it has ended, also what the answer that is shown depends on. The list grows with each call.
+        const tags = [...new Set([...heard, ...(places.get(text)?.tags ?? [])])]
+        const place = placeOf({ url: '', tags }, value)
+        const holds = hold(value, tags)
+        const before = holds?.drops
+        const mark = nameOf(value)
+        const made = marks.get(mark)
+        const sending = new AbortController()
+        const abort = () => {
+          if (!(finish && !refetching && outside)) sending.abort(signal.reason)
+        }
+        if (signal.aborted) abort()
+        signal.addEventListener('abort', abort)
+        try {
+          const within = clientWithin(api, {
+            signal: sending.signal,
+            tags: names,
+            reload: anew.has(signal) || polled || made !== undefined,
+            hear(more) {
+              for (const tag of more) {
+                heard.add(tag)
+                if (!tags.includes(tag)) tags.push(tag)
+              }
+            },
+          })
+          const answer = await fetch(value as never, { signal: sending.signal, api: within })
+          if (signal.aborted) throw signal.reason
+          tags.splice(0, tags.length, ...heard)
+          if (marks.get(mark) === made) marks.delete(mark)
+          place.at = Date.now()
+          if (holds && holds.drops === before) holds.drops = 0
+          return answer
+        } finally {
+          signal.removeEventListener('abort', abort)
+        }
+      }
+
+      /** Sends a call, and notes where its answer is kept. */
+      const ask = async (call: ResourceCall, signal: AbortSignal): Promise<unknown> => {
+        const { url, ...rest } = ready(call)
+        const polled = isPolled(JSON.stringify(call))
+        const where = await api.where(url, rest)
+        const place = placeOf(where, call)
         const holds = hold(call, where.tags)
         const before = holds?.drops
         const { key } = where
@@ -461,7 +580,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
         try {
           const made = marks.get(nameOf(call))
           // A call that is not cached is sent as it is: the mode alone would have a `POST` cached.
-          const reload = key !== undefined && (anew.has(signal) || (await outdated(call)))
+          const reload = key !== undefined && (anew.has(signal) || polled || (await outdated(call)))
           const sent = reload ? { url, ...rest, cache: cacheOf(rest.cache, {}, true) } : ready(call)
           // A read drops nothing, also one that is a POST.
           const answer = await api.send(sent, { signal: sending.signal, invalidates: false })
@@ -490,10 +609,11 @@ export function createResource<Bound extends (source: () => any, options: any) =
       const client: ResourceClient = {
         async send(call, { signal }) {
           if (refetching) anew.add(signal)
-          if (!held) return ask(call, signal)
+          const sent = () => (fetcher ? run(fetcher, call, signal) : ask(call, signal))
+          if (!held) return sent()
           inFlight.add(signal)
           try {
-            return await ask(call, signal)
+            return await sent()
           } finally {
             inFlight.delete(signal)
             // Once who waits for it has the answer.
@@ -535,10 +655,12 @@ export function createResource<Bound extends (source: () => any, options: any) =
           }
           seen = api.drops()
           followed = true
+          began = Date.now()
           showing = shown
           unread.get(api)?.takers.delete(taker)
           const first = shown()
-          const kept = brought && first !== undefined ? made.dehydrate() : undefined
+          // Of what a fetcher on the server read nothing is known: any drop is of it.
+          const kept = brought && !fetcher && first !== undefined ? made.dehydrate() : undefined
           if (kept && kept.key === options?.hydrate?.key) placing ??= place(first!, kept.data)
           const hear = (event: ClientEvent) => {
             if (event.type === 'set') return take(event)
@@ -572,8 +694,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
           }
           const off = api.subscribe(hear)
           const online = () => reconnected(shown)
-          // `refetchOnFocus` of re-runes listens for it too.
-          const listens = refetchOnReconnect && !options?.refetchOnFocus
+          // `refetchOnFocus` of re-runes listens for it too, and its own `refetchOnReconnect` goes first.
+          const listens =
+            refetchOnReconnect && !options?.refetchOnFocus && options?.refetchOnReconnect === undefined
           if (listens) globalThis.addEventListener?.('online', online)
           return () => {
             if (listens) globalThis.removeEventListener?.('online', online)

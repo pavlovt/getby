@@ -150,14 +150,16 @@ export function react(Around?: ComponentType<{ children?: ReactNode }>): Entry {
     action<I, O>(api: Client, write: (input: I) => Promise<O>) {
       const seen: { pending: boolean; error: unknown }[] = []
       let run!: Action<I, O>['run']
+      let reset!: () => void
       const view = show(() => {
         const state = useAction(api, write)
         run = state.run
+        reset = state.reset
         note(seen, { pending: state.pending, error: state.error })
         return null
       })
       return {
-        action: { run: (input: I, options?: RunOptions) => run(input, options) },
+        action: { run: (input: I, options?: RunOptions) => run(input, options), reset: () => reset() },
         get seen() {
           view.flush()
           return seen

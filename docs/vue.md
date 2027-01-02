@@ -70,7 +70,7 @@ const add = action(api, async (text: string) => {
 })
 ```
 
-`add.run(title.value)` does not reject: a failure is in `add.error`, and `add.pending` is true while a run has not ended. `run(input, { throw: true })` rejects with what this very run threw: use it where the caller must know how its own run ended, since `add.error` is of the run that was started last. The second argument of `write` is the client.
+`add.run(title.value)` does not reject: a failure is in `add.error`, and `add.pending` is true while a run has not ended. `run(input, { throw: true })` rejects with what this very run threw: use it where the caller must know how its own run ended, since `add.error` is of the run that was started last. The second argument of `write` is the client. `reset()` puts the `error` away, as for a message that is closed: a run that has not ended goes on, and its failure is not shown.
 
 ## An answer that comes in parts
 

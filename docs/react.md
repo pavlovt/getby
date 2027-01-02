@@ -215,7 +215,7 @@ export function Add() {
 }
 ```
 
-A failure of `run` is in `error`, and it gives `undefined`: it does not reject. `run(input, { throw: true })` rejects with what this very run threw: use it where the caller must know how its own run ended, since `error` is of the run that was started last. `run` stays the same function, and runs the `write` of the last render. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client.
+A failure of `run` is in `error`, and it gives `undefined`: it does not reject. `run(input, { throw: true })` rejects with what this very run threw: use it where the caller must know how its own run ended, since `error` is of the run that was started last. `run` stays the same function, and runs the `write` of the last render. A run does not stop the one before it, and `pending` is true while any of them runs. The second argument of `write` is the client. `reset()` puts the `error` away, as for a message that is closed: a run that has not ended goes on, and its failure is not shown.
 
 ## An answer that comes in parts
 

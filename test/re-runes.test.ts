@@ -2,6 +2,7 @@
 /** `getby.js/re-runes`, which a rune file imports that is written once for React, Vue and Angular. */
 import { readFileSync } from 'node:fs'
 import { describe, expect, expectTypeOf, it } from 'vitest'
+import { type Client, createClient } from '../src/index.js'
 import type * as angular from '../src/re-runes/angular.js'
 import * as neutral from '../src/re-runes/index.js'
 import type * as react from '../src/re-runes/react.js'
@@ -29,6 +30,37 @@ describe('getby.js/re-runes', () => {
     type Pages = ReturnType<typeof neutral.bind>['pages']
     expectTypeOf<Pages>().not.toBeAny()
     expectTypeOf<Pages>().toEqualTypeOf<ReturnType<typeof react.bind>['pages']>()
+  })
+
+  it('reads the types of a fetcher', () => {
+    const typed = createClient<{
+      '/me': { get: { responses: { 200: { content: { 'application/json': 1 } } } } }
+    }>()
+    const use = (_: (bind: typeof react.bind) => unknown) => {}
+    use((bind) => {
+      const { resource } = bind(typed)
+      const one = resource(
+        () => (Math.random() > 0.5 ? 7 : null),
+        async (id, { api, signal }) => {
+          expectTypeOf(id).toEqualTypeOf<number>()
+          expectTypeOf(api).toEqualTypeOf<Client>()
+          expectTypeOf(signal).toEqualTypeOf<AbortSignal>()
+          return { id }
+        },
+        { tags: (id) => ['a', ['user', id]] },
+      )
+      expectTypeOf(one.current).toEqualTypeOf<{ id: number } | undefined>()
+      const list = resource(
+        () => 'a',
+        async (_, { api }: react.FetcherContext<typeof typed>) => {
+          expectTypeOf(api).toEqualTypeOf<typeof typed>()
+          return [1]
+        },
+        { initial: [] },
+      )
+      expectTypeOf(list.current).toEqualTypeOf<number[]>()
+      return resource<string>(() => '/a')
+    })
   })
 
   it('exports the types that each of the three exports', () => {

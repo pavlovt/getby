@@ -212,8 +212,8 @@ export function pagesContract(
       await api.set(url, { items: ['written'], next: 3 }, call)
       await api.invalidate({ tags: ['page:2'] })
       await shows(list, ['a1.0', 'written'])
-      await settle()
-      expect([items(list), list.loading, asked]).toEqual([['a1.0', 'written'], true, [1, 2, 2]])
+      await vi.waitFor(() => expect(asked).toEqual([1, 2, 2]))
+      expect([items(list), list.loading]).toEqual([['a1.0', 'written'], true])
       stop()
     })
 

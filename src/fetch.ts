@@ -29,6 +29,7 @@ import {
   sameVaried,
   serverWithPage,
   storable,
+  type Tag,
   tagNames,
   tagsOf,
   ttlOf,
@@ -346,6 +347,8 @@ export interface Fetcher {
   scopeNow(init?: FetchOptions): string | undefined | false
   /** What every key and every name of a drop begins with. */
   readonly namespace: string
+  /** The tags of what is known by these names alone, as a drop names them. */
+  tagged(tags: readonly Tag[] | undefined): string[]
   /** The store may hold the answers of many visitors: not a browser, and no `shared: false`. */
   readonly shared: boolean
   /** `set` and `invalidate` events of this client and of those made with `create()`. */
@@ -372,6 +375,15 @@ export const JOINS = Symbol('getby.joins')
  * `cacheInfo` of the answer. The `update` of the write comes before it, with the parsed answer.
  */
 export const LATER = Symbol('getby.later')
+
+/**
+ * In the defaults of a client that is given to a fetcher: hears the tags of each read that is made with
+ * it. Its `cache` does not turn on a cache that is off, as that of a call does not.
+ */
+export const WITHIN = Symbol('getby.within')
+
+/** Hears the tags of a read. */
+export type Within = (tags: readonly string[]) => void
 
 /** The names that are options of getby and not fields of `RequestInit`. */
 const OWN = [
@@ -546,6 +558,8 @@ interface Resolved {
   }
   /** See `JOINS`. */
   joins: boolean
+  /** Who hears the tags of the call, when it reads. */
+  within: Within[]
   /** See `LATER`. */
   later: boolean
 }
@@ -602,6 +616,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     said: { scope: 0, key: 0, fetch: 0 },
     cache: { on: true, mode: undefined, options: {}, explicit: false },
     joins: init !== undefined && JOINS in init,
+    within: [],
     later: init !== undefined && LATER in init,
   }
   let query: Query | undefined
@@ -619,6 +634,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     })
     if (layer.fetch) resolved.said.fetch = at
     const { cache } = resolved
+    const within = (layer as { [WITHIN]?: Within })[WITHIN]
+    if (within) resolved.within.push(within)
     const setting = layer.cache
     if (setting === undefined) return
     if (typeof setting === 'string') cache.mode = setting === 'default' ? undefined : setting
@@ -629,10 +646,12 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
       if (setting.key !== undefined) resolved.said.key = at
     }
     // A client with `cache: false` stays off whatever a call says.
-    if (call && !cache.on) return
+    if ((call || within) && !cache.on) return
     cache.on = setting !== false
     if (typeof setting === 'object') {
       for (const [name, value] of Object.entries(setting)) {
+        // A client that stores nothing stores nothing in a fetcher either.
+        if (name === 'mode' && within && cache.mode === 'no-store') continue
         if (name === 'mode') cache.mode = value === 'default' ? undefined : (value as RequestCache)
         // `shared` can only be made true: `false` would turn the safety rule off.
         else if (name === 'vary' || name === 'tags') {
@@ -1703,6 +1722,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     let built = await prepare(input, resolved)
     let { request, body } = built
     let write = named(request, resolved)
+    if (resolved.within.length && dropsOf(request, resolved) === false) {
+      const tags = tagsOf(namespace, new URL(request.url), resolved.cache.options.tags)
+      for (const hear of resolved.within) hear(tags)
+    }
 
     const map = (error: unknown) => (options.mapError ? options.mapError(error, request) : error)
     // It runs behind the call as well, where nobody would catch what a `mapError` throws.
@@ -2049,6 +2072,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     namespace,
     shared: family.shared,
 
+    tagged: (tags) => [namespace, ...(tagNames(tags) ?? []).map((name) => `${namespace}:tag:${name}`)],
     subscribe: (listener) => events.subscribe(listener),
 
     drop: (tags) => drop(tags),

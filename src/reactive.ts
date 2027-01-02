@@ -1614,6 +1614,8 @@ export interface HookAction<Input = void, Out = unknown> {
   snapshot(): { readonly pending: boolean; readonly error: unknown }
   /** Runs the write. It rejects only with `{ throw: true }`: a failure is in `error`. */
   run(input: Input, options?: RunOptions): Promise<Out | undefined>
+  /** Puts the `error` away, also of a run that has not ended. */
+  reset(): void
 }
 
 /** The `useAction` of a framework that renders again on a change. */
@@ -1632,6 +1634,7 @@ export function createHookAction<A extends Client | TypedClient<any>, Input = vo
       return last
     },
     run: action.run,
+    reset: action.reset,
   }
 }
 
@@ -1658,6 +1661,11 @@ export interface Action<Input = void, Out = unknown> {
   readonly pending: boolean
   /** What the run that was started last threw. */
   readonly error: unknown
+  /**
+   * Puts the `error` away. A run that has not ended goes on, and is `pending` until then: its failure
+   * is given to who called it with `{ throw: true }`, and is not in `error`.
+   */
+  reset(): void
 }
 
 /** The `action` of a framework: `action(api, (title: string) => api.post('/todos', { title }))`. */
@@ -1714,6 +1722,11 @@ export function createAction(createSubscriber: CreateSubscriber): CreateAction {
       get error() {
         subscribe()
         return error
+      },
+      reset() {
+        latest++
+        error = undefined
+        update()
       },
     }
   }

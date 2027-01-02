@@ -3,9 +3,12 @@
 ## 0.33.0
 
 - **Added:** `update` of a write: `api.post('/todos', todo, { update: (made) => list.update((all) => [...all, made]) })`. It runs with the parsed answer before the write drops what it made old, and what it writes by hand, with `api.set` or a bound resource, is not dropped and not asked for again. See [writing the answer of a write](docs/invalidation.md#writing-the-answer-of-a-write).
+- **Added:** `reset()` of an action puts its `error` away.
 - **Added:** `offline: 'wait'` for a call or a client: a call that is made while the browser is offline waits until it is online. The body is the one that was given, and the headers are made when it is sent. `api.cancelWaiting()` ends what waits, such as when the visitor signs out. See [offline](docs/errors.md#calls-that-wait-while-offline).
 - **Added:** `order` for a call: calls with the same one are sent one after another. See [order](docs/errors.md#calls-one-after-another).
 - **Added:** `finish: true` of a query, and of `bind(api, { resource: { finish: true } })`: a request ends and its answer is kept when its last reader has left, and a query's answer is kept for its `gcTime` from then. See [an answer that outlives its reader](docs/cache.md#an-answer-that-outlives-its-reader).
+- **Added:** a fetcher for the `resource` of `bind(api)`, for a read that is made of several calls: `resource(() => id, async (id, { api }) => …, { tags: ['board'] })`. A drop of what the calls inside have read, or of one of its `tags`, has it run again. See [a read that is made of several calls](docs/re-runes.md#a-read-that-is-made-of-several-calls).
+- **Added:** `refetchInterval` of a bound `resource`, which re-runes has from 0.22, asks the server also while the answer is fresh in getby's cache.
 - **Added:** `clear()` of a query, as a `resource` of re-runes has it: it shows `initial` at once, with no `error`, and asks again while it is read. A drop alone goes on showing the data until the new answer comes, and for good when that is refused.
 - **Added:** `testAsBrowser()` of `@re-runes/core/testing` (0.22.0) is heard by getby too: a test in plain Node has clients that are one visitor's, without a `window` and a `document`. Not in production. See [in a test](docs/server.md#in-a-test).
 - **Changed:** a `DELETE` forgets its own path and no longer has it asked for again by who shows it, which gave a `404`. The lists above are asked for as before. For an address that goes on existing, such as `/cart`, name it: `api.delete('/cart', { invalidates: ['/cart'] })`.

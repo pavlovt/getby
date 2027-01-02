@@ -65,7 +65,7 @@ export type AnyStream = <I, P, V>(
 export type Options<T> = QueryOptions<T> | SelectOptions<T, unknown>
 
 export interface MountedAction<I, O> {
-  action: Pick<Action<I, O>, 'run'>
+  action: Pick<Action<I, O>, 'run' | 'reset'>
   seen: { pending: boolean; error: unknown }[]
   unmount(): void
 }
@@ -1229,6 +1229,28 @@ export function contract(name: string, make: () => Entry): void {
       ends.bad!()
       await refused
       expect(view.seen.at(-1)).toEqual({ pending: false, error: new Error('no') })
+      view.unmount()
+    })
+
+    it('`reset()` of a write puts its error away, and that of a run that has not ended', async () => {
+      const { api } = setup()
+      let end!: () => void
+      const view = make().action<string, string>(api, async () => {
+        await new Promise<void>((resolve) => (end = resolve))
+        throw new Error('no')
+      })
+      const first = view.action.run('a')
+      end()
+      await first
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: new Error('no') })
+      view.action.reset()
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: undefined })
+      const second = view.action.run('a', { throw: true })
+      view.action.reset()
+      expect(view.seen.at(-1)).toEqual({ pending: true, error: undefined })
+      end()
+      await expect(second).rejects.toThrow('no')
+      expect(view.seen.at(-1)).toEqual({ pending: false, error: undefined })
       view.unmount()
     })
 

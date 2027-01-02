@@ -235,7 +235,7 @@ export const useQuery = ((api: AnyClient, source: QuerySource, options: QueryOpt
 
 /**
  * The state of a write: `useAction(api, (todo) => api.post('/todos', todo))` gives `run`,
- * `pending` and `error`. `run` stays the same function, and runs the `write` of the last render.
+ * `pending`, `error` and `reset`. `run` stays the same function, and runs the `write` of the last render.
  */
 export function useAction<A extends Client | TypedClient<any>, Input = void, Out = unknown>(
   api: A,
@@ -251,7 +251,7 @@ export function useAction<A extends Client | TypedClient<any>, Input = void, Out
     [client],
   )
   const shown = useSyncExternalStore(made.subscribe, made.snapshot, made.snapshot)
-  return useMemo(() => ({ ...shown, run: made.run }), [shown, made])
+  return useMemo(() => ({ ...shown, run: made.run, reset: made.reset }), [shown, made])
 }
 
 /** The type of `useStream`: the signatures of `stream` in the other entries. */

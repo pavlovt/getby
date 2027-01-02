@@ -397,7 +397,7 @@ export const query = ((api: Client, source: () => QuerySource, options?: Injecto
 
 /**
  * The state of a write: `add = action(api, (todo) => api.post('/todos', todo))` gives `run`,
- * `pending` and `error`. It is made in an injection context, or with `injector`.
+ * `pending`, `error` and `reset`. It is made in an injection context, or with `injector`.
  */
 export const action = ((
   api: AnyClient,

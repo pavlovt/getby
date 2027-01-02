@@ -28,6 +28,8 @@ import { complaints, render } from '../../support/react.js'
 import { either } from '../bound.js'
 import { pagesContract } from '../pages.js'
 import { resourceContract, type Tools } from '../resource.js'
+import { Feed } from './feed.js'
+import { feeds } from './feed.rune.js'
 import { chosen, follow, kept, makeKept, makeShared, shared, state, watch } from './state.rune.js'
 
 const { action, query, stream, contract } = either(own)
@@ -117,17 +119,19 @@ function entry(Around?: typeof StrictMode): Entry {
     action<I, O>(api: Client, write: (input: I) => Promise<O>) {
       const seen: { pending: boolean; error: unknown }[] = []
       let run!: Action<I, O>['run']
+      let reset!: () => void
       const view = show(
         createElement(Acts, {
           make: () => action(api, write) as Action<any>,
           note: (one: Action<any>) => {
             run = one.run as typeof run
+            reset = one.reset
             push(seen, { pending: one.pending, error: one.error })
           },
         }),
       )
       return {
-        action: { run: (input: I, options?: RunOptions) => run(input, options) },
+        action: { run: (input: I, options?: RunOptions) => run(input, options), reset: () => reset() },
         get seen() {
           flush()
           return seen
@@ -259,6 +263,27 @@ describe.each([
 })
 
 describe('resource of bind(api), of getby.js/re-runes/react', () => {
+  it('has a list for what a component is given, with the one before until it is here', async () => {
+    const seen: unknown[] = []
+    const note = (now: unknown) => {
+      if (JSON.stringify(seen.at(-1)) !== JSON.stringify(now)) seen.push(now)
+    }
+    const show = (status: string) => createElement(Feed, { status, note })
+    const view = render(show('open'))
+    const shows = (now: unknown) =>
+      vi.waitFor(() => {
+        view.flush()
+        expect(seen.at(-1)).toEqual(now)
+      })
+    await shows([['open 1'], false])
+    await feeds.of('open').more()
+    await shows([['open 1', 'open 2'], false])
+    view.update(show('done'))
+    await shows([['done 1'], false])
+    expect(seen.at(-2)).toEqual([['open 1', 'open 2'], true])
+    view.unmount()
+  })
+
   it('is typed by the name, by `initial`, or by the call', () => {
     const { resource } = own.bind(setup().api)
     expectTypeOf(resource<Row[]>(() => '/todos').current).toEqualTypeOf<Row[] | undefined>()

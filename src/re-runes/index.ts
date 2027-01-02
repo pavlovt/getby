@@ -6,6 +6,7 @@
  */
 import type { BoundPages, BoundResource } from '@re-runes/core/runes/reactivity'
 import type { Bind, CreateAction, CreateQuery, CreateStream, ResourceCall } from '../reactive.js'
+import type { FetchedResource } from './resource.js'
 
 export type {
   Action,
@@ -32,6 +33,7 @@ export type {
   StreamResult,
   TypedSource,
 } from '../reactive.js'
+export type { FetchedResource, FetcherContext, FetcherOptions } from './resource.js'
 
 /** What stands here for a function of the framework's entry: it ran, so nothing put that in its place. */
 function refused(name: string): () => never {
@@ -68,4 +70,8 @@ export const stream: CreateStream = refused('stream')
  * `export const { query, action, stream, resource, pages } = bind(api)` in a file that the apps share, and a
  * rune file writes `query(() => '/todos')`.
  */
-export const bind: Bind<unknown, BoundResource<ResourceCall>, BoundPages<ResourceCall>> = refused('bind')
+export const bind: Bind<
+  unknown,
+  FetchedResource & BoundResource<ResourceCall>,
+  BoundPages<ResourceCall>
+> = refused('bind')

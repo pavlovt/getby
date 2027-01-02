@@ -1,5 +1,5 @@
 import { failureOf, ofFailure, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
-import { type CacheInfo, cacheInfo, type Entry } from './cache.js'
+import { type CacheInfo, cacheInfo, type Entry, type Tag } from './cache.js'
 import { GetbyError } from './errors.js'
 import { type Changes, type Listener, type Patch, takenIn } from './events.js'
 import {
@@ -11,6 +11,8 @@ import {
   joinHeaders,
   LATER,
   type Place,
+  WITHIN,
+  type Within,
 } from './fetch.js'
 import { createMemory, type Dehydrated, type Known, type Memory, REFUSALS } from './memory.js'
 import { finished } from './network.js'
@@ -301,6 +303,28 @@ export function changesOf(api: Client, from?: number): Changes {
  */
 export function listenTo(api: Client, listener: Listener): (() => void) | undefined {
   return fetchers.get(api)?.subscribe(listener)
+}
+
+/** The tags of what an app reads by itself and gives these names, for a layer above that hears drops. */
+export function taggedOf(api: Client, tags: readonly Tag[] | undefined): string[] {
+  return fetchers.get(api)?.tagged(tags) ?? []
+}
+
+/**
+ * The client for the calls of a fetcher: they end with `signal`, are kept with `tags` too, and with
+ * `reload` the server is asked. `hear` gets the tags of each that reads.
+ */
+export function clientWithin(
+  api: Client,
+  {
+    signal,
+    tags,
+    reload,
+    hear,
+  }: { signal: AbortSignal; tags: readonly Tag[]; reload: boolean; hear: Within },
+): Client {
+  const defaults = { signal, cache: { tags, ...(reload && { mode: 'reload' as const }) }, [WITHIN]: hear }
+  return api.create(defaults as ClientOptions)
 }
 
 export { taken } from './events.js'
