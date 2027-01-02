@@ -125,6 +125,18 @@ describe('bind(api)', () => {
       // @ts-expect-error: a type that is named does not open a path that the document has not
       query<Todo[]>(() => '/api/todo')
       action(async (_: undefined, client) => expectTypeOf(client).toEqualTypeOf(api))
+
+      // A `POST` that reads, with the type of its own answer and not of the `GET`.
+      const title = 'a' as string
+      expectTypeOf(
+        query(() => ({ url: '/api/todos', method: 'POST', body: { title }, cache: true })).current,
+      ).toEqualTypeOf<Todo | undefined>()
+      // @ts-expect-error: a body is required
+      query(() => ({ url: '/api/sign-in', method: 'POST', cache: true }))
+      // @ts-expect-error
+      query(() => ({ url: '/api/todos', method: 'POST', body: { title: 1 }, cache: true }))
+      // @ts-expect-error: no such path
+      query(() => ({ url: '/api/todo', method: 'POST', body: { title }, cache: true }))
     }
   })
 })

@@ -1,3 +1,4 @@
+import type { CacheOptions } from './cache.js'
 import type { ClientOptions, Kept, RawResponse } from './client.js'
 import type { Query } from './fetch.js'
 import type { Known } from './memory.js'
@@ -11,6 +12,7 @@ import type { Known } from './memory.js'
 export type Method = 'get' | 'put' | 'post' | 'delete' | 'patch' | 'head' | 'options' | 'trace'
 
 type Get = 'GET' | 'get'
+type Post = 'POST' | 'post'
 type Other = Exclude<Method | Uppercase<Method>, Get>
 
 /** What the document says of one method of a path. `never` when the path has no such method. */
@@ -223,24 +225,78 @@ export type TypedHead<Paths> = <P extends Url<Paths, 'get' | 'head'>>(
   ...rest: Maybe<Options<Paths, P, HeadOf<Paths, P>>>
 ) => Promise<void>
 
-/** `api.peek`, `api.set` and `api.known`: what is kept for a `GET` has the type of its answer. */
+/** The content types that a body may have. `never` for no body. */
+type Types<B> = B extends { content: infer C } ? keyof C : never
+
+/**
+ * The paths whose `POST` can be a read, as a search is. Not one that takes only a form with files: that
+ * has no text for the answer to be kept by, so it is sent every time.
+ */
+export type SearchesOf<Paths> = {
+  [P in PathsOf<Paths, 'post'>]: [Types<RequestBody<Operation<Paths, P, 'post'>>>] extends [never]
+    ? P
+    : [Types<RequestBody<Operation<Paths, P, 'post'>>>] extends ['multipart/form-data']
+      ? never
+      : P
+}[PathsOf<Paths, 'post'>]
+
+/**
+ * What makes a `POST` a read: its own call asks for the cache. `true` and cache options do, and a
+ * string of `fetch` does not. No other method can be one, so there are no types for it.
+ */
+export interface Reading {
+  method: Post
+  /** `true` or cache options: without them a `POST` is a write. */
+  cache: true | (CacheOptions & { mode?: Exclude<RequestCache, 'no-store'> })
+}
+
+/** The options of a `POST` that reads. Its `update` would not run: that is of a write. */
+type SearchOptions<Paths, P> = Omit<Rest, 'cache'> &
+  Reading &
+  WithParams<ParamsOf<Paths, P, 'post'>> &
+  WithQuery<QueryOf<Paths, P, 'post'>> &
+  WithBody<Paths, P, 'post'>
+
+/** What `peek`, `set` and `known` take: a path with a `GET`, or with a `POST` that can be a read. */
+type KeptUrl<Paths> = Url<Paths, 'get'> | SearchesOf<Paths>
+
+/** The options of `peek`, `set` and `known`. A path that has only the `POST` takes those of the `POST`. */
+type KeptOptions<Paths, P, M> = P extends Elsewhere
+  ? ClientOptions
+  : [M] extends [Post]
+    ? SearchOptions<Paths, P> & { method: M }
+    : P extends PathsOf<Paths, 'get'>
+      ? OptionsOf<Paths, P, 'get'>
+      : SearchOptions<Paths, P>
+
+type KeptData<Paths, P, M> = [M] extends [Post] ? Data<Paths, P, 'post'> : Data<Paths, P, 'get'>
+
+/**
+ * `api.peek`, `api.set` and `api.known`: what is kept for a `GET`, or for a `POST` that reads, has the
+ * type of its answer. One signature for both, where `M` is the method that the options name: a method
+ * with two signatures does not fit a type that asks for one path of it, and its errors are those of
+ * the last one.
+ */
 export interface TypedKept<Paths> {
-  /** What is kept for a call, however old. It never makes a request. */
-  peek<P extends Url<Paths, 'get'>>(
+  /**
+   * What is kept for a call, however old. It never makes a request. For a `POST` that reads:
+   * `api.peek('/search', { method: 'POST', body, cache: true })`.
+   */
+  peek<P extends KeptUrl<Paths>, M extends string = 'GET'>(
     url: P,
-    ...rest: Maybe<Options<Paths, P, 'get'>>
-  ): Promise<Kept<Data<Paths, P, 'get'>> | undefined>
+    ...rest: Maybe<KeptOptions<Paths, P, M>>
+  ): Promise<Kept<KeptData<Paths, P, M>> | undefined>
   /** Writes an answer by hand. False when the call is not one that is cached. */
-  set<P extends Url<Paths, 'get'>>(
+  set<P extends KeptUrl<Paths>, M extends string = 'GET'>(
     url: P,
-    value: Data<Paths, P, 'get'>,
-    ...rest: Maybe<Options<Paths, P, 'get'>>
+    value: KeptData<Paths, P, M>,
+    ...rest: Maybe<KeptOptions<Paths, P, M>>
   ): Promise<boolean>
   /** What the client knows of a call at once, without a read of the store. */
-  known<P extends Url<Paths, 'get'>>(
+  known<P extends KeptUrl<Paths>, M extends string = 'GET'>(
     url: P,
-    ...rest: Maybe<Options<Paths, P, 'get'>>
-  ): Known<Data<Paths, P, 'get'>> | undefined
+    ...rest: Maybe<KeptOptions<Paths, P, M>>
+  ): Known<KeptData<Paths, P, M>> | undefined
 }
 
 /**
@@ -250,3 +306,6 @@ export interface TypedKept<Paths> {
 export type PathSource<Paths, P extends PathsOf<Paths, 'get'>> =
   | ({ url: P } & OptionsOf<Paths, P, 'get'>)
   | ([RequiredKeys<OptionsOf<Paths, P, 'get'>>] extends [never] ? P : never)
+
+/** A `POST` of the document that reads, as the source of a query. */
+export type SearchSource<Paths, P extends SearchesOf<Paths>> = { url: P } & SearchOptions<Paths, P>

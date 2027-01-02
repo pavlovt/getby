@@ -83,6 +83,42 @@ A path that needs no option may be given alone: `query(api, () => '/api/todos')`
 
 The URL, `params` and the `query` are checked as in a call. A name that is not an option, such as `qurey`, is not caught in a source: TypeScript does not look for that in what a function returns.
 
+## A POST that reads
+
+A search that is sent as a `POST` is [a read when its call asks for the cache](cache.md#a-post-that-reads). A query, `peek`, `set` and `known` take such a `POST` of the document too, with its `method`, its `body` and its `cache`:
+
+```ts
+import { createClient } from 'getby.js'
+import { query } from 'getby.js/svelte'
+
+// As openapi-typescript writes it.
+interface paths {
+  '/api/todos/search': {
+    post: {
+      parameters: { query?: { page?: number }; path?: never }
+      requestBody: { content: { 'application/json': { text: string } } }
+      responses: { 200: { content: { 'application/json': { id: number; title: string }[] } } }
+    }
+  }
+}
+
+const api = createClient<paths>()
+const search = { method: 'POST', body: { text: 'milk' }, cache: true } as const
+
+const found = query(api, () => ({ url: '/api/todos/search', ...search }))
+// found.current is { id, title }[] | undefined
+
+const kept = await api.peek('/api/todos/search', search)
+await api.set('/api/todos/search', [{ id: 7, title: 'Buy milk' }], search)
+
+// @ts-expect-error: the document requires a body
+await api.peek('/api/todos/search', { method: 'POST', cache: true })
+```
+
+`cache` is `true` or cache options. Without it the `POST` is a write, and it does not compile here. A `POST` that takes only a form with files is not taken either, because such a call is not cached.
+
+When a path has a `GET` too, a source whose `POST` lacks the body it needs is not caught: it passes as the `GET`. The answer of that query is `unknown`. `peek`, `set` and `known` catch it.
+
 ## The paths in one place
 
 `getby paths` writes the paths of the document as one object, a level for each segment, to keep in the configuration of an app:

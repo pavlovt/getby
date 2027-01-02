@@ -57,6 +57,60 @@ interface Edge {
   }
 }
 
+interface Hit {
+  id: number
+  text: string
+}
+
+/** With searches that are sent as a `POST`. */
+interface Searches {
+  '/search': {
+    get?: never
+    post: {
+      parameters: { query?: { page?: number }; path?: never }
+      requestBody: { content: { 'application/json': { text: string; tags?: string[] } } }
+      responses: {
+        200: { content: { 'application/json': Hit[] } }
+        400: { content: { 'text/plain': string } }
+      }
+    }
+  }
+  '/teams/{team}/search': {
+    post: {
+      parameters: { query: { lang: 'en' | 'bg' }; path: { team: number } }
+      requestBody?: { content: { 'application/json': { text: string } } }
+      responses: { 200: { content: { 'application/json': { total: number } } } }
+    }
+  }
+  /** A list and a write, as most paths with both are. */
+  '/notes': {
+    get: {
+      parameters: { query?: never; path?: never }
+      requestBody?: never
+      responses: { 200: { content: { 'application/json': string[] } } }
+    }
+    post: {
+      parameters: { query?: never; path?: never }
+      requestBody: { content: { 'application/json': { title: string } } }
+      responses: { 201: { content: { 'application/json': { id: number } } } }
+    }
+  }
+  '/count': {
+    post: {
+      parameters: { query?: never; path?: never }
+      requestBody?: never
+      responses: { 200: { content: { 'application/json': number } } }
+    }
+  }
+  '/scan': {
+    post: {
+      parameters: { query?: never; path?: never }
+      requestBody: { content: { 'multipart/form-data': { file: string } } }
+      responses: { 200: { content: { 'application/json': Hit[] } } }
+    }
+  }
+}
+
 /** A client of `Paths` whose requests are answered by `answer`, and the requests it made. */
 function client<Paths extends {}>(answer: (request: Request) => unknown = () => null) {
   const seen: Request[] = []
@@ -421,6 +475,215 @@ describe('a client that knows its API', () => {
       const plain = createClient()
       expectTypeOf(await plain.get<Todo>('/anything/{id}', { params: { id: 1 } })).toEqualTypeOf<Todo>()
       expectTypeOf(query<Todo>(plain, () => '/anything').current).toEqualTypeOf<Todo | undefined>()
+    }
+  })
+})
+
+describe('a `POST` that reads, of a client that knows its API', () => {
+  const { api } = client<Searches>()
+
+  it('is one answer for a call, a query, `peek`, `known` and `set`', async () => {
+    const { api, urls } = client<Searches>(() => [{ id: 1, text: 'one' }])
+    const call = { method: 'POST', body: { text: 'o' }, cache: true } as const
+    expect(await api.peek('/search', call)).toBeUndefined()
+    const found = query(api, () => ({ url: '/search', ...call }))
+    expect(await found.load()).toEqual([{ id: 1, text: 'one' }])
+    expect((await api.peek('/search', call))?.data[0]?.id).toBe(1)
+    expect(api.known('/search', { ...call, method: 'post' })?.data[0]?.text).toBe('one')
+    // Another body is another answer.
+    const other = { ...call, body: { text: 'x' } }
+    expect(api.known('/search', other)).toBeUndefined()
+    expect(await api.set('/search', [], other)).toBe(true)
+    expect((await api.peek('/search', { ...other, method: 'post' }))?.data).toEqual([])
+    expect(await api.post('/search', { text: 'x' }, { cache: true })).toEqual([])
+    expect(urls()).toEqual(['POST /search'])
+  })
+
+  // What the types leave out is what is not kept.
+  it('is not one without cache options, with a form that has a file, or of another method', async () => {
+    const plain = createClient({ baseURL: 'http://test', cache: { shared: false, staleTime: 60_000 } })
+    const body = { text: 'o' }
+    expect(await plain.set('/search', [], { method: 'POST', body })).toBe(false)
+    expect(await plain.set('/search', [], { method: 'POST', body, cache: 'reload' })).toBe(false)
+    expect(await plain.set('/search', [], { method: 'POST', body, cache: { mode: 'no-store' } })).toBe(false)
+    expect(await plain.set('/scan', [], { method: 'POST', body: { file: new Blob([]) }, cache: true })).toBe(
+      false,
+    )
+    expect(await plain.set('/search', [], { method: 'PUT', body, cache: true })).toBe(false)
+    expect(await plain.set('/count', 1, { method: 'POST', cache: true })).toBe(true)
+  })
+
+  it('has the type of its answer in `peek`, `set` and `known`', () => {
+    ;async () => {
+      const call = { method: 'POST', body: { text: 'a' }, cache: { staleTime: 5 } } as const
+      expectTypeOf(await api.peek('/search', call)).toEqualTypeOf<
+        { data: Hit[]; stale: boolean; storedAt: number } | undefined
+      >()
+      expectTypeOf(api.known('/search', call)?.data).toEqualTypeOf<Hit[] | undefined>()
+      await api.set('/search', [{ id: 1, text: 'a' }], { ...call, query: { page: 2 } })
+      expectTypeOf(
+        api.known('/teams/{team}/search', {
+          method: 'post',
+          params: { team: 1 },
+          query: { lang: 'bg' },
+          cache: true,
+        })?.data,
+      ).toEqualTypeOf<{ total: number } | undefined>()
+      expectTypeOf(api.known('/count', { method: 'POST', cache: true })?.data).toEqualTypeOf<
+        number | undefined
+      >()
+      // One path with both: the method says which.
+      expectTypeOf(api.known('/notes')?.data).toEqualTypeOf<string[] | undefined>()
+      expectTypeOf(
+        api.known('/notes', { method: 'POST', body: { title: 't' }, cache: true })?.data,
+      ).toEqualTypeOf<{ id: number } | undefined>()
+      // Another API is taken as it is, as before.
+      expectTypeOf(
+        api.known('https://other.example.com/x', { method: 'POST', body: { any: 1 }, cache: true })?.data,
+      ).toEqualTypeOf<unknown>()
+      // A method that is any string is not known to be a `POST`: as before.
+      const loose = { method: 'GET', cache: true }
+      expectTypeOf(api.known('/notes', loose)?.data).toEqualTypeOf<string[] | undefined>()
+      // They fit a type that asks for one path of them, and a function that hands its arguments on.
+      const one: {
+        peek(url: '/notes'): Promise<{ data: string[] } | undefined>
+        known(url: '/count', options: { method: 'POST'; cache: true }): { data: number } | undefined
+      } = api
+      void one
+      void ((...call: Parameters<typeof api.peek>) => api.peek(...call))
+    }
+  })
+
+  it('is checked in `peek`, `set` and `known`', () => {
+    ;async () => {
+      // @ts-expect-error: a body is required
+      await api.peek('/search', { method: 'POST', cache: true })
+      // @ts-expect-error
+      await api.peek('/search', { method: 'POST', body: { txet: 'a' }, cache: true })
+      // @ts-expect-error
+      api.known('/search', { method: 'POST', body: { text: 1 }, cache: true })
+      // @ts-expect-error: a body is required, also where the path has a `GET`
+      api.known('/notes', { method: 'POST', cache: true })
+      // @ts-expect-error
+      await api.set('/search', [], { method: 'POST', cache: true })
+      // @ts-expect-error: the value is the answer's
+      await api.set('/search', [{ id: 'one' }], { method: 'POST', body: { text: 'a' }, cache: true })
+      // @ts-expect-error: the value is the `POST`'s, not the `GET`'s
+      await api.set('/notes', ['a'], { method: 'POST', body: { title: 't' }, cache: true })
+      // @ts-expect-error: no such path
+      await api.peek('/serach', { method: 'POST', body: { text: 'a' }, cache: true })
+      // @ts-expect-error: a `GET` has to be one
+      await api.peek('/search')
+      // @ts-expect-error: without `cache` it is a write
+      await api.peek('/search', { method: 'POST', body: { text: 'a' } })
+      // @ts-expect-error: and with a string of `fetch` too
+      await api.peek('/search', { method: 'POST', body: { text: 'a' }, cache: 'reload' })
+      // @ts-expect-error
+      await api.peek('/search', { method: 'POST', body: { text: 'a' }, cache: { mode: 'no-store' } })
+      // @ts-expect-error: no other method reads
+      await api.peek('/search', { method: 'PUT', body: { text: 'a' }, cache: true })
+      // @ts-expect-error: a form with a file is not kept
+      await api.peek('/scan', { method: 'POST', body: new FormData(), cache: true })
+      // @ts-expect-error: it needs `params`
+      api.known('/teams/{team}/search', { method: 'POST', query: { lang: 'en' }, cache: true })
+      // @ts-expect-error: and its query
+      api.known('/teams/{team}/search', { method: 'POST', params: { team: 1 }, cache: true })
+    }
+  })
+
+  it('has the type of its answer in a query', () => {
+    ;() => {
+      const text = 'a' as string
+      const found = query(api, () => ({ url: '/search', method: 'POST', body: { text }, cache: true }))
+      expectTypeOf(found).toEqualTypeOf<Query<Hit[]>>()
+      expectTypeOf(
+        query(
+          api,
+          () =>
+            (text && {
+              url: '/search',
+              method: 'POST',
+              body: { text, tags: ['a'] },
+              query: { page: 1 },
+              cache: { staleTime: 5, tags: ['hits'] },
+            }) ||
+            null,
+          { initial: [], keepPrevious: true },
+        ).current,
+      ).toEqualTypeOf<Hit[]>()
+      expectTypeOf(
+        query(api, () => ({ url: '/search', method: 'post', body: { text }, cache: true }), {
+          select: (hits) => hits.length,
+        }).current,
+      ).toEqualTypeOf<number | undefined>()
+      expectTypeOf(query(api, () => ({ url: '/count', method: 'POST', cache: true })).current).toEqualTypeOf<
+        number | undefined
+      >()
+      // One path with both: the method says which.
+      expectTypeOf(query(api, () => '/notes').current).toEqualTypeOf<string[] | undefined>()
+      expectTypeOf(query(api, () => ({ url: '/notes', cache: true })).current).toEqualTypeOf<
+        string[] | undefined
+      >()
+      const made = query(api, () => ({ url: '/notes', method: 'POST', body: { title: text }, cache: true }))
+      expectTypeOf(made.current).toEqualTypeOf<{ id: number } | undefined>()
+      // One or the other.
+      expectTypeOf(
+        query(api, () => (text ? { url: '/search', method: 'POST', body: { text }, cache: true } : '/notes'))
+          .current,
+      ).toEqualTypeOf<Hit[] | string[] | undefined>()
+      // A document that has no `POST` at all.
+      const reads = client<Pick<Edge, '/a/{a}/b/{b}'> & { '/me': paths['/api/me'] }>().api
+      expectTypeOf(query(reads, () => '/me').current).toEqualTypeOf<{ name: string } | undefined>()
+    }
+  })
+
+  it('is checked in a query', () => {
+    ;() => {
+      // @ts-expect-error: a body is required
+      query(api, () => ({ url: '/search', method: 'POST', cache: true }))
+      // @ts-expect-error
+      query(api, () => ({ url: '/search', method: 'POST', body: { text: 1 }, cache: true }))
+      // @ts-expect-error: no such path
+      query(api, () => ({ url: '/serach', method: 'POST', body: { text: 'a' }, cache: true }))
+      // @ts-expect-error: without `cache` it is a write
+      query(api, () => ({ url: '/search', method: 'POST', body: { text: 'a' } }))
+      // @ts-expect-error
+      query(api, () => ({ url: '/scan', method: 'POST', body: new FormData(), cache: true }))
+      // @ts-expect-error: a URL alone is a `GET`
+      query(api, () => '/search')
+      const call = { url: '/search', method: 'POST', body: { text: 'a' }, cache: true } as const
+      // @ts-expect-error: what is shown first has the type of the answer
+      query(api, () => call, { initial: {} })
+      // @ts-expect-error
+      query(api, () => ({ url: '/notes', method: 'POST', body: { title: 1 }, cache: true }))
+      // Names that do not belong in the `GET` are not searched for: it passes as one, without its type.
+      const lacking = query(api, () => ({ url: '/notes', method: 'POST', cache: true }))
+      expectTypeOf(lacking.current).toEqualTypeOf<unknown>()
+    }
+  })
+
+  it('has its types in the hook of React', () => {
+    ;() => {
+      const text = 'a' as string
+      const found = useQuery(api, { url: '/search', method: 'POST', body: { text }, cache: true })
+      expectTypeOf(found).toEqualTypeOf<Query<Hit[]>>()
+      expectTypeOf(
+        useQuery(
+          api,
+          { url: '/search', method: 'POST', body: { text }, cache: { staleTime: 5 } },
+          { select: (hits) => hits.length, initial: 0 },
+        ).current,
+      ).toEqualTypeOf<number>()
+      expectTypeOf(
+        useQuery(api, text === '' ? null : { url: '/search', method: 'POST', body: { text }, cache: true })
+          .current,
+      ).toEqualTypeOf<Hit[] | undefined>()
+      // @ts-expect-error: a body is required
+      useQuery(api, { url: '/search', method: 'POST', cache: true })
+      // @ts-expect-error
+      useQuery(api, { url: '/search', method: 'POST', body: { text: 1 }, cache: true })
+      // @ts-expect-error: no such path
+      useQuery(api, { url: '/serach', method: 'POST', body: { text }, cache: true })
     }
   })
 })
