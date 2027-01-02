@@ -423,6 +423,80 @@ export function pagesContract(
       stop()
     })
 
+    // G-1: the load ended with the pages as it had collected them, before what was written since.
+    it('keeps a page that is written while the rest of the list is on its way', async () => {
+      const { api, asked, pages, server } = make()
+      const list = pages(() => search('a'), CURSOR)
+      const stop = watch(() => void list.current)
+      await shows(list, ['a1.0'])
+      await list.more()
+      await list.more()
+      const { url, ...call } = search('a', 2)
+      // At each step of the last answer, too: how many there are until the list has it is not said.
+      for (let steps = 0; steps < 50; steps++) {
+        asked.length = 0
+        const open: (() => void)[] = []
+        const next = () => {
+          server.gate = new Promise((done) => open.push(done))
+        }
+        next()
+        const loaded = list.refetch()
+        for (const page of [1, 2, 3]) {
+          await vi.waitFor(() => expect(asked.length).toBe(page), { interval: 1 })
+          if (page === 3 && !steps) {
+            await api.set(url, { items: ['written'], next: 3 }, call)
+            await shows(list, ['a1.0', 'written', 'a3.0'])
+          }
+          if (page < 3) next()
+          if (page < 3 || steps < 25) open[page - 1]!()
+        }
+        // The answer comes first by some steps, or the write does.
+        const wait = async (count: number) => {
+          for (let step = 0; step < count; step++) await Promise.resolve()
+        }
+        if (steps < 25) await wait(steps)
+        const written = steps && api.set(url, { items: ['written'], next: 3 }, call)
+        if (steps >= 25) {
+          await wait(steps - 25)
+          open[2]!()
+        }
+        await written
+        await loaded
+        await settle()
+        expect([steps, items(list)]).toEqual([steps, ['a1.0', 'written', 'a3.0']])
+      }
+      stop()
+    })
+
+    it('shows the answer of the server for a page that was written before a drop', async () => {
+      const { api, asked, pages, server, version } = make()
+      const list = pages(() => search('a'), CURSOR)
+      const stop = watch(() => void list.current)
+      await shows(list, ['a1.0'])
+      await list.more()
+      asked.length = 0
+      const open: (() => void)[] = []
+      const next = () => {
+        server.gate = new Promise((done) => open.push(done))
+      }
+      next()
+      const loaded = list.refetch()
+      await vi.waitFor(() => expect(asked).toEqual([1]), { interval: 1 })
+      next()
+      open[0]!()
+      await vi.waitFor(() => expect(asked).toEqual([1, 2]), { interval: 1 })
+      const { url, ...call } = search('a', 1)
+      await api.set(url, { items: ['written'], next: 2 }, call)
+      version[1] = 1
+      const dropped = api.invalidate({ tags: ['page:1'] })
+      server.gate = undefined
+      open[1]!()
+      await dropped
+      await loaded
+      await shows(list, ['a1.1', 'a2.0'])
+      stop()
+    })
+
     it('reads to the end with `all`, one list for each key of `keyed`, each with its own answer', async () => {
       const { pages, asked } = make()
       const found = (keyed as Keyed)((word) => pages(() => search(word), { ...CURSOR, all: true }))

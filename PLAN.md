@@ -2330,7 +2330,7 @@ Built on 2026-12-29 by Fable, as the user asked for every step; 0.27.0.
 - **`scripts/check-samples.mjs`** writes the `api.ts` of an app beside the samples, so that a rune file that
   imports `./api.ts` is checked, and counts `const { query } = …` as a declaration.
 
-## Open bugs after the ports (2027-01-01, not started)
+## Open bugs after the ports (2027-01-01)
 
 To be fixed later, as the user decided. The bugs were found by the ports of Umami (`U-n`), Chartbrew (`C-n`) and Docmost (`D-n`) to
 re-runes and torioki, and by the work after them (`G-n`, named here). Each was checked against the code of

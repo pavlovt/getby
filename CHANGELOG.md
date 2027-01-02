@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33.0
+
+- **Fixed:** `api.set` for a page of a bound `pages` is no longer lost when the list is loading again and that page has been answered. The list ended with the answer from before the write.
+
 ## 0.32.0
 
 - **Breaking:** torioki is now called getby, and its package is `getby.js`. The names that it exports, the command, the option of Nuxt and the header of `writeId` changed with it: `ToriokiError` is `GetbyError`, `ToriokiProvider` is `GetbyProvider`, `createTorioki` is `createGetby`, `provideTorioki` is `provideGetby`, `torioki paths` is `getby paths`, `x-torioki-write` is `x-getby-write`. What is stored has the new name too, so caches and cookies start empty. **What to do:** see [Coming from torioki](docs/coming-from.md#from-torioki). The entries below this version have the old name.

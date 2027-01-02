@@ -111,6 +111,13 @@ const ready = (call: ResourceCall): QueryCall => (typeof call === 'string' ? { u
 /** A call as text, as re-runes tells calls apart: by what JSON has of it, in any order. */
 const nameOf = (call: ResourceCall) => identityOf(JSON.parse(JSON.stringify(ready(call))))
 
+/** A page that a load has collected, and what was written by hand for it since. */
+interface Collected {
+  name: string
+  is: unknown
+  written?: { is: unknown } | undefined
+}
+
 /** The calls of the pages of a list: the first, and for each page after it what `next` gave. */
 function callsOf(list: readonly unknown[], first: ResourceCall, next: NonNullable<Options['next']>) {
   const calls = [first]
@@ -183,6 +190,11 @@ export function createResource<Bound extends (source: () => any, options: any) =
        * unless it was written by hand. That one is newer than the answer that is on its way.
        */
       const asking = new Map<string, Set<{ newest?: Entry }>>()
+      /**
+       * The pages that the last load of a list has by now, and what was written by hand for one of them
+       * since: re-runes ends the load with what it has collected.
+       */
+      let load: { signal: AbortSignal; pages: Collected[] } | undefined
       let seen = api.drops()
       /** Up to where the events of the client were heard, for when nothing listens. */
       let heard = changesOf(api).count
@@ -317,14 +329,21 @@ export function createResource<Bound extends (source: () => any, options: any) =
        * answer it would be a list of that page alone, and to make the list old would have two lists of
        * the same calls ask each other for ever.
        */
-      const turn = (of: ResourceCall, value: unknown, after: NonNullable<Options['next']>) => {
+      const turn = (
+        of: ResourceCall,
+        value: unknown,
+        after: NonNullable<Options['next']>,
+        /** With it, only in the place of this answer. */
+        instead?: { is: unknown },
+      ) => {
         const page = JSON.stringify(of)
         // Which of the calls begins a list is not known: `update` does nothing for one that does not.
         for (const { call: first } of [...places.values()]) {
           put.update(
             (list: unknown[]) => {
               const at = callsOf(list, first, after).findIndex((call) => JSON.stringify(call) === page)
-              return at < 0 ? list : list.map((one, index) => (index === at ? value : one))
+              if (at < 0 || (instead && list[at] !== instead.is)) return list
+              return list.map((one, index) => (index === at ? value : one))
             },
             { for: first as never },
           )
@@ -358,7 +377,15 @@ export function createResource<Bound extends (source: () => any, options: any) =
             if (places.get(name)?.key !== key) return
             // It is newer than the drops before it.
             if (holds && holds.drops === before) holds.drops = 0
-            if (next) return turn(call, value, next)
+            if (next) {
+              turn(call, value, next)
+              const page = load?.pages.find((one) => one.name === name)
+              if (!page) return
+              page.written = { is: value }
+              // The load may have ended, and its list not be kept yet.
+              setTimeout(() => {})
+              return
+            }
             const now = followed ? showing() : undefined
             // The one that is shown is as fresh as an answer now. Another one is changed only where it
             // is still kept: to store it would push out one that was read since, or bring back one
@@ -437,7 +464,12 @@ export function createResource<Bound extends (source: () => any, options: any) =
           place.at = Date.now()
           // Not one that re-runes has given up, nor one that a drop came after.
           if (holds && !signal.aborted && holds.drops === before) holds.drops = 0
-          return own.newest ? await api.read(own.newest, ready(call)).catch(() => answer) : answer
+          const is = own.newest ? await api.read(own.newest, ready(call)).catch(() => answer) : answer
+          if (next) {
+            if (load?.signal !== signal) load = { signal, pages: [] }
+            load.pages.push({ name: JSON.stringify(call), is })
+          }
+          return is
         } finally {
           signal.removeEventListener('abort', abort)
           if (key !== undefined) {
@@ -531,7 +563,24 @@ export function createResource<Bound extends (source: () => any, options: any) =
         },
       }
 
-      made = bindResource(client)(source, options)
+      // re-runes asks for the next page with the list that it collects, before that is kept: what was
+      // written since goes into it there.
+      const collected: Options['next'] = (last, first, list) => {
+        const pages = load?.pages ?? []
+        if (
+          pages.some((one) => one.written) &&
+          pages.length === list.length &&
+          pages.every((one, at) => one.is === list[at])
+        ) {
+          for (const [at, page] of pages.entries()) {
+            if (!page.written) continue
+            ;(list as unknown[])[at] = page.is = page.written.is
+            page.written = undefined
+          }
+        }
+        return next!(list.at(-1) ?? last, first, list)
+      }
+      made = bindResource(client)(source, next ? { ...options, next: collected } : options)
       put = { set: made.set.bind(made), update: made.update.bind(made) }
       const refetch = made.refetch.bind(made)
       const invalidate = made.invalidate.bind(made)
