@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.34.0
 
 - **Changed:** what `api.set` writes over a kept answer is given only to a request with the same values of the headers that the `Vary` of that answer named, as the answer itself was. It was given for every value, so a value written for one visitor could reach another.
 - **Changed:** a drop that the store fails sends its `invalidate` event all the same. The client forgets what it remembers and the queries ask again. `api.invalidate` still rejects.
