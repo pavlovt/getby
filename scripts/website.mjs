@@ -217,7 +217,58 @@ ${render(markdown, name)}${turns}
   )
 }
 
+// What people ask before they choose, answered from the guides. Backticks mark code. The same text goes into
+// the page and into its Schema.org FAQPage data, so the two cannot differ.
+const FAQ = [
+  {
+    q: 'How is getby different from TanStack Query?',
+    a: 'There are no query keys: the method and the URL are the key. There is no `useMutation`: call `api.post`, and the queries at that path load again. There is no provider in the browser: the client is a value that you import. TanStack Query has infinite queries and devtools; getby has no devtools, so if you need them, stay with it.',
+    more: ['Coming from TanStack Query', 'docs/coming-from/#from-tanstack-query'],
+  },
+  {
+    q: 'How is getby different from axios and ofetch?',
+    a: "A call gives the parsed body, so `await api('/users')` is what `(await axios.get('/users')).data` is, and a status outside 200 to 299 throws. Unlike ofetch, nothing is retried unless you set `retry`. And there is a cache inside: identical calls that run together share one request.",
+    more: ['Coming from ofetch or axios', 'docs/coming-from/#from-ofetch'],
+  },
+  {
+    q: 'What happened to torioki?',
+    a: 'getby is torioki under a new name. Version 0.32.0 is the first one called getby, and torioki gets no more versions. Install `getby.js` and import from `getby.js` instead.',
+    more: ['What to change in an app', 'docs/coming-from/#from-torioki'],
+  },
+  {
+    q: 'Is getby ready for production?',
+    a: 'getby is new, before 1.0, and has had little use outside its own tests. It has no dependencies and is MIT licensed.',
+    more: ['Limits', 'docs/limits/'],
+  },
+]
+
+function faq() {
+  const html = (text) =>
+    text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+  const plain = (text) => text.replaceAll('`', '')
+  const data = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ.map(({ q, a }) => ({
+      '@type': 'Question',
+      name: plain(q),
+      acceptedAnswer: { '@type': 'Answer', text: plain(a) },
+    })),
+  }
+  return {
+    section: `  <h2 id="questions">Questions</h2>\n${FAQ.map(
+      ({ q, a, more }) =>
+        `  <h3>${html(q)}</h3>\n  <p>${html(a)} See <a href="${more[1]}">${html(more[0])}</a>.</p>`,
+    ).join('\n')}`,
+    data: `<script type="application/ld+json">${JSON.stringify(data).replaceAll('<', '\\u003c')}</script>`,
+  }
+}
+
 function landing() {
+  const questions = faq()
   const sample = (page, file) => {
     const found = new RegExp(
       `^\`\`\`(\\w+) (file=${file.replaceAll('.', '\\.')})\\n([\\s\\S]*?)^\`\`\``,
@@ -271,7 +322,9 @@ ${sample('svelte', 'todos.svelte.ts')}${sample('svelte', 'Todos.svelte')}
     <li><strong><a href="docs/hino/">Works with Hino</a>, <a href="docs/openapi/">OpenAPI clients</a> and <a href="docs/re-runes/">re-runes:</a></strong> <code>api.fetch</code> fits any library that takes a <code>fetch</code>.</li>
   </ul>
   <p>getby is new. Read its <a href="docs/limits/">limits</a> before you rely on it.</p>
-</main>`,
+${questions.section}
+</main>
+${questions.data}`,
     'projects/getby/',
   )
 }
