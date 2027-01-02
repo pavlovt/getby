@@ -84,7 +84,7 @@ There are no retries unless you set them:
 const api = createClient({ retry: 2 }) // up to two more attempts
 ```
 
-A call is made again after a network error, a time limit, or a status of 408, 425, 429, 500, 502, 503 or 504. Only `GET`, `HEAD`, `PUT`, `DELETE` and `OPTIONS` are, because a `POST` sent twice may do its work twice (see [idempotency keys](#posts-that-may-be-sent-twice)). A body that can be read only once, such as a stream, is not sent again.
+A call is made again after a network error, a time limit, or a status of 408, 425, 429, 500, 502, 503 or 504. Only `GET`, `HEAD`, `PUT`, `DELETE` and `OPTIONS` are, because a `POST` sent twice may do its work twice (see [idempotency keys](#posts-that-may-be-sent-twice)). A `POST` whose call asks for the cache, such as a search with `cache: true`, says that it reads and is made again as a `GET` is, unless you name `methods`. A body that can be read only once, such as a stream, is not sent again.
 
 The wait is one second, then two, then four, up to 30 seconds. Each time it is between half of that and the whole, by chance, so that clients that failed together do not all try again at the same moment. A `delay` of your own is taken as it is. All of it can be changed:
 

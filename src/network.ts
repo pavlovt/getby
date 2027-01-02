@@ -48,6 +48,8 @@ export interface NetworkOptions {
   retry?: Retry
   /** False when the body can be read only once, as a stream. */
   replayable?: boolean
+  /** It reads, whatever its method: it is sent again as a `GET` is. */
+  reads?: boolean
   /** Fields that are not of `RequestInit`, such as Node's `dispatcher`, given to `fetch` as they are. */
   extras?: Record<string, unknown>
 }
@@ -264,7 +266,7 @@ async function once(
  * as with `fetch`.
  */
 export async function send(request: Request, options: NetworkOptions = {}): Promise<Response> {
-  const { fetch: fetcher, timeout, retry = 0, replayable = true } = options
+  const { fetch: fetcher, timeout, retry = 0, replayable = true, reads = false } = options
   checkTimeout(timeout)
   checkRetry(retry)
   const {
@@ -277,9 +279,11 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     onRetry,
   } = typeof retry === 'number' ? ({ attempts: retry } as RetryOptions) : retry
   const method = request.method.toUpperCase()
+  const read = reads && methods === METHODS
   const keyed = idempotencyKey && attempts > 0 && (method === 'POST' || method === 'PATCH')
   const again =
-    (keyed || methods.some((one) => one.toUpperCase() === method)) && (replayable || request.body === null)
+    (keyed || read || methods.some((one) => one.toUpperCase() === method)) &&
+    (replayable || request.body === null)
   const tries = again ? attempts : 0
   // Set once, before the request is copied for the attempts, so that they all have the same.
   if (keyed && again && !request.headers.has('idempotency-key')) {

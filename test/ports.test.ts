@@ -247,3 +247,24 @@ describe("an empty body with `responseType: 'json'` (C-19)", () => {
     expect(onError).toHaveBeenCalledOnce()
   })
 })
+
+describe('`retry` of a `POST` that reads (D-26)', () => {
+  const busy = (_: Request, n: number) => (n < 3 ? new Response(null, { status: 503 }) : Response.json({ n }))
+  const retry = { attempts: 2, delay: 0 }
+
+  it('sends one that asks for the cache again, as a `GET`', async () => {
+    const { api, asked } = site({ retry }, busy)
+    expect(await api.post('/search', { text: 'x' }, { cache: true })).toEqual({ n: 3 })
+    expect(asked).toHaveLength(3)
+  })
+
+  it('never does so for a write, nor where `methods` says which', async () => {
+    const write = site({ retry }, busy)
+    await expect(write.api.post('/todos', {})).rejects.toMatchObject({ status: 503 })
+    await expect(write.api.post('/todos', {}, { cache: 'no-store' })).rejects.toMatchObject({ status: 503 })
+    expect(write.asked).toHaveLength(2)
+    const named = site({ retry: { ...retry, methods: ['GET'] } }, busy)
+    await expect(named.api.post('/search', {}, { cache: true })).rejects.toMatchObject({ status: 503 })
+    expect(named.asked).toHaveLength(1)
+  })
+})

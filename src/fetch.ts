@@ -959,12 +959,17 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     return resolve(layers, mode ? { ...init, cache: mode } : init, from)
   }
 
+  /** Whether a `POST` says by its cache options that it reads, as a search does. */
+  const readsBy = (method: string, { cache }: Resolved) =>
+    method.toUpperCase() === 'POST' && cache.explicit && cache.mode !== 'no-store'
+
   const network = (request: Request, resolved: Resolved, body: Body) =>
     send(request, {
       fetch: resolved.options.fetch,
       timeout: resolved.options.timeout,
       retry: resolved.options.retry,
       replayable: body.replayable,
+      reads: readsBy(request.method, resolved),
       extras: extrasOf(resolved.options),
     })
 
@@ -1210,8 +1215,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     if (isRead(method)) return false
     // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
     // `invalidates` names. One that asked for no store asked for no cache.
-    const reads = method === 'POST' && resolved.cache.explicit && resolved.cache.mode !== 'no-store'
-    return resolved.options.invalidates ?? (reads ? false : 'auto')
+    return resolved.options.invalidates ?? (readsBy(method, resolved) ? false : 'auto')
   }
 
   /**

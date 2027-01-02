@@ -6,6 +6,7 @@
 - **Changed:** a `DELETE` forgets its own path and no longer has it asked for again by who shows it, which gave a `404`. The lists above are asked for as before. For an address that goes on existing, such as `/cart`, name it: `api.delete('/cart', { invalidates: ['/cart'] })`.
 - **Changed:** with `responseType: 'json'`, of the client or of the call, an empty 200 to a `GET` is a failure of the kind `parse`. It was `undefined`, so an answer that was cut off looked like one. A write, a 204, a 205 and a `HEAD` give `undefined` as before, and so does every call without the option.
 - **Changed:** with `keepPrevious`, when the next address fails, the answer of the address before goes: `current` is `initial` beside the `error`. It stayed, and looked like an answer of the address that failed.
+- **Changed:** `retry` works for a `POST` whose call asks for the cache (`cache: true`, or cache options), as for a `GET`: it says that it reads. Name `methods` in `retry` to decide it yourself.
 - **Fixed:** a query whose answer is kept and within its `staleTime` no longer says `loading` for a moment when it is shown again. It says so when it asks.
 - **Fixed:** a function as `baseURL` is refused by `requestClient`, `eventClient`, `provideGetby` and `<GetbyProvider>` too, with the message of `createClient`. Its source text became a part of the path.
 - **Fixed:** `api.set` for a page of a bound `pages` is no longer lost when the list is loading again and that page has been answered. The list ended with the answer from before the write.
