@@ -4,8 +4,10 @@ import {
   type ClientOptions,
   createClient,
   type GetbyError,
+  memoryStore,
   readEvents,
   type ServerEvent,
+  type Store,
 } from '../src/index.js'
 import type { Fetch } from '../src/network.js'
 import type {
@@ -409,6 +411,52 @@ export function contract(name: string, make: () => Entry): void {
       await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 3 }))
       expect(view.last.loading).toBe(false)
       view.unmount()
+    })
+
+    it('says that it loads only when it asks: not of an answer that is kept and fresh', async () => {
+      const { api, gets, hold } = setup()
+      const options = { staleTime: 60_000 }
+      const first = make().mount<Row>(api, () => '/todos', options)
+      await idle(first)
+      first.unmount()
+      const again = make().mount<Row>(api, () => '/todos', options)
+      await tick()
+      await tick()
+      expect(again.seen.filter((seen) => seen.loading || !seen.current)).toEqual([])
+      again.unmount()
+      // Dropped while nobody read: it is asked for, and says so.
+      await api.invalidate('/todos')
+      const open = hold()
+      const third = make().mount<Row>(api, () => '/todos', options)
+      await vi.waitFor(() => expect(gets()).toBe(2))
+      expect(third.last.loading).toBe(true)
+      open()
+      expect((await idle(third)).current?.n).toBe(2)
+      third.unmount()
+    })
+
+    it('says that it loads when the store has lost what the page still knows', async () => {
+      let kept = memoryStore()
+      const store: Store = {
+        get: (...given) => kept.get(...given),
+        set: (...given) => kept.set(...given),
+        delete: (...given) => kept.delete(...given),
+        deleteTags: (...given) => kept.deleteTags(...given),
+        claim: (...given) => kept.claim(...given),
+      }
+      const { api, gets, hold } = setup({ cache: { shared: false, store } })
+      const options = { staleTime: 60_000 }
+      const first = make().mount<Row>(api, () => '/todos', options)
+      await idle(first)
+      first.unmount()
+      kept = memoryStore()
+      const open = hold()
+      const again = make().mount<Row>(api, () => '/todos', options)
+      await vi.waitFor(() => expect(gets()).toBe(2))
+      expect(again.last).toMatchObject({ current: { n: 1 }, loading: true })
+      open()
+      expect((await idle(again)).current?.n).toBe(2)
+      again.unmount()
     })
 
     it('does not ask for what was deleted, and asks for the list above', async () => {

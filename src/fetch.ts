@@ -311,6 +311,11 @@ export interface Fetcher {
    */
   lifetime(init?: FetchOptions): number
   /**
+   * For how long an answer with these headers is fresh for a call, in milliseconds from when it was
+   * stored. 0 for a call that asks the server whatever is kept.
+   */
+  freshFor(headers: Entry['headers'], init?: FetchOptions): number
+  /**
    * The `scope` of a call as it is now, at once: nothing when it has none. False when it cannot be
    * known at once: the `scope` is a function that takes the request, gives a promise or throws.
    * No hook runs.
@@ -1874,6 +1879,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     lifetime(init) {
       const { staleTime, gcTime } = resolve(layers, init).cache.options
       return ttlOf(staleTime, gcTime)
+    },
+
+    freshFor(headers, init) {
+      const { mode, options } = resolve(layers, init).cache
+      const reads = mode === undefined || mode === 'default' || mode === 'force-cache'
+      return reads ? freshTime({ headers }, options, family.shared || options.shared === true) : 0
     },
 
     scopeNow(init) {

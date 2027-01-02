@@ -104,7 +104,7 @@ export interface Query<T = unknown, C = T | undefined> {
   readonly current: C
   /** A request runs or is about to. */
   readonly loading: boolean
-  /** What the last request threw. The data stays. */
+  /** What the last request threw. The data of this source stays. */
   readonly error: unknown
   /**
    * What is shown is known to be old: kept longer than its `staleTime`, of a path that was just
@@ -643,6 +643,18 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       (has && still(owner?.fresh) && owner?.id === id) || (still(refused?.fresh) && refused?.id === id)
 
     /**
+     * Whether a load that is due is not spoken of as `loading`: the answer that is shown was just
+     * fetched by the server, or is kept and within its `staleTime`. The load still looks, and says
+     * that it loads when it finds that it has to ask.
+     */
+    const calm = (): boolean => {
+      if (settled()) return true
+      if (!has || owner?.id !== id || page?.()) return false
+      const theirs = known()
+      return theirs?.young === true && theirs.data === data
+    }
+
+    /**
      * Runs the source, so that who reads follows the state it reads. With another source: what is
      * known of it is shown, and the load is left for later. Only plain variables change here: a
      * framework refuses a change of its state while a value is being worked out.
@@ -799,11 +811,12 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       }
       // Nothing is asked for an answer the server has just fetched: `loading` stays false.
       const quiet = !reload && settled()
+      const hushed = !reload && (quiet || calm())
       // Who read `loading` while the load was due has seen it true already.
-      const told = (loading || due) && !took
+      const told = (loading || due || hushed) && !took
       due = false
       busy = true
-      loading = !quiet
+      loading = !hushed
       if (!told) update()
       let silent = false
       running = (async () => {
@@ -824,6 +837,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
             data = undefined
             owner = undefined
             remembered.delete(name)
+            if (!quiet) loading = true
             update()
           }
           // Heard while the key was asked for, under the old one: it may be another user's.
@@ -862,8 +876,14 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
                 error = undefined
                 return
               }
+              loading = true
               update()
             }
+          }
+          if (!loading) {
+            // What was known is not in the store: it is asked for after all.
+            loading = true
+            update()
           }
 
           let value: T | undefined
@@ -912,6 +932,12 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           if (current()) {
             error = thrown
             refused = undefined
+            if (has && owner?.id !== name) {
+              // Shown by `keepPrevious` until this answer: beside its error it would pass for it.
+              has = false
+              data = undefined
+              owner = undefined
+            }
             // The entry of a page that a server renders may answer with the status.
             if (page?.() === 'carried') refusedWith(api, signal)
           }
@@ -1198,7 +1224,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         if (loading) return true
         // On a server that renders: what the browser says at its first read, where it has to ask.
         if (page?.()) return !quit && id !== undefined && !(has && owner?.id === id) && refused?.id !== id
-        return active && due && !settled()
+        return active && due && !calm()
       },
       get error() {
         read()
@@ -1371,7 +1397,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         if (!active && !quit && !has && id !== undefined) recall(id)
         return snap(
           has ? pick(opts, data as T) : opts.initial,
-          loading || (following && due && !settled()),
+          loading || (following && due && !calm()),
           error,
           has && (old || owner?.id !== id),
           has ? at : undefined,
@@ -1386,7 +1412,13 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const found = theirs ?? own
       if (found) {
         const stored = theirs ? theirs.storedAt : own?.at
-        return snap(pick(opts, found.data), following && !theirs?.fresh, undefined, false, stored)
+        return snap(
+          pick(opts, found.data),
+          following && !theirs?.fresh && !theirs?.young,
+          undefined,
+          false,
+          stored,
+        )
       }
       if (opts.keepPrevious && has && owner?.frame === frameOf(to, identityOf(behind)))
         return snap(pick(opts, data as T), following, undefined, true, at)

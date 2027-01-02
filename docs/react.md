@@ -52,7 +52,7 @@ The cache options beside the source are a part of it: with another `scope` it is
 |---|---|
 | `current` | the data, or `initial` |
 | `loading` | a request runs or is about to |
-| `error` | what the last request threw. The data stays |
+| `error` | what the last request threw. The data of this source stays; one of the source before, shown by `keepPrevious`, goes |
 | `stale` | what is shown was old when it was taken (past its `staleTime`), was dropped since, or is of the source before. It does not turn on by itself when the `staleTime` passes |
 | `storedAt` | when the answer that is shown was stored, in milliseconds since 1970 |
 | `refetch()` | makes a request now. It never rejects: a failure is in `error` |
@@ -105,7 +105,7 @@ const mayAct = () => version.current !== undefined && !version.loading && !versi
 | Option | Default | What it does |
 |---|---|---|
 | `initial` | `undefined` | What `current` is while there is no answer. |
-| `keepPrevious` | `false` | While another page or filter loads, show the one before. |
+| `keepPrevious` | `false` | While another page or filter loads, show the one before. When that load fails, `current` is `initial` beside the `error`. |
 | `refetchOnFocus` | `false` | Fetch a stale answer again when the tab is shown or the network returns. |
 | `refetchOnReconnect` | `false` | Fetch a stale answer again when the network returns, and not when the tab is shown. `refetchOnFocus` does both. |
 | `refetchInterval` | none | Ask again this many milliseconds after the last answer. |

@@ -331,6 +331,7 @@ describe('dehydrate and hydrate', () => {
       hydrated: true,
       fresh: true,
       freshUntil: expect.any(Number),
+      young: false,
     })
     expect(browser.known('https://other.example/feed')?.data).toEqual({ at: '/feed' })
     expect(browser.known('/feed')).toBeUndefined()

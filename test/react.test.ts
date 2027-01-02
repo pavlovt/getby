@@ -216,6 +216,83 @@ describe.each([
     view.unmount()
   })
 
+  /** What each render that stayed has shown of the query of `use`, without those that are the same. */
+  function renders<T>(use: () => Query<T>) {
+    const seen: string[] = []
+    function Watch(): ReactNode {
+      const { current, loading, error } = use()
+      const shown = `${JSON.stringify(current) ?? '-'}${loading ? ' loading' : ''}${error ? ' error' : ''}`
+      useEffect(() => {
+        if (seen.at(-1) !== shown) seen.push(shown)
+      })
+      return null
+    }
+    return { seen, Watch }
+  }
+
+  it('does not load where an answer is kept and fresh (U-31)', async () => {
+    const { api, gets, server } = setup()
+    server.same = true
+    const row = (at: string) => JSON.stringify({ at, list: [1, { two: 2 }] })
+    let go!: (url: string) => void
+    const { seen, Watch } = renders(() => {
+      const [url, set] = useState('/a')
+      go = set
+      return useQuery<Row>(api, url, { staleTime: 60_000 })
+    })
+    const settled = async (view: { flush(change?: () => void): void }) => {
+      await sleep(10)
+      view.flush()
+    }
+    const first = show(h(Watch))
+    await settled(first)
+    first.flush(() => go('/b'))
+    await settled(first)
+    seen.splice(0)
+    first.flush(() => go('/a'))
+    await settled(first)
+    expect(seen).toEqual([row('/a')])
+    first.unmount()
+    seen.splice(0)
+    const again = show(h(Watch))
+    await settled(again)
+    expect(seen).toEqual([row('/a')])
+    expect(gets()).toBe(2)
+    // What was dropped is asked for, and says so.
+    await api.invalidate('/b')
+    again.flush(() => go('/b'))
+    await settled(again)
+    expect(seen.slice(1)).toEqual(['- loading', row('/b')])
+    again.unmount()
+  })
+
+  it('with `keepPrevious` shows the answer before until the next one, and not beside its error (U-31)', async () => {
+    const { api, server } = setup()
+    server.same = true
+    const row = (at: string) => JSON.stringify({ at, list: [1, { two: 2 }] })
+    let go!: (url: string) => void
+    const { seen, Watch } = renders(() => {
+      const [url, set] = useState('/a')
+      go = set
+      return useQuery<Row>(api, url, { keepPrevious: true })
+    })
+    const view = show(h(Watch))
+    const to = async (url: string) => {
+      seen.splice(0)
+      view.flush(() => go(url))
+      await sleep(10)
+      view.flush()
+      return seen.slice()
+    }
+    await to('/a')
+    expect(await to('/b')).toEqual([`${row('/a')} loading`, row('/b')])
+    server.refuse = 500
+    expect(await to('/c')).toEqual([`${row('/b')} loading`, '- error'])
+    server.refuse = undefined
+    expect(await to('/d')).toEqual(['- loading', row('/d')])
+    view.unmount()
+  })
+
   it('stops with an error when the component makes a new object for the source at each render', async () => {
     const { api, gets } = setup()
     const { seen, Watch } = watch(() =>

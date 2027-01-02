@@ -528,7 +528,8 @@ describe('keepPrevious', () => {
     page = 2
     expect(list.current).toBe('?page=1 of u1')
     await settle()
-    expect(list.current).toBe('?page=1 of u1')
+    // Not beside the error of another page, which it would pass for an answer of.
+    expect(list.current).toBeUndefined()
     expect(list.error).toBeDefined()
   })
 })

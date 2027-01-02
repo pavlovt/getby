@@ -179,7 +179,7 @@ export function maxAgeOf(headers: Entry['headers'], shared: boolean): number | u
 
 /** The `staleTime` of an answer that is kept, as the options of a call have it. */
 export function freshTime(
-  entry: Entry,
+  entry: Pick<Entry, 'headers'>,
   options: { staleTime?: number | undefined; followMaxAge?: boolean | undefined },
   shared: boolean,
 ): number {

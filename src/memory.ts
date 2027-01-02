@@ -21,6 +21,8 @@ export interface Known<T = unknown> {
   freshUntil?: number | undefined
   /** When the answer was stored, in milliseconds since 1970. */
   storedAt?: number | undefined
+  /** Of an answer of a call of this client: it is within the `staleTime` of the call that asks. */
+  young?: boolean
 }
 
 /**
@@ -78,6 +80,8 @@ interface Slot {
   /** Of `hydrate()`: until when it counts as fresh. */
   fresh?: number | undefined
   at?: number | undefined
+  /** The headers of the answer, which may say how long it is fresh. Of an answer of a call. */
+  headers?: Entry['headers']
   /** From when its age counts, by this clock: when it was stored or last confirmed, or when `hydrate()` took it. */
   since: number
   /** Of an answer of a call: when the store lets it go. */
@@ -301,7 +305,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
       const found = find(url, options, false, carried)
       if (!found || (carried && found.slot.own)) return undefined
       put(found.name, found.slot)
-      const { data, key, tags, scope, at } = found.slot
+      const { data, key, tags, scope, at, headers } = found.slot
       return {
         data,
         key,
@@ -311,6 +315,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         fresh: found.fresh,
         freshUntil: found.slot.fresh,
         storedAt: at,
+        young: headers !== undefined && Date.now() < at! + fetcher.freshFor(headers, options),
       }
     },
 
@@ -372,6 +377,7 @@ export function createMemory(fetcher: Fetcher, max = MAX_KNOWN): Memory {
         scope,
         entry: new WeakRef(origin.entry),
         at: origin.entry.storedAt,
+        headers: origin.entry.headers,
         since: origin.entry.storedAt,
         end: origin.entry.storedAt + fetcher.lifetime(options),
         own: options !== undefined && personal(options),
