@@ -329,6 +329,21 @@ export function pagesContract(
       stop()
     })
 
+    // A-34 of the second audit of 2027-01-02: the poll was known by the call before it, which for a
+    // list of two pages is always the other page.
+    it('`refetchInterval` asks the server for every page, also where getby keeps a fresh answer', async () => {
+      const { pages, asked, version } = make()
+      const list = pages(() => search('a'), { ...CURSOR, refetchInterval: 40 })
+      const stop = watch(() => void [list.current, list.hasMore, list.loadingMore])
+      await shows(list, ['a1.0'])
+      await list.more()
+      await shows(list, ['a1.0', 'a2.0'])
+      version[1] = version[2] = 1
+      await vi.waitFor(() => expect(items(list)).toEqual(['a1.1', 'a2.1']))
+      expect(asked.slice(0, 4)).toEqual([1, 2, 1, 2])
+      stop()
+    })
+
     it('does not go back to the pages of getby from before `update()`', async () => {
       const { pages, asked, version } = make()
       const on = tools.state(true)

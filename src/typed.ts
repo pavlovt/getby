@@ -264,7 +264,10 @@ type KeptUrl<Paths> = Url<Paths, 'get'> | SearchesOf<Paths>
 type KeptOptions<Paths, P, M> = P extends Elsewhere
   ? ClientOptions
   : [M] extends [Post]
-    ? SearchOptions<Paths, P> & { method: M }
+    ? // Not of a path that has a `GET` and no `POST` to read with: its answer would have no type.
+      P extends SearchesOf<Paths>
+      ? SearchOptions<Paths, P> & { method: M }
+      : never
     : P extends PathsOf<Paths, 'get'>
       ? OptionsOf<Paths, P, 'get'>
       : SearchOptions<Paths, P>

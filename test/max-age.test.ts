@@ -142,3 +142,41 @@ describe('the headers of a `304`', () => {
     expect(asked).toHaveLength(2)
   })
 })
+
+// A-40 of the second audit of 2027-01-02.
+describe('cache.followMaxAge, of headers that say it wrong', () => {
+  it('takes a `max-age` that is not a number as none, not as the digits that it begins with', async () => {
+    const of = (value: string, shared = false) => maxAgeOf([['cache-control', value]], shared)
+    expect(of('max-age=60abc')).toBeUndefined()
+    expect(of('max-age=1.5')).toBeUndefined()
+    expect(of('max-age=-5')).toBeUndefined()
+    expect(of('max-age="60"x')).toBeUndefined()
+    expect(of('max-age=60abc, public')).toBeUndefined()
+    expect(of('s-maxage=1x, max-age=600', true)).toBe(600_000)
+    // What is a number stays one.
+    expect(of('max-age=60')).toBe(60_000)
+    expect(of('max-age = "60" , public')).toBe(60_000)
+    expect(of('public,max-age=60')).toBe(60_000)
+    const { api, asked } = server({ 'cache-control': 'max-age=60abc' })
+    await api('/a')
+    await api('/a')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('does not keep an answer for longer because its `Age` is below 0', async () => {
+    expect(
+      maxAgeOf(
+        [
+          ['cache-control', 'max-age=1'],
+          ['age', '-600'],
+        ],
+        false,
+      ),
+    ).toBe(1000)
+    const { api, asked } = server({ 'cache-control': 'max-age=1', age: '-600' })
+    await api('/a')
+    later(2)
+    await api('/a')
+    expect(asked).toHaveLength(2)
+  })
+})

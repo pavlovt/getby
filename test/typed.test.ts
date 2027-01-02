@@ -109,6 +109,27 @@ interface Searches {
       responses: { 200: { content: { 'application/json': Hit[] } } }
     }
   }
+  /** Only a `GET`. */
+  '/tags': {
+    get: {
+      parameters: { query?: never; path?: never }
+      requestBody?: never
+      responses: { 200: { content: { 'application/json': string[] } } }
+    }
+  }
+  /** A `GET`, and a `POST` that takes only a form with files. */
+  '/uploads': {
+    get: {
+      parameters: { query?: never; path?: never }
+      requestBody?: never
+      responses: { 200: { content: { 'application/json': string[] } } }
+    }
+    post: {
+      parameters: { query?: never; path?: never }
+      requestBody: { content: { 'multipart/form-data': { file: string } } }
+      responses: { 201: { content: { 'application/json': { id: number } } } }
+    }
+  }
 }
 
 /** A client of `Paths` whose requests are answered by `answer`, and the requests it made. */
@@ -584,6 +605,22 @@ describe('a `POST` that reads, of a client that knows its API', () => {
       await api.peek('/search', { method: 'PUT', body: { text: 'a' }, cache: true })
       // @ts-expect-error: a form with a file is not kept
       await api.peek('/scan', { method: 'POST', body: new FormData(), cache: true })
+      // A-36 of the second audit of 2027-01-02: a path that has a `GET` took any `POST`, typed `unknown`.
+      // @ts-expect-error: the path has no `POST`
+      await api.peek('/tags', { method: 'POST', cache: true })
+      // @ts-expect-error
+      await api.set('/tags', 12345, { method: 'POST', cache: true })
+      // @ts-expect-error
+      api.known('/tags', { method: 'POST', cache: true })
+      // @ts-expect-error: a form with a file is not kept, also where the path has a `GET`
+      await api.peek('/uploads', { method: 'POST', body: new FormData(), cache: true })
+      // @ts-expect-error
+      await api.set('/uploads', { id: 1 }, { method: 'POST', body: new FormData(), cache: true })
+      // @ts-expect-error
+      api.known('/uploads', { method: 'POST', body: new FormData(), cache: true })
+      // The `GET` of such paths is kept as any other.
+      await api.peek('/tags')
+      await api.set('/uploads', ['a'])
       // @ts-expect-error: it needs `params`
       api.known('/teams/{team}/search', { method: 'POST', query: { lang: 'en' }, cache: true })
       // @ts-expect-error: and its query

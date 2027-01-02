@@ -646,6 +646,8 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
         throw error
       }
       if (update && !search && !isRead(request.method)) await updated(() => update(data), drop)
+      // The drop was left for an `update` that does not run, as of a `POST` that reads.
+      else await drop?.()
       // Only an answer that is cached: nothing says whose another one is.
       if (memory && entry && place && carried(data)) {
         if (saysWho(place, call)) memory.take(url, call, data, { ...place, entry }, before)
@@ -720,11 +722,13 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
 
     async set(input: FetchInput | ReadyCall, value: unknown, given?: ClientOptions) {
       const [url, options] = split(input, given)
-      const body = JSON.stringify(value)
+      // A text for a call that reads text is kept as it is: as JSON, that call would give it in quotes.
+      const text = typeof value === 'string' && parsing(options ?? {}).responseType === 'text'
+      const body = text ? value : JSON.stringify(value)
       const answer =
         body === undefined
           ? { body: '', status: 204 }
-          : { body, headers: { 'content-type': 'application/json' } }
+          : { body, headers: { 'content-type': text ? 'text/plain;charset=UTF-8' : 'application/json' } }
       const before = memory ? fetcher.changes().count : 0
       const written = await fetcher.put(url, answer, options)
       // The value itself, not a copy: it is what a query that wrote it shows.

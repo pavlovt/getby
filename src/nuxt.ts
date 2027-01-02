@@ -35,6 +35,26 @@ export interface ModuleOptions {
   origin?: string | undefined
 }
 
+/**
+ * Whether an `origin` is given, which is then an address with `http` or `https`. Anything else fails the
+ * build: an empty one, as of a variable of the environment that is not set, would leave the server with
+ * the visitor's word.
+ */
+function isOrigin(origin: string | undefined): origin is string {
+  if (origin === undefined) return false
+  let url: URL | undefined
+  try {
+    url = new URL(origin)
+  } catch {}
+  if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+    throw new TypeError(
+      `getby: \`origin\` of the module is ${JSON.stringify(origin)}. It is the address at which the server ` +
+        'reaches the site, such as `http://localhost:3000`.',
+    )
+  }
+  return true
+}
+
 /** The module for `modules` of `nuxt.config`. */
 const getby: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   meta: { name: 'getby', configKey: 'getby', compatibility: { nuxt: '>=4.0.0' } },
@@ -45,7 +65,7 @@ const getby: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
     const client = await resolvePath(options.client)
     const passed = JSON.stringify({ status: options.status, cookies: options.cookies })
     // Only in the build of the server: the address of an API behind the proxy is not the browser's to know.
-    const given = options.origin
+    const given = isOrigin(options.origin)
       ? `{ ...${passed}, origin: import.meta.server ? ${JSON.stringify(options.origin)} : undefined }`
       : passed
     addPluginTemplate({

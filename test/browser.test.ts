@@ -245,6 +245,35 @@ describe('indexedDBStore', () => {
     expect(() => indexedDBStore({ max: 0 })).toThrow('at least 1')
   })
 
+  // A-39 of the second audit of 2027-01-02: what `memoryStore()` refuses and leaves out.
+  it('refuses a `max` that is not a whole number', () => {
+    expect(() => indexedDBStore({ max: 1.5 })).toThrow('at least 1')
+    expect(() => indexedDBStore({ max: Number.POSITIVE_INFINITY })).toThrow('at least 1')
+    expect(() => indexedDBStore({ max: Number.NaN })).toThrow('at least 1')
+  })
+
+  it.each([0, -1, Number.NaN])(
+    'keeps nothing for a lifetime of %s, and lets nothing go for it',
+    async (ttl) => {
+      const store = indexedDBStore({ max: 2 })
+      await store.set('k1', 'v1', minute, [])
+      await store.set('k2', 'v2', minute, [])
+      await store.set('k3', 'v3', ttl, ['t3'])
+      expect(await store.get('k1')).toBe('v1')
+      expect(await store.get('k2')).toBe('v2')
+      expect(await names('entries')).toEqual(['k1', 'k2'])
+      // What was there under the key is gone, as after any write of it.
+      await store.set('k1', 'new', ttl, [])
+      expect(await store.get('k1')).toBeUndefined()
+      expect(await names('entries')).toEqual(['k2'])
+      // And a claim from before it is worthless.
+      const fill = await store.claim('k2', minute, [])
+      await store.set('k2', 'none', ttl, [])
+      await fill('old')
+      expect(await store.get('k2')).toBeUndefined()
+    },
+  )
+
   it('serves a client after a reload with no request', async () => {
     const asked: string[] = []
     const fetch: Fetch = async (request) => {

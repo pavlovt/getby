@@ -159,10 +159,15 @@ export function isFresh(entry: Entry, staleTime = 0, now = Date.now()): boolean 
   return now < entry.storedAt + staleTime
 }
 
-/** The number of a directive such as `max-age=60`, or nothing. */
+/**
+ * The number of a directive such as `max-age=60`, or nothing. A value that is not a whole number says
+ * nothing, also one that begins with digits: `max-age=60abc` is not a minute.
+ */
 function seconds(control: string, name: string): number | undefined {
-  const found = new RegExp(`(?:^|,)\\s*${name}\\s*=\\s*"?(\\d+)`, 'i').exec(control)?.[1]
-  return found === undefined ? undefined : Number(found)
+  const value = new RegExp(`(?:^|,)\\s*${name}\\s*=([^,]*)`, 'i').exec(control)?.[1]
+  if (value === undefined) return undefined
+  const digits = /^\s*(?:(\d+)|"(\d+)")\s*$/.exec(value)
+  return digits ? Number(digits[1] ?? digits[2]) : undefined
 }
 
 /**
@@ -176,7 +181,8 @@ export function maxAgeOf(headers: Entry['headers'], shared: boolean): number | u
   const max = (shared ? seconds(control, 's-maxage') : undefined) ?? seconds(control, 'max-age')
   if (max === undefined) return undefined
   const age = Number(value('age') ?? 0)
-  return Math.max(0, max - (Number.isFinite(age) ? age : 0)) * 1000
+  // An `Age` below 0 is not one: it would make the answer fresh for longer than the server said.
+  return Math.max(0, max - (Number.isFinite(age) ? Math.max(0, age) : 0)) * 1000
 }
 
 /** The `staleTime` of an answer that is kept, as the options of a call have it. */

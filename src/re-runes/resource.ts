@@ -309,14 +309,23 @@ export function createResource<Bound extends (source: () => any, options: any) =
       /** The call that was sent last, and when who reads the resource began to. */
       let last: string | undefined
       let began = 0
+      /** The signals of the loads that `refetchInterval` began. */
+      const polls = new WeakSet<AbortSignal>()
       /**
        * Whether `refetchInterval` asks: for what was sent last and has been answered since somebody
        * reads. It asks the server, whatever getby's cache has.
        */
-      const isPolled = (name: string) => {
+      const isPolled = (name: string, signal: AbortSignal) => {
+        // Of a list, the first page says it: the others alternate with it, and are sent with its signal.
+        const first = paged ? showing() : undefined
+        if (first !== undefined && JSON.stringify(first) !== name) return polls.has(signal)
         const again = last === name
         last = name
-        return Boolean(options?.refetchInterval) && followed && again && (places.get(name)?.at ?? 0) >= began
+        if (!options?.refetchInterval || !followed || !again || !((places.get(name)?.at ?? 0) >= began)) {
+          return false
+        }
+        polls.add(signal)
+        return true
       }
       if (held && options?.hydrate) hold(JSON.parse(options.hydrate.key))
 
@@ -531,7 +540,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const named = options?.tags
         const names = (typeof named === 'function' ? named(value as never) : named) ?? []
         const text = JSON.stringify(value)
-        const polled = isPolled(text)
+        const polled = isPolled(text, signal)
         const heard = new Set(taggedOf(api, names))
         // Until it has ended, also what the answer that is shown depends on. The list grows with each call.
         const tags = [...new Set([...heard, ...(places.get(text)?.tags ?? madeOf.get(text) ?? [])])]
@@ -577,7 +586,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
       /** Sends a call, and notes where its answer is kept. */
       const ask = async (call: ResourceCall, signal: AbortSignal): Promise<unknown> => {
         const { url, ...rest } = ready(call)
-        const polled = isPolled(JSON.stringify(call))
+        const polled = isPolled(JSON.stringify(call), signal)
         const where = await api.where(url, rest)
         const place = placeOf(where, call)
         const holds = hold(call, where.tags)

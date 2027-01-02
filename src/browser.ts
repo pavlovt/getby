@@ -108,7 +108,7 @@ async function next(transaction: IDBTransaction): Promise<number> {
  * IndexedDB, such as on a server, it keeps nothing.
  */
 export function indexedDBStore({ name = 'getby', max = 500 }: IndexedDBStoreOptions = {}): BrowserStore {
-  if (!(max >= 1)) {
+  if (!Number.isSafeInteger(max) || max < 1) {
     throw new Error(`getby: indexedDBStore(): \`max\` is ${max}. It is a number of entries, at least 1.`)
   }
   let database: Promise<IDBDatabase> | undefined
@@ -192,7 +192,7 @@ export function indexedDBStore({ name = 'getby', max = 500 }: IndexedDBStoreOpti
     }
   }
 
-  /** Writes an entry, and lets the oldest go when there are too many. */
+  /** Writes an entry, and lets the ones that end first go when there are too many. */
   const put = async (
     transaction: IDBTransaction,
     key: string,
@@ -201,6 +201,11 @@ export function indexedDBStore({ name = 'getby', max = 500 }: IndexedDBStoreOpti
     tags: readonly string[],
   ) => {
     const entries = transaction.objectStore(ENTRIES)
+    // Without a lifetime nothing is kept, and no other entry has to go for it.
+    if (!(ttl > 0)) {
+      entries.delete(key)
+      return
+    }
     entries.put({ value, tags, end: Date.now() + Math.min(ttl, MAX_TTL) } satisfies Kept, key)
     let over = (await asked(entries.count())) - max
     if (over <= 0) return

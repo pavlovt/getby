@@ -204,6 +204,27 @@ describe('getby.js/re-runes/react', () => {
     expect(requests).toHaveLength(2)
   })
 
+  // A-38 of the second audit of 2027-01-02: what nothing reads yet said that it loads, also when stopped.
+  it('does not load after `stop()` while nothing reads it, until it is asked for again', async () => {
+    const { api } = setup()
+    const source = vi.fn(() => '/todos')
+    const one = own.query<Row>(api, source)
+    expect(one.loading).toBe(true)
+    one.stop()
+    source.mockClear()
+    expect(one.loading).toBe(false)
+    expect(source).not.toHaveBeenCalled()
+    const loaded = one.load()
+    expect(one.loading).toBe(true)
+    expect(await loaded).toEqual({ at: '/todos', n: 1 })
+    expect(one.loading).toBe(false)
+    one.stop()
+    const again = one.refetch()
+    one.stop()
+    await again
+    expect(one.loading).toBe(false)
+  })
+
   it('gives React nothing to complain of', () => {
     expect(complaints).toEqual([])
   })

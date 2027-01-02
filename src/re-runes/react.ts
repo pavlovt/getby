@@ -81,11 +81,26 @@ export const query = ((api: Client, source: () => QuerySource, options: never) =
       }),
     () => (SERVER ? 'nothing' : undefined),
   )(api, source, options)
+  // After `stop()` no answer comes, until one is asked for again.
+  let stopped = false
+  const { stop, refetch, load } = made
+  made.stop = () => {
+    stopped = true
+    stop()
+  }
+  made.refetch = () => {
+    stopped = false
+    return refetch()
+  }
+  made.load = () => {
+    stopped = false
+    return load()
+  }
   const loading = Object.getOwnPropertyDescriptor(made, 'loading')!.get!
   return Object.defineProperty(made, 'loading', {
     get: () =>
       loading() ||
-      (!followed && made.storedAt === undefined && made.error === undefined && Boolean(source())),
+      (!followed && !stopped && made.storedAt === undefined && made.error === undefined && Boolean(source())),
   })
 }) as CreateQuery
 

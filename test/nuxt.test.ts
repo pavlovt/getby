@@ -470,4 +470,19 @@ describe('the module of getby.js/nuxt', () => {
       'getbyPlugin(given, { ...{"status":false,"cookies":true}, origin: import.meta.server ? "http://a.test" : undefined })',
     )
   })
+
+  // A-42 and A-44 of the second audit of 2027-01-02: `''` was "none", and the visitor's word was taken.
+  it.each(['', 'localhost:3000', 'ftp://a.test', '/api'])(
+    'refuses an `origin` of %j when the app is built, not at the first request',
+    async (origin) => {
+      const { default: module } = (await import('../src/nuxt.js')) as unknown as {
+        default: { setup(options: unknown, nuxt: unknown): Promise<void> }
+      }
+      const before = kit.templates.length
+      await expect(
+        module.setup({ client: '~/getby', status: false, origin }, { options: { build: { transpile: [] } } }),
+      ).rejects.toThrow('`origin` of the module')
+      expect(kit.templates).toHaveLength(before)
+    },
+  )
 })
