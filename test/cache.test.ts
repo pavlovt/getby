@@ -14,6 +14,7 @@ import {
   storable,
   tagsOf,
   ttlOf,
+  variedOf,
   writeTags,
 } from '../src/cache.js'
 
@@ -192,14 +193,14 @@ describe('the entry', () => {
 })
 
 describe('the key', () => {
-  const base = { namespace: 'ns', method: 'GET', url: new URL('http://test/a?b=1'), headers: new Headers() }
+  const base = { namespace: 'ns', method: 'GET', url: new URL('http://test/a?b=1') }
 
   it('begins with the namespace', () => {
     expect(keyOf(base).startsWith('ns:')).toBe(true)
     expect(keyOf({ ...base, namespace: 'other' })).not.toBe(keyOf(base))
   })
 
-  it('differs by scope, method, URL, vary values and body hash', () => {
+  it('differs by scope, method, URL, vary values and body hash', async () => {
     const keys = [
       keyOf(base),
       keyOf({ ...base, scope: 'ada' }),
@@ -207,19 +208,25 @@ describe('the key', () => {
       keyOf({ ...base, method: 'HEAD' }),
       keyOf({ ...base, url: new URL('http://test/a?b=2') }),
       keyOf({ ...base, url: new URL('http://other/a?b=1') }),
-      keyOf({ ...base, vary: ['accept-language'], headers: new Headers({ 'accept-language': 'bg' }) }),
-      keyOf({ ...base, vary: ['accept-language'], headers: new Headers({ 'accept-language': 'en' }) }),
-      keyOf({ ...base, vary: ['accept-language'] }),
+      keyOf({
+        ...base,
+        varied: await variedOf(['accept-language'], new Headers({ 'accept-language': 'bg' })),
+      }),
+      keyOf({
+        ...base,
+        varied: await variedOf(['accept-language'], new Headers({ 'accept-language': 'en' })),
+      }),
+      keyOf({ ...base, varied: await variedOf(['accept-language'], new Headers()) }),
       keyOf({ ...base, hash: 'abc' }),
     ]
     expect(new Set(keys).size).toBe(keys.length)
   })
 
-  it('does not see headers that are not in vary, or the order and case of vary', () => {
+  it('does not see headers that are not in vary, or the order and case of vary', async () => {
     const headers = new Headers({ 'accept-language': 'bg', accept: 'text/plain', 'x-other': '1' })
-    expect(keyOf({ ...base, headers })).toBe(keyOf(base))
-    expect(keyOf({ ...base, headers, vary: ['Accept', 'accept-language'] })).toBe(
-      keyOf({ ...base, headers, vary: ['accept-language', 'accept'] }),
+    expect(keyOf({ ...base, varied: await variedOf([], headers) })).toBe(keyOf(base))
+    expect(keyOf({ ...base, varied: await variedOf(['Accept', 'accept-language'], headers) })).toBe(
+      keyOf({ ...base, varied: await variedOf(['accept-language', 'accept'], headers) }),
     )
   })
 

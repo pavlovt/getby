@@ -508,26 +508,40 @@ const MAX_CLEAR_BODY = 2000
 export const clearBody = (text: string, own: boolean): string | undefined =>
   own && inBrowser() && !serverWithPage() && text.length <= MAX_CLEAR_BODY ? text : undefined
 
+/**
+ * What a request has of the headers that `vary` names, for the key: sorted by name, and a hash for a
+ * credential, which must not be written to a store. Nothing where one cannot be hashed.
+ */
+export async function variedOf(
+  vary: readonly string[] = [],
+  headers: Headers,
+): Promise<[string, string | null][] | undefined> {
+  const varied: [string, string | null][] = []
+  for (const name of [...new Set(vary.map((name) => name.toLowerCase()))].sort()) {
+    const value = await variedValue(headers, name)
+    if (value === undefined) return undefined
+    varied.push([name, value])
+  }
+  return varied
+}
+
 /** The key of a request. Written as JSON, so that no two lists of parts give the same text. */
 export function keyOf(parts: {
   namespace: string
   scope?: string | undefined
   method: string
   url: URL
-  vary?: readonly string[] | undefined
-  headers: Headers
+  /** What `variedOf` gave. */
+  varied?: readonly (readonly [string, string | null])[] | undefined
   hash?: string | undefined
   /** As whom the call was sent, where that is not as the first client: a hash, or its `credentials` alone. */
   account?: string | undefined
   /** What the caller's `key` function gave, in place of the URL, the headers and the body. */
   custom?: string | undefined
 }): string {
-  const { namespace, scope = '', method, url, vary = [], headers, hash = '', account, custom } = parts
+  const { namespace, scope = '', method, url, varied = [], hash = '', account, custom } = parts
   const rest = account === undefined ? [] : [account]
   if (custom !== undefined) return `${namespace}:${JSON.stringify(['key', scope, method, custom, ...rest])}`
-  const varied = [...new Set(vary.map((name) => name.toLowerCase()))]
-    .sort()
-    .map((name) => [name, headers.get(name)])
   return `${namespace}:${JSON.stringify([scope, method, keyUrl(url), varied, hash, ...rest])}`
 }
 

@@ -35,8 +35,10 @@ import {
   ttlOf,
   uncovered,
   variedBy,
+  variedOf,
   writeTags,
 } from './cache.js'
+import { GetbyError } from './errors.js'
 import {
   type Changes,
   type ClientEvent,
@@ -579,6 +581,8 @@ interface Resolved {
   within: Within[]
   /** See `LATER`. */
   later: boolean
+  /** The `invalidates` of the call itself: all that a `POST` which reads drops. */
+  drops?: FetchOptions['invalidates']
 }
 
 /** What is known of the body of a built request. */
@@ -616,6 +620,9 @@ const list = <T>(value: OneOrMore<T> | undefined): T[] =>
 
 export const isRead = (method: string) => method === 'GET' || method === 'HEAD'
 
+/** The statuses of a server that is down, which `staleIfError` answers with what is kept (RFC 5861). */
+const isDown = (response: Response) => [500, 502, 503, 504].includes(response.status)
+
 /** What is sent as JSON. */
 const isJson = (value: object) => Array.isArray(value) || isPlain(value)
 
@@ -652,6 +659,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
       credentials: resolved.options.credentials,
     })
     if (layer.fetch) resolved.said.fetch = at
+    if (call && layer.invalidates !== undefined) resolved.drops = layer.invalidates
     const { cache } = resolved
     const within = (layer as { [WITHIN]?: Within })[WITHIN]
     if (within) resolved.within.push(within)
@@ -1171,14 +1179,16 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       if (given === undefined || given === null || given === '') return undefined
       custom = String(given)
     }
+    // Not for a `key` of the app's own, which stands in place of the headers too.
+    const varied = custom === undefined ? await variedOf(cache.vary, request.headers) : []
+    if (!varied) return undefined
     return {
       key: keyOf({
         namespace,
         scope,
         method,
         url,
-        vary: cache.vary,
-        headers: request.headers,
+        varied,
         hash,
         account,
         custom,
@@ -1377,8 +1387,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const method = request.method.toUpperCase()
     if (isRead(method)) return false
     // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
-    // `invalidates` names. One that asked for no store asked for no cache.
-    return resolved.options.invalidates ?? (readsBy(method, resolved) ? false : 'auto')
+    // the `invalidates` of its own call names. The list of a client is for its writes: a search would
+    // drop it each time, and its own answer with it. One that asked for no store asked for no cache.
+    if (readsBy(method, resolved)) return resolved.drops ?? false
+    return resolved.options.invalidates ?? 'auto'
   }
 
   /**
@@ -1491,7 +1503,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         if (!storable(response, method, { shared, maxBodySize: family.maxBodySize })) {
           await end()
           // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
-          if (response.status !== 304) await forget()
+          // A server that is down says nothing of it either, to a caller who takes what is kept then.
+          const stays =
+            response.status === 304 || (previous && resolved.cache.options.staleIfError && isDown(response))
+          if (!stays) await forget()
           // Nobody joins from here on: the request is taken out of the map before anything else runs.
           const wanted = response.status === 401 && resolved.options.onUnauthorized && flight.waiting > 0
           return { type: 'live', response, spare: wanted ? copyOf(response) : undefined }
@@ -1638,6 +1653,13 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
       const flight = running ?? start(located, request, body, resolved, previous, report)
       if (running) flight.waiting++
+      /** What `staleIfError` gives in place of a failure, if anything is kept. */
+      const instead = async () => {
+        if (!previous || !cache.staleIfError) return undefined
+        // A drop or a `set` came while the request ran: what was kept before is not what is kept
+        // now. A dropped answer is not given back, and one written by hand is.
+        return flight.old ? mine(await read(key, unread)) : previous
+      }
       let outcome: Outcome
       try {
         outcome = running ? await until(flight.promise, request.signal) : await flight.promise
@@ -1661,24 +1683,25 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         return from(outcome.entry, outcome.cached, false, outcome.gone)
       }
       if (outcome.type === 'live') {
-        if (!running) return live(outcome.response, true)
-        const mine = spareOf(flight, outcome)
-        if (mine) return live(mine, true)
         // An answer that is not stored has one body, and it is the starter's.
-        return live(await network(request, resolved, body), true)
+        const response = running
+          ? (spareOf(flight, outcome) ?? (await network(request, resolved, body)))
+          : outcome.response
+        // A server that is down is answered as a request that fails is: with what is kept.
+        const kept = isDown(response) ? await instead() : undefined
+        if (!kept) return live(response, true)
+        await report(new GetbyError('http', request, { response }))
+        letGo(response)
+        return from(kept, true, true)
       }
       if (request.signal.aborted) throw request.signal.reason
       // The one who started it gave up. That is no failure for those who waited.
       if (running && outcome.aborted) continue
-      if (previous && cache.staleIfError) {
-        // A drop or a `set` came while the request ran: what was kept before is not what is kept
-        // now. A dropped answer is not given back, and one written by hand is.
-        const kept = flight.old ? await mine(await read(key, unread)) : previous
-        if (kept) {
-          // The caller gets an answer, so only the hooks hear of the failure.
-          await report(outcome.error)
-          return from(kept, true, true)
-        }
+      const kept = await instead()
+      if (kept) {
+        // The caller gets an answer, so only the hooks hear of the failure.
+        await report(outcome.error)
+        return from(kept, true, true)
       }
       throw outcome.error
     }
@@ -1835,8 +1858,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       result = answer
       // Step 8: a write drops what it made old, before its answer is given.
       const drops = dropsOf(request, resolved)
-      // Also with the cache stage off: what is kept is as old after the write.
-      if (!answer.kept && answer.response.ok && drops !== false) {
+      // Also with the cache stage off: what is kept is as old after the write. Not for an answer
+      // from the cache: nothing was asked of the server, so nothing is older than it was.
+      if (!answer.cached && answer.response.ok && drops !== false) {
         const id = write
         const dropIt = async (patch?: Patch) => {
           try {

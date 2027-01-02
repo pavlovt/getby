@@ -540,7 +540,11 @@ describe('a call that is sent as another account', () => {
 
   it('is what `vary`, a `scope` of the call and a `key` say it is', async () => {
     const vary = setup({ vary: ['Cookie'] }).api
-    expect((await vary.keyOf('/me', { headers: { cookie: 'bob' } }))!.key).toContain('bob')
+    // By its hash: a credential is not written to a store.
+    const varied = async (cookie: string) => (await vary.keyOf('/me', { headers: { cookie } }))!.key
+    expect(await varied('bob')).not.toContain('bob')
+    expect(await varied('bob')).toBe(await varied('bob'))
+    expect(await varied('bob')).not.toBe(await varied('ada'))
     const scoped = setup().api
     const as = (cookie: string) => ({ headers: { cookie }, cache: { scope: 'bob' } })
     expect((await scoped.keyOf('/me', as('a')))!.key).toBe((await scoped.keyOf('/me', as('b')))!.key)
