@@ -588,6 +588,160 @@ describe('followChanges', () => {
     })
   })
 
+  describe('`onRefused`', () => {
+    const refused = (status: number) => expect.objectContaining({ name: 'GetbyError', kind: 'http', status })
+
+    it('is given each refusal by a status, and nothing is logged', async () => {
+      status = 401
+      const onRefused = vi.fn()
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later()
+      expect(onRefused.mock.calls).toEqual([[refused(401)]])
+      expect(onRefused.mock.calls[0]![0]).toBeInstanceOf(GetbyError)
+      status = 503
+      await later(1000)
+      expect(onRefused.mock.calls).toEqual([[refused(401)], [refused(503)]])
+      // It goes on, as nothing was answered.
+      status = 200
+      await later(2000)
+      expect(feeds).toHaveLength(1)
+      expect(console.error).not.toHaveBeenCalled()
+    })
+
+    it('is not called for a lost connection, nor for what is no event stream', async () => {
+      const onRefused = vi.fn()
+      const offline = createClient({
+        baseURL: 'https://example.test',
+        fetch: async () => {
+          throw new TypeError('failed to fetch')
+        },
+      })
+      const off = followChanges(offline, '/changes', { drops: '/todos', onRefused })
+      await later(5000)
+      off()
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later()
+      feeds[0]!.fail(new TypeError('cut'))
+      await later()
+      expect(console.error).not.toHaveBeenCalled()
+      type = 'text/html'
+      await later(1000)
+      expect(feeds).toHaveLength(2)
+      expect(onRefused).not.toHaveBeenCalled()
+    })
+
+    it('is not called once the feed was stopped', async () => {
+      const onRefused = vi.fn()
+      let answer = (_: Response) => {}
+      const slow = createClient({
+        baseURL: 'https://example.test',
+        fetch: () =>
+          new Promise<Response>((resolve) => {
+            answer = resolve
+          }),
+      })
+      const off = followChanges(slow, '/changes', { drops: '/todos', onRefused })
+      await later()
+      off()
+      answer(new Response(null, { status: 401 }))
+      await later(60_000)
+      // A page that left is heard for `linger`, and is not asked any more.
+      status = 401
+      followChanges(api, '/changes', { drops: '/todos', onRefused, linger: 1000 })()
+      await later(60_000)
+      expect(asked).toHaveLength(1)
+      expect(onRefused).not.toHaveBeenCalled()
+    })
+
+    it('ends the feed with `false`, and drops what `dropAtEnd` asks for', async () => {
+      status = 401
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused: () => false, dropAtEnd: true })
+      await later(120_000)
+      expect(asked).toHaveLength(1)
+      expect(dropped.mock.calls).toEqual([['/todos']])
+      stop()
+      expect(dropped).toHaveBeenCalledTimes(1)
+      // Without `dropAtEnd` nothing is dropped, as with `stop()`. A later call asks again.
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused: async () => false })
+      await later(120_000)
+      expect(asked).toHaveLength(2)
+      expect(dropped).toHaveBeenCalledTimes(1)
+    })
+
+    it('is waited for before the next try', async () => {
+      status = 401
+      let signedIn = () => {}
+      const onRefused = () =>
+        new Promise<void>((resolve) => {
+          signedIn = resolve
+        })
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later(120_000)
+      expect(asked).toHaveLength(1)
+      status = 200
+      signedIn()
+      await later(1000)
+      expect(feeds).toHaveLength(1)
+    })
+
+    it('ends the feed with `false` also when it dropped everything before', async () => {
+      status = 401
+      const onRefused = vi.fn(async () => {
+        await api.invalidate()
+        return false
+      })
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later(120_000)
+      const tries = asked.length
+      expect(tries).toBeLessThanOrEqual(2)
+      await later(120_000)
+      expect(asked).toHaveLength(tries)
+    })
+
+    it('goes on after one that throws or rejects, and logs what it threw', async () => {
+      status = 401
+      const onRefused = vi
+        .fn()
+        .mockImplementationOnce(() => {
+          throw new Error('thrown')
+        })
+        .mockRejectedValueOnce(new Error('rejected'))
+      stop = followChanges(api, '/changes', { drops: '/todos', onRefused })
+      await later(1000)
+      expect(vi.mocked(console.error).mock.calls).toEqual([[new Error('thrown')], [new Error('rejected')]])
+      await later(2000)
+      expect(onRefused).toHaveBeenCalledTimes(3)
+    })
+
+    it('is asked of each who follows, and `false` ends it for that one only', async () => {
+      status = 401
+      const leaves = vi.fn(() => false)
+      const stays = vi.fn()
+      const one = followChanges(api, '/changes', { drops: '/a', onRefused: leaves, dropAtEnd: true })
+      const two = followChanges(api, '/changes', { drops: '/b', onRefused: stays })
+      await later(1000)
+      expect(leaves).toHaveBeenCalledTimes(1)
+      expect(stays).toHaveBeenCalledTimes(2)
+      expect(dropped.mock.calls).toEqual([['/a']])
+      expect(console.error).not.toHaveBeenCalled()
+      one()
+      two()
+      await later(60_000)
+      expect(asked).toHaveLength(2)
+    })
+
+    it('leaves the refusal in the log for one who follows without it', async () => {
+      status = 401
+      const one = followChanges(api, '/changes', { drops: '/a', onRefused: () => false })
+      const two = followChanges(api, '/changes', { drops: '/b' })
+      await later(1000)
+      expect(vi.mocked(console.error).mock.calls).toEqual([[refused(401)]])
+      expect(asked).toHaveLength(2)
+      one()
+      two()
+    })
+  })
+
   it('does nothing where there is no page', async () => {
     vi.unstubAllGlobals()
     stop = followChanges(api, '/changes', { drops: '/todos' })

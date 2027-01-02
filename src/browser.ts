@@ -299,6 +299,14 @@ export interface FollowOptions {
    * changes. With it, what the feed speaks of can be kept for long (`staleTime`).
    */
   dropAtEnd?: boolean
+  /**
+   * Called each time the server refuses the feed with an error status, such as a 401 after the
+   * session ended, in place of the line in the console. Not for a lost connection. `false` ends the
+   * feed for this call, as the function that stops it does, without `linger`. The next try waits for
+   * the promise it gives.
+   */
+  // biome-ignore lint/suspicious/noConfusingVoidType: one that returns nothing is the usual one
+  onRefused?: (error: GetbyError) => boolean | undefined | void | PromiseLike<boolean | undefined | void>
 }
 
 /** One call of `followChanges`. */
@@ -307,6 +315,7 @@ interface Follower {
   change: FollowOptions['change']
   writeId: FollowOptions['writeId']
   dropAtEnd: boolean
+  onRefused: FollowOptions['onRefused']
   /** It was stopped, and is heard until this ends. */
   leaving?: ReturnType<typeof setTimeout>
 }
@@ -369,7 +378,7 @@ const GOOD = 10_000
 export function followChanges(
   api: Client | TypedClient<any>,
   url: string | URL,
-  { drops, change, writeId, request = {}, linger = 0, dropAtEnd = false }: FollowOptions,
+  { drops, change, writeId, request = {}, linger = 0, dropAtEnd = false, onRefused }: FollowOptions,
 ): () => void {
   if (!inBrowser()) return () => {}
   const open = feeds.get(api) ?? new Map<string, Feed>()
@@ -381,7 +390,7 @@ export function followChanges(
       if (open.get(name) === feed) open.delete(name)
     })
   open.set(name, feed)
-  const follower: Follower = { drops: listOf(drops), change, writeId, dropAtEnd }
+  const follower: Follower = { drops: listOf(drops), change, writeId, dropAtEnd, onRefused }
   feed.join(follower)
   return () => feed.leave(follower, linger)
 }
@@ -425,6 +434,21 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
     // Two ids for one event, or one that could not be read: nothing is left out.
     drop(targets, !unread && writes.size === 1 ? [...writes][0] : undefined)
   }
+
+  /** Tells all who follow, but for those who were stopped, also by one told before. */
+  const refused = (error: GetbyError, signal: AbortSignal) =>
+    Promise.all(
+      [...followers].map(async (one) => {
+        if (signal.aborted || one.leaving !== undefined || !followers.has(one)) return
+        try {
+          // Also when the stream was opened again meanwhile: one that drops everything and then
+          // says `false` would be refused and told for ever.
+          if ((await one.onRefused?.(error)) === false) remove(one)
+        } catch (thrown) {
+          console.error(thrown)
+        }
+      }),
+    )
 
   const follow = async (signal: AbortSignal, again: boolean) => {
     const said: Said = {}
@@ -472,9 +496,12 @@ function openFeed(client: Client, url: string | URL, request: ClientOptions, clo
         }
       } catch (error) {
         // A lost connection is the life of a feed, also when the page is left or loaded again, and
-        // nothing is said of it. A refusal is said, once for a row of failures.
-        const lost = error instanceof GetbyError && error.kind !== 'http'
-        if (!lost && !signal.aborted && failures === 0) console.error(error)
+        // nothing is said of it. A refusal is said, once for a row of failures, unless all are told.
+        const refusal = error instanceof GetbyError && error.kind === 'http'
+        const lost = error instanceof GetbyError && !refusal
+        const told = refusal && [...followers].every((one) => one.onRefused)
+        if (!lost && !told && !signal.aborted && failures === 0) console.error(error)
+        if (refusal) await refused(error, signal)
       }
       gap = true
       if (opened !== undefined && Date.now() - opened >= GOOD) failures = 0

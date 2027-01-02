@@ -74,7 +74,7 @@ followChanges(api, '/changes', {
 
 `change` gives nothing for an event that drops nothing. When it throws, all of `drops` is dropped.
 
-- **It comes back.** When the stream ends or is lost, or a request fails, it opens again after a wait that grows up to 30 seconds, or the wait the server asked for with `retry:`, and sends `Last-Event-ID`. A request that is refused, such as with a `401`, is logged once; a lost connection is not.
+- **It comes back.** When the stream ends or is lost, or a request fails, it opens again after a wait that grows up to 30 seconds, or the wait the server asked for with `retry:`, and sends `Last-Event-ID`. A request that is refused, such as with a `401`, is logged once, or given to [`onRefused`](#a-feed-that-is-refused); a lost connection is not.
 - **Your own write loads twice, unless its event says whose it is.** The write drops what it changed, and the event that the server then sends for it drops that again. [A write of your own](#a-write-of-your-own) has the way to one load. Do not leave events out by user in `change`: another tab of the same user would keep the old answers.
 - **A gap drops everything it speaks of.** An event may have been missed while it was away, so after every new connection all of `drops` of all who follow is dropped. The first connection drops nothing: a change in the moment between a page's first answers and the feed opening is not seen.
 - **`204` ends it**, as for an `EventSource`. What `dropAtEnd` asks for is dropped then, also when it is the first answer.
@@ -89,6 +89,31 @@ The function it gives stops it. In a component, give it back to whatever ends wi
 $effect(() => followChanges(api, '/changes', { drops: '/todos' })) // Svelte
 useEffect(() => followChanges(api, '/changes', { drops: '/todos' }), []) // React
 ```
+
+### A feed that is refused
+
+A feed that the server refuses is asked for again for as long as the page is open, also when the session has ended and every answer is a `401`. `onRefused` is called with the error of each refusal, and `false` from it ends the feed:
+
+```ts
+import { followChanges } from 'getby.js/browser'
+
+declare function signIn(): Promise<boolean>
+
+followChanges(api, '/changes', {
+  drops: '/todos',
+  async onRefused({ status }) {
+    // Such as a 503: it is asked for again after the wait.
+    if (status !== 401) return
+    // Without a new session there is nothing to follow.
+    return await signIn()
+  },
+})
+```
+
+- **A refusal is an answer with an error status**, a `503` as much as a `401`, so look at `status`. A lost connection is none, and neither is an answer that is no event stream, which is logged as before.
+- **The next try waits for the promise it gives**, and then for the usual wait. When it throws, that is logged and the feed goes on.
+- **`false` ends the feed as the function that stops it does**, but at once, without `linger`. What `dropAtEnd` asks for is dropped. Where several follow one feed, each is asked, and `false` ends it only for the one that gave it.
+- **Give `false` when it signs the visitor out** with `api.invalidate()`: that opens the stream again at once, and without `false` it would be refused again, with no wait between.
 
 ### Several pages on one feed
 
