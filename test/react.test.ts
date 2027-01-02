@@ -6,6 +6,7 @@ import {
   startTransition,
   useEffect,
   useState,
+  version,
 } from 'react'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Dehydrated } from '../src/index.js'
@@ -446,7 +447,9 @@ describe('`<Hydrate>` in a page that is shown', () => {
     const page = (data: Dehydrated, more?: ReactNode) =>
       h(StrictMode, null, h(GetbyProvider, { client: api }, h(Watch), h(Hydrate, { data }, h(Reads), more)))
     const view = render(page(first))
-    expect(reads).toEqual([{ at: '/todos', n: 1 }, false, { at: '/todos', n: 1 }, false])
+    // `StrictMode` renders twice, which the test renderer of React 18 leaves out.
+    const once = [{ at: '/todos', n: 1 }, false]
+    expect(reads).toEqual(version.startsWith('18.') ? once : [...once, ...once])
     await sleep(10)
     view.flush()
     expect(gets()).toBe(0)

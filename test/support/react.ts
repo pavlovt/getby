@@ -26,8 +26,10 @@ console.error = (...told: unknown[]) => {
 
 /** Renders `element` at once, effects and all. `flush` does what waits, as a browser would a moment later. */
 export function render(element: ReactNode) {
+  // The renderer of React 18 makes a root of before React 18 when it is not told to, and no app has that.
+  const concurrent = { unstable_isConcurrent: true } as never
   // The types of the renderer leave `unstable_flushSync` out.
-  const root = create(null as never) as ReturnType<typeof create> & {
+  const root = create(null as never, concurrent) as ReturnType<typeof create> & {
     unstable_flushSync(change: () => void): void
   }
   let shown = element

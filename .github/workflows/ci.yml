@@ -46,6 +46,28 @@ jobs:
       # One of the jobs also measures what the tests cover, and fails below the thresholds of vitest.config.ts.
       - run: pnpm ${{ matrix.os == 'ubuntu-latest' && matrix.node == 24 && 'coverage' || 'test' }}
 
+  # The lowest version of each peer range, which `test` does not run: it has the newest.
+  floors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [react, vue, svelte, next, nuxt, angular]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 12
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: pnpm
+      # It installs in a copy in RUNNER_TEMP, so nothing is installed here.
+      - run: node scripts/floors.mjs ${{ matrix.framework }}
+
   # The package as npm would give it: packed, installed in an empty project, and used.
   package:
     runs-on: ubuntu-latest

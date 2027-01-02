@@ -1,6 +1,6 @@
 # React
 
-`useQuery()` from `getby.js/react` makes a call a part of a component. It needs React 18 or later, and is tested with React 19.
+`useQuery()` from `getby.js/react` makes a call a part of a component. It needs React 18 or later, and is tested with React 18.0 and 19.
 
 ```tsx file=Todos.tsx
 import { useState } from 'react'

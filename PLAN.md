@@ -900,7 +900,8 @@ So a read in a render must change nothing, and the core got the way to ask.
   leaves out the second run of a render in `StrictMode` when it reads the same: it is React's check, and
   the case of `keepPrevious` compares the reads by identity.
 - **The browser test of `examples/react` runs against the dev server**: a built app has no `StrictMode`.
-- **React 18** is allowed by the peer range and uses nothing newer, but only 19.3 was run.
+- **React 18** is allowed by the peer range. The job `floors` of CI runs the tests with 18.0.0; no app was run
+  with it, and its test renderer leaves the second render of `StrictMode` out.
 - **For step 20**: a `'use client'` file of the app renders `<ToriokiProvider client={api}>` around the
   root layout, with the client of the module. A Server Component awaits its calls with the client of the
   request and renders `<Hydrate data={api.dehydrate()}>` around its page: the data crosses as props. The
@@ -963,7 +964,8 @@ Read in the installed Next.js 16.5.3 (`dist/docs`, `dist/server/lib/patch-fetch.
 - **Nothing new in `torioki/react` or the core.** `<Hydrate>` and `<ToriokiProvider>` are imported from
   `torioki/react` in a Server Component as they are; `torioki/next` has no `'use client'` and exports only
   `requestClient`.
-- **The peer range is `next >= 16`**, the only version that was run. It needs React 19 for `cache()`.
+- **The peer range is `next >= 16`**. It needs React 19 for `cache()`. The job `floors` of CI runs the tests with
+  16.0.0, which mock `next/headers`, and checks the types; the app was run only with 16.5.3.
 - **The example does not call `router.refresh()`** after signing in or out: its answer may come after a
   write and would bring the list from before, which `hydrate()` shows as fresh. `api.invalidate()` is enough
   there. The `[id]` of a page is checked to be a number before it is a part of a path.
