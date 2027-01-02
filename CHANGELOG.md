@@ -3,6 +3,7 @@
 ## 0.33.0
 
 - **Added:** `update` of a write: `api.post('/todos', todo, { update: (made) => list.update((all) => [...all, made]) })`. It runs with the parsed answer before the write drops what it made old, and what it writes by hand, with `api.set` or a bound resource, is not dropped and not asked for again. See [writing the answer of a write](docs/invalidation.md#writing-the-answer-of-a-write).
+- **Added:** `testAsBrowser()` of `@re-runes/core/testing` (0.22.0) is heard by getby too: a test in plain Node has clients that are one visitor's, without a `window` and a `document`. Not in production. See [in a test](docs/server.md#in-a-test).
 - **Changed:** a `DELETE` forgets its own path and no longer has it asked for again by who shows it, which gave a `404`. The lists above are asked for as before. For an address that goes on existing, such as `/cart`, name it: `api.delete('/cart', { invalidates: ['/cart'] })`.
 - **Changed:** with `responseType: 'json'`, of the client or of the call, an empty 200 to a `GET` is a failure of the kind `parse`. It was `undefined`, so an answer that was cut off looked like one. A write, a 204, a 205 and a `HEAD` give `undefined` as before, and so does every call without the option.
 - **Changed:** with `keepPrevious`, when the next address fails, the answer of the address before goes: `current` is `initial` beside the `error`. It stayed, and looked like an answer of the address that failed.

@@ -268,3 +268,46 @@ describe('`retry` of a `POST` that reads (D-26)', () => {
     expect(named.asked).toHaveLength(1)
   })
 })
+
+describe('a test in plain Node that says it is a browser (C-6)', () => {
+  const mark = Symbol.for('re-runes.browser')
+  const scope = globalThis as { [mark]?: boolean }
+
+  afterEach(() => {
+    delete scope[mark]
+    vi.unstubAllEnvs()
+  })
+
+  /** What `testAsBrowser()` of `@re-runes/core/testing` sets. */
+  const client = () => {
+    const fetch = vi.fn(async () => Response.json({ secret: 1 }))
+    const api = createClient({ baseURL: 'http://test', fetch, headers: { authorization: 'me' } })
+    return { api, fetch }
+  }
+
+  it('has clients that are one visitor’s, and nothing on the console', async () => {
+    const said = vi.spyOn(console, 'warn')
+    scope[mark] = true
+    const { api } = client()
+    await api('/me')
+    expect(api.known('/me')?.data).toEqual({ secret: 1 })
+    vi.stubEnv('VITEST', '')
+    vi.stubEnv('NODE_ENV', 'development')
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('document', {})
+    client()
+    vi.unstubAllGlobals()
+    expect(said).not.toHaveBeenCalled()
+  })
+
+  it('is a server again without the mark, and always in production', async () => {
+    const plain = client()
+    await plain.api('/me')
+    expect(plain.api.known('/me')).toBeUndefined()
+    scope[mark] = true
+    vi.stubEnv('NODE_ENV', 'production')
+    const live = client()
+    await live.api('/me')
+    expect(live.api.known('/me')).toBeUndefined()
+  })
+})

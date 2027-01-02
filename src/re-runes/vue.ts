@@ -10,6 +10,7 @@ import {
   createSubscriber,
 } from '@re-runes/vue/reactivity'
 import { getCurrentScope, onScopeDispose } from 'vue'
+import { testsAsBrowser } from '../cache.js'
 import {
   type CreateStream,
   createAction,
@@ -26,7 +27,7 @@ import { createResource } from './resource.js'
  * what a browser shows at its first read, before it has asked: `initial`, no `error`, and `loading`
  * while its source is on.
  */
-const SERVER = typeof document === 'undefined'
+const SERVER = typeof document === 'undefined' && !testsAsBrowser()
 
 export type {
   Action,

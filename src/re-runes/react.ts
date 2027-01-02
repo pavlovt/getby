@@ -9,6 +9,7 @@ import {
   bindResource,
   createSubscriber,
 } from '@re-runes/react/reactivity'
+import { testsAsBrowser } from '../cache.js'
 import type { Client } from '../client.js'
 import {
   type CreateQuery,
@@ -26,7 +27,7 @@ import { createResource } from './resource.js'
  * what a browser shows at its first read, before it has asked: `initial`, no `error`, and `loading`
  * while its source is on.
  */
-const SERVER = typeof document === 'undefined'
+const SERVER = typeof document === 'undefined' && !testsAsBrowser()
 
 export type {
   Action,

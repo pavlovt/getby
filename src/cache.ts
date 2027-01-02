@@ -602,8 +602,24 @@ export function addConditions(headers: Headers, previous: Entry): boolean {
   return Boolean(etag || modified)
 }
 
+const BROWSER = Symbol.for('re-runes.browser')
+
+/**
+ * True in a test that runs in plain Node and has said that it is a browser, with `testAsBrowser()` of
+ * `@re-runes/core/testing`: one switch for both libraries. Never in production, where a server would
+ * keep what one visitor is given for the next.
+ */
+export function testsAsBrowser(): boolean {
+  const scope = globalThis as {
+    [BROWSER]?: boolean
+    process?: { env?: Record<string, string | undefined> }
+  }
+  return scope[BROWSER] === true && scope.process?.env?.NODE_ENV !== 'production'
+}
+
 /** True in a page, where the memory is one visitor's. A worker of any kind may serve many. */
 export function inBrowser(): boolean {
+  if (testsAsBrowser()) return true
   const scope = globalThis as { window?: unknown; document?: unknown }
   return typeof scope.window !== 'undefined' && typeof scope.document !== 'undefined'
 }
@@ -616,7 +632,7 @@ export function serverWithPage(): boolean {
   const { process } = globalThis as {
     process?: { versions?: Record<string, string | undefined>; env?: Record<string, string | undefined> }
   }
-  if (!inBrowser() || !process?.versions?.node || process.versions.electron) return false
+  if (testsAsBrowser() || !inBrowser() || !process?.versions?.node || process.versions.electron) return false
   const { NODE_ENV, VITEST, JEST_WORKER_ID } = process.env ?? {}
   return NODE_ENV !== 'test' && !VITEST && !JEST_WORKER_ID
 }
