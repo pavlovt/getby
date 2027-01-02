@@ -314,7 +314,7 @@ What an independent read of the server part found.
 - `torioki/react`: `useQuery(api, source, options)` and `useAction(api, write)`, with everything that `query()` and `action()` have. The source is a value given at each render, and equal values are one source. A render changes nothing, so `StrictMode` and a render that React throws away start and stop no request. React 18 or later is an optional peer dependency.
 - `<ToriokiProvider client={api}>` gives each render on a server a client of its own, so the client of a module never renders a page there; `useClient()` gives it, and `<Hydrate data={api.dehydrate()}>` gives it the answers of the server, there and in the browser.
 - `torioki/reactive` has `createHookQuery` and `createHookAction`, for a framework that runs a component again as a whole.
-- Docs: [React](https://pavlovt.github.io/projects/torioki/docs/react/). The example is `examples/react`.
+- Docs: [React](https://pavlovt.github.io/projects/getby/docs/react/). The example is `examples/react`.
 
 ## 0.10.0 (2026-12-28)
 
@@ -336,7 +336,7 @@ What an independent read of the server part found.
 - With such a client, `query()` reads the type of its answer from the path that its source gives.
 - The `torioki paths` command writes the paths of an OpenAPI document as one object, a level for each segment, to keep in a configuration: `api.get(apiPaths.todos.$id.$, { params: { id: 7 } })`. With `--check` it writes nothing and fails when the file is behind the document. `torioki/openapi` exports `groupPaths` and `pathsSource`.
 - `DataOf`, `BodyOf`, `QueryOf`, `ParamsOf` and `PathsOf` name the parts of a path of the document.
-- Docs: [OpenAPI](https://pavlovt.github.io/projects/torioki/docs/openapi/) is about the client that knows its API, the paths, and how to keep both files up to date; [path parameters](https://pavlovt.github.io/projects/torioki/docs/calls/#path-parameters) are on the page of the calls.
+- Docs: [OpenAPI](https://pavlovt.github.io/projects/getby/docs/openapi/) is about the client that knows its API, the paths, and how to keep both files up to date; [path parameters](https://pavlovt.github.io/projects/getby/docs/calls/#path-parameters) are on the page of the calls.
 
 ## 0.7.0 (2026-12-28)
 
@@ -350,13 +350,13 @@ What an independent read of the server part found.
 - `current` stays the same object when a refetch brings the same data.
 - `torioki/reactive` exports `createQuery`, for a framework that has no entry.
 - A client whose cache is shared between visitors remembers nothing, and `dehydrate()` and `hydrate()` throw on it: the client that renders a page on a server is made for the request, with `cache: { shared: false }`.
-- Docs: [Server rendering](https://pavlovt.github.io/projects/torioki/docs/server-rendering/) and [Another framework](https://pavlovt.github.io/projects/torioki/docs/reactive/).
+- Docs: [Server rendering](https://pavlovt.github.io/projects/getby/docs/server-rendering/) and [Another framework](https://pavlovt.github.io/projects/getby/docs/reactive/).
 
 ## 0.5.1 (2026-12-28)
 
 The code is that of 0.5.0.
 
-- Docs: [OpenAPI](https://pavlovt.github.io/projects/torioki/docs/openapi/), a typed client made from an OpenAPI document over `api.fetch`, with an example of openapi-fetch.
+- Docs: [OpenAPI](https://pavlovt.github.io/projects/getby/docs/openapi/), a typed client made from an OpenAPI document over `api.fetch`, with an example of openapi-fetch.
 
 ## 0.5.0 (2026-12-28)
 
@@ -385,7 +385,7 @@ The code is that of 0.5.0.
 
 The code is that of 0.2.0.
 
-- [Documentation](https://pavlovt.github.io/projects/torioki/docs/): guides, a reference and the limits. The README
+- [Documentation](https://pavlovt.github.io/projects/getby/docs/): guides, a reference and the limits. The README
   and the page on npm link to it.
 - Releases are published to npm from GitHub, with provenance.
 
