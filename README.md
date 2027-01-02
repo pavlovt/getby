@@ -323,7 +323,7 @@ There are no dependencies.
 |---|---|
 | `getby.js` | 20.1 kB |
 | `getby.js/reactive` | 7.5 kB |
-| `getby.js/browser` | 4.3 kB |
+| `getby.js/browser` | 4.6 kB |
 | `getby.js/svelte` | 7.1 kB |
 | `getby.js/re-runes` | 0.3 kB |
 | `getby.js/re-runes/react` | 11.2 kB |
