@@ -126,6 +126,43 @@ await api.post('/payments', { amount: 10 }, { retry: { attempts: 3, idempotencyK
 
 A key that the call gives itself, in its `headers`, is kept. Do not turn it on for a server that ignores the header: it would do the work twice.
 
+## Calls that wait while offline
+
+A call that is made while the browser is offline fails at once. With `offline: 'wait'` it waits until the browser is online, and is sent then. It is for a call, or for the client:
+
+```ts
+await api.post('/todos', { text: 'Buy milk' }, { offline: 'wait' })
+```
+
+- **The body is the one that was given,** also when the object changes while it waits. The headers are made when it is sent, so that a token is not an old one.
+- **A read gives what is kept.** It waits only when there is nothing fresh, and with [`staleIfError`](#an-old-answer-in-place-of-an-error) only when there is nothing at all.
+- **`timeout` does not count the wait,** since it is for one attempt. To wait for a minute at most: `signal: AbortSignal.timeout(60_000)`.
+- **It goes by what the browser says,** `navigator.onLine`, which can say online where there is no network behind the Wi-Fi. Such a call fails as any other. With `retry`, each attempt waits until the browser is online; for a `POST` see [posts that may be sent twice](#posts-that-may-be-sent-twice). Node does not say, so nothing waits on a server.
+- **A page that is closed loses what waits.** Nothing is stored.
+
+**End what waits when the visitor signs out,** or it is sent as who comes next. `api.cancelWaiting()` rejects each call that was not sent yet with an `AbortError`:
+
+```ts
+api.cancelWaiting()
+await api.post('/sign-out')
+```
+
+With a [`scope`](cache.md) that is a text, or a function that gives one at once, a write that waited is not sent when the scope has changed meanwhile.
+
+## Calls one after another
+
+Two writes that save the same thing may arrive in the other order, and the older one wins. `order` is the name of a line: calls with the same one are sent one after another, each when the one before it has ended.
+
+```ts
+await api.put(`/notes/${id}`, { text: 'Buy milk' }, { order: `note ${id}`, offline: 'wait' })
+```
+
+- **One that fails does not stop those behind it.** Each call has its own error. Where the next one makes no sense after a failure, give them a `signal` and abort it.
+- **A line has no time limit.** A call that hangs holds those behind it, so give a `timeout`.
+- **A call that is aborted while it is sent frees the line at once,** and the server may still be working on it.
+- **It is an option of a call, not of a client,** and the line is one of this page: other tabs have their own. Do not wait for a call of the same line inside a hook or the `update` of one.
+- **What a write drops is asked for while the next one waits.** To show what the user typed until the last one has ended, show your own state and not the answer.
+
 ## Signing in again
 
 `onUnauthorized` runs on a `401`. It refreshes the token, or renews the session, and the call is then built again, so that `headers` gives the new credential, and sent once more.

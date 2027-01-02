@@ -144,6 +144,11 @@ interface Tools {
    * a write of this client (see `writeId` of the options), what that write dropped is left out.
    */
   invalidate: Fetcher['invalidate']
+  /**
+   * Ends every call that is not sent yet because it waits for the network (`offline: 'wait'`) or for
+   * its turn (`order`), such as when the visitor signs out. Each rejects with an `AbortError`. A call that was sent goes on.
+   */
+  cancelWaiting: Fetcher['cancelWaiting']
   /** Where a call is kept, or nothing when it is not one that is cached. The `onRequest` hooks run, as for a call. */
   keyOf(url: FetchInput, options?: ClientOptions): Promise<Place | undefined>
   /** As `keyOf`, with the URL and the tags of a call that is not cached too. */
@@ -626,6 +631,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
     send: <T>(ready: ReadyCall<T>, options?: ClientOptions) => call<T>(...split(ready, options)),
     fetch: fetcher.fetch,
     invalidate: fetcher.invalidate,
+    cancelWaiting: fetcher.cancelWaiting,
 
     async peek<T>(input: FetchInput | ReadyCall, given?: ClientOptions): Promise<Kept<T> | undefined> {
       const [url, options = {}] = split(input, given)

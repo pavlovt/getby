@@ -60,6 +60,7 @@ import {
 } from './network.js'
 import { fillPath, type Params } from './path.js'
 import { memoryStore, type Store, type StoreFill } from './store.js'
+import { createTurns, type Turns, Unsent } from './turns.js'
 
 type HeaderValues =
   | Headers
@@ -160,6 +161,18 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
    * itself. Only a write to the origin of the client's `baseURL`, or of the page, carries it.
    */
   writeId?: boolean | string
+  /**
+   * `'wait'`: a call that is made while the browser is offline waits until it is online, and is sent
+   * then, with the headers of that moment. Otherwise it fails at once. A page that is closed loses
+   * what waits. `api.cancelWaiting()` ends it, such as when the visitor signs out.
+   */
+  offline?: 'wait' | 'fail'
+  /**
+   * The name of a line: calls with the same one are sent one after another, each when the one before
+   * it has ended, also when that one failed. For writes that save while the user types. For a call
+   * alone, not for a client.
+   */
+  order?: string
   /** Runs before a request, and may give another: `onRequest: ({ request }) => { ... }`. */
   onRequest?: OneOrMore<RequestHook>
   /** Runs with every answer of the server, and may give another. */
@@ -297,6 +310,12 @@ export interface Fetcher {
   patched(update: () => unknown): Promise<Patch>
   /** The `update` that a write by hand belongs to now. */
   patching(): Patch | undefined
+  /**
+   * Ends every call that is not sent yet because it waits for the network (`offline: 'wait'`) or for
+   * its turn (`order`), of this client and those made with `create()`. Each rejects with an
+   * `AbortError`. A call that was sent goes on.
+   */
+  cancelWaiting(): void
   /** The events since `from`, for who follows them without listening. */
   changes(from?: number): Changes
   /**
@@ -363,6 +382,8 @@ const OWN = [
   'cache',
   'invalidates',
   'writeId',
+  'offline',
+  'order',
   'onRequest',
   'onResponse',
   'onError',
@@ -411,6 +432,7 @@ interface Family {
   puts: Set<Put>
   /** The `update` functions that run now. */
   patches: Set<Patch>
+  turns: Turns
 }
 
 /** A write by hand that is not stored yet: a drop after it waits for it, and then drops it too. */
@@ -724,6 +746,25 @@ function addQuery(url: URL, query: Query | undefined): void {
   }
 }
 
+/** The `scope` of this moment, or `false` when it is not known at once. */
+function scopeOf({ cache }: Resolved): string | false | undefined {
+  const { scope } = cache.options
+  if (typeof scope !== 'function') return scope || undefined
+  // One that takes the request reads it, and there is none here.
+  if (scope.length > 0) return false
+  try {
+    const now = (scope as () => unknown)()
+    if (typeof now === 'string' || now === undefined) return now || undefined
+    // A promise: its failure is the call's to hear, not this question's.
+    if (typeof (now as PromiseLike<unknown> | null)?.then === 'function') {
+      ;(now as PromiseLike<unknown>).then(undefined, () => {})
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
 /** What `fetch` takes as a body, besides text, `URLSearchParams` and a stream. */
 const BODIES = new Set(['ArrayBuffer', 'SharedArrayBuffer', 'Blob', 'File', 'FormData'])
 
@@ -757,6 +798,16 @@ function formOf(body: object): FormData | undefined {
     }
   }
   return form
+}
+
+/** A body as it is now, for a call that is sent later: an object that becomes JSON or a form is copied. */
+function taken(body: FetchOptions['body']): FetchOptions['body'] {
+  if (typeof body !== 'object' || body === null || body instanceof URLSearchParams) return body
+  const form = formOf(body)
+  if (form) return form
+  if (!isJson(body) && typeof (body as { toJSON?: unknown }).toJSON !== 'function') return body
+  const copy: unknown = JSON.parse(JSON.stringify(body) ?? 'null')
+  return typeof copy === 'object' && copy !== null ? copy : { toJSON: () => copy }
 }
 
 /** The fields of the options that a `Request` would drop, such as `dispatcher`, or nothing. */
@@ -938,6 +989,7 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
     flights: new Map(),
     switch: { enabled: true },
     renewals: new WeakMap(),
+    turns: createTurns(),
     writes: new Map(),
     puts: new Set(),
     patches: new Set(),
@@ -947,7 +999,11 @@ export function createFetcher(options: FetchOptions = {}): Fetcher {
 
 function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   refuseFunction(layers.at(-1)?.baseURL)
-  const { store, namespace, events, flights, writes, puts, patches } = family
+  // All the calls of a client in one line: one that a hook makes would wait for the call it runs in.
+  if (layers.at(-1)?.order !== undefined) {
+    throw new TypeError('getby: `order` is an option of a call, and not of a client.')
+  }
+  const { store, namespace, events, flights, writes, puts, patches, turns } = family
 
   const stageOn = (resolved: Resolved) =>
     resolved.cache.on && resolved.cache.mode !== 'no-store' && family.switch.enabled
@@ -963,13 +1019,14 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   const readsBy = (method: string, { cache }: Resolved) =>
     method.toUpperCase() === 'POST' && cache.explicit && cache.mode !== 'no-store'
 
-  const network = (request: Request, resolved: Resolved, body: Body) =>
+  const network = (request: Request, resolved: Resolved, body: Body, waits = true) =>
     send(request, {
       fetch: resolved.options.fetch,
       timeout: resolved.options.timeout,
       retry: resolved.options.retry,
       replayable: body.replayable,
       reads: readsBy(request.method, resolved),
+      ready: waits && resolved.options.offline === 'wait' ? () => turns.online(request.signal) : undefined,
       extras: extrasOf(resolved.options),
     })
 
@@ -1251,6 +1308,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     resolved: Resolved,
     previous: Entry | undefined,
     report: Report,
+    behind = false,
   ): Flight {
     const { key, tags, ttl, names } = joined(located, previous)
     const named = names.length > 0 ? { tags: [...names] } : undefined
@@ -1291,7 +1349,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           }
         }
         const asked = previous !== undefined && addConditions(request.headers, previous)
-        const response = await network(request, resolved, body)
+        // Who can be given what is kept does not wait for the network.
+        const waits = !(previous && (behind || resolved.cache.options.staleIfError))
+        const response = await network(request, resolved, body, waits)
 
         const shared = family.shared || resolved.cache.options.shared === true
         if (asked && previous && response.status === 304) {
@@ -1438,7 +1498,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           if (!flights.has(key)) {
             // The caller is gone when it ends: their signal must not stop it.
             const behind = new Request(request.body ? request.clone() : request, { signal: null })
-            void start(located, behind, body, resolved, entry, report).promise.then(async (outcome) => {
+            void start(located, behind, body, resolved, entry, report, true).promise.then(async (outcome) => {
               if (outcome.type === 'failed') await report(outcome.error)
               if (outcome.type === 'live') letGo(outcome.response)
             })
@@ -1577,10 +1637,33 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
 
   async function fetchIt(input: FetchInput, init?: FetchOptions): Promise<Response> {
     const resolved = optionsOf(input, init)
-    const { options, hooks } = resolved
+    const { options } = resolved
     // Here, and not where it is used: a mistake of the caller is no failure of the network.
     checkTimeout(options.timeout)
     checkRetry(options.retry)
+    const { order, signal = input instanceof Request ? input.signal : undefined } = options
+    const method = (options.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+    // A read waits where it is sent, after the cache: what is kept is given offline too.
+    const holds = options.offline === 'wait' && !isRead(method) && !readsBy(method, resolved)
+    if (order === undefined && !holds) return sendIt(input, resolved)
+
+    // What is sent is what was given, not what it has become: the user types on.
+    if (options.body !== undefined) options.body = taken(options.body)
+    if (options.params) options.params = { ...options.params }
+    const at = input instanceof URL ? new URL(input) : input
+    const user = scopeOf(resolved)
+    const go = async () => {
+      if (holds) await turns.online(signal ?? undefined)
+      if (typeof user === 'string' && scopeOf(resolved) !== user) {
+        throw new Unsent('the `scope` changed')
+      }
+      return sendIt(at, resolved)
+    }
+    return order === undefined ? go() : turns.inTurn(order, signal ?? undefined, go)
+  }
+
+  async function sendIt(input: FetchInput, resolved: Resolved): Promise<Response> {
+    const { options, hooks } = resolved
     const signIn = options.onUnauthorized || undefined
     const renewal = signIn && renewalOf(signIn)
     // Read before the headers are made: a sign-in that ends from here on is newer than them.
@@ -1670,6 +1753,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     } catch (error) {
       forget(write)
       if (unmapped) throw unmapped.error
+      if (error instanceof Unsent) throw error
       const mapped = map(error)
       await reportTo(hooks.onError, request, mapped, options)
       throw mapped
@@ -1891,23 +1975,9 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       return reads ? freshTime({ headers }, options, family.shared || options.shared === true) : 0
     },
 
-    scopeNow(init) {
-      const { scope } = resolve(layers, init).cache.options
-      if (typeof scope !== 'function') return scope || undefined
-      // One that takes the request reads it, and there is none here.
-      if (scope.length > 0) return false
-      try {
-        const now = (scope as () => unknown)()
-        if (typeof now === 'string' || now === undefined) return now || undefined
-        // A promise: its failure is the call's to hear, not this question's.
-        if (typeof (now as PromiseLike<unknown> | null)?.then === 'function') {
-          ;(now as PromiseLike<unknown>).then(undefined, () => {})
-        }
-        return false
-      } catch {
-        return false
-      }
-    },
+    scopeNow: (init) => scopeOf(resolve(layers, init)),
+
+    cancelWaiting: turns.cancel,
 
     namespace,
     shared: family.shared,

@@ -31,6 +31,7 @@ The types `Client`, `ClientOptions`, `CacheOptions`, `RawResponse`, `ReadyCall`,
 | `api.send(call, options?)` | The parsed body of a call that another typed client made, such as `request()` of [Hino's](hino.md#typed-calls-in-a-query), typed by it. The options are over those of the call, with the headers and the query joined. |
 | `api.fetch(input, init?)` | A `Response`, as `fetch` gives. |
 | `api.invalidate(target?, { writeId }?)` | Drops a path and everything below it, `{ under }`, `{ exact }`, `{ tags }`, a list of them, or everything. `{ under: '/todos' }` is the same as `'/todos'`. With the `writeId` of an event, less what [that write of the client](streams.md#a-write-of-your-own) dropped itself. |
+| `api.cancelWaiting()` | Ends each call that is not sent yet because it waits for the network or for its turn. It rejects with an `AbortError`. |
 | `api.peek(url, options?)` | `{ data, stale, storedAt }` or `undefined`. Never a request. The `onRequest` hooks run. |
 | `api.set(url, value, options?)` | Writes an answer, as a call is to give it: no `onResponse` hook runs on it. `false` when the call is not one that is cached. |
 | `api.subscribe(listener)` | Hears of `set` and `invalidate`. Gives the function that stops it. |
@@ -67,6 +68,8 @@ Of a client and of a call.
 | `parseJson` | `JSON.parse` | How JSON text is read. |
 | `cache` | on | `false`, `true`, [cache options](cache.md#the-options), or one of `fetch`'s own strings. |
 | `invalidates` | `'auto'`; `false` for a `POST` that asks for the cache | What a write drops: `'auto'`, `false`, or a list. |
+| `offline` | `'fail'` | `'wait'`: a call made while the browser is offline is sent when it is online. See [offline](errors.md#calls-that-wait-while-offline). |
+| `order` | | For a call only: the name of a line whose calls are sent one after another. See [order](errors.md#calls-one-after-another). |
 | `writeId` | `false` | `true` gives each write to the client's own origin an id in the header `x-getby-write`, and a string names another header. See [a write of your own](streams.md#a-write-of-your-own). |
 | `onRequest`, `onResponse`, `onError` | none | [Hooks](hooks.md): a function or a list. |
 

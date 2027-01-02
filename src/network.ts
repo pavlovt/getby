@@ -50,6 +50,8 @@ export interface NetworkOptions {
   replayable?: boolean
   /** It reads, whatever its method: it is sent again as a `GET` is. */
   reads?: boolean
+  /** Waited for before each attempt: `offline: 'wait'`. */
+  ready?: (() => Promise<void> | undefined) | undefined
   /** Fields that are not of `RequestInit`, such as Node's `dispatcher`, given to `fetch` as they are. */
   extras?: Record<string, unknown>
 }
@@ -294,6 +296,7 @@ export async function send(request: Request, options: NetworkOptions = {}): Prom
     const last = attempt >= tries
     let answer: Response | undefined
     let failure: unknown
+    if (options.ready) await options.ready()
     try {
       const response = await once(last ? request : request.clone(), fetcher, timeout, options.extras)
       if (last || !statuses.includes(response.status)) return response
