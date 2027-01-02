@@ -323,7 +323,13 @@ export function clientWithin(
     hear,
   }: { signal: AbortSignal; tags: readonly Tag[]; reload: boolean; hear: Within },
 ): Client {
-  const defaults = { signal, cache: { tags, ...(reload && { mode: 'reload' as const }) }, [WITHIN]: hear }
+  const defaults = {
+    signal,
+    // A read drops nothing, also one that is a `POST`: it could drop what this fetcher has just read.
+    invalidates: false as const,
+    cache: { tags, ...(reload && { mode: 'reload' as const }) },
+    [WITHIN]: hear,
+  }
   return api.create(defaults as ClientOptions)
 }
 

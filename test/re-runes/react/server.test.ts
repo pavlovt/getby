@@ -28,4 +28,13 @@ describe('getby.js/re-runes/react on a server', () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(asked).toBe(0)
   })
+
+  it.each([1, 0, ''])('takes the value %j of a source as one', async (value) => {
+    const api = createClient({ baseURL: 'http://test', fetch: async () => Response.json('ok') })
+    const one = bind(api).resource(
+      () => value,
+      (_, { api }) => api('/a'),
+    )
+    expect(await one.load()).toBe('ok')
+  })
 })

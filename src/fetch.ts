@@ -628,6 +628,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     later: init !== undefined && LATER in init,
   }
   let query: Query | undefined
+  /** A fetcher that asks the server: no call inside says otherwise. */
+  let anew = false
   const add = (layer: FetchOptions, call: boolean) => {
     for (const [name, value] of Object.entries(layer)) if (value !== undefined) options[name] = value
     resolved.headers.push(layer.headers)
@@ -657,6 +659,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     if ((call || within) && !cache.on) return
     cache.on = setting !== false
     if (typeof setting === 'object') {
+      if (within && setting.mode === 'reload') anew = true
       for (const [name, value] of Object.entries(setting)) {
         // A client that stores nothing stores nothing in a fetcher either.
         if (name === 'mode' && within && cache.mode === 'no-store') continue
@@ -676,6 +679,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
   // The headers of a `Request` are over the client's and under those of `init`, as with `fetch`.
   if (from) add({ headers: from.headers }, true)
   if (init) add(init, true)
+  if (anew && resolved.cache.mode !== 'no-store') resolved.cache.mode = 'reload'
   if (query) options.query = query
   delete options.headers
   return resolved
@@ -775,7 +779,10 @@ const queryText = (value: unknown): string =>
 
 function addQuery(url: URL, { query, writeQuery }: FetchOptions): void {
   if (writeQuery) {
-    const given = Object.entries(query ?? {}).filter(([, value]) => value !== undefined && value !== null)
+    const is = (value: unknown) => value !== undefined && value !== null
+    const given = Object.entries(query ?? {})
+      .map(([name, value]) => [name, Array.isArray(value) ? value.filter(is) : value] as const)
+      .filter(([, value]) => (Array.isArray(value) ? value.length : is(value)))
     if (!given.length) return
     const text = String(writeQuery(Object.fromEntries(given))).replace(/^[?&]/, '')
     if (text) url.search += `${url.search ? '&' : '?'}${text}`
@@ -2057,7 +2064,11 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       addQuery(url, options)
       let home: string | undefined
       try {
-        home = resolveUrl('', options.baseURL).origin
+        // That of the client: a call with a `baseURL` of its own may ask another host for the same path.
+        home = resolveUrl(
+          '',
+          layers.reduce<FetchOptions['baseURL']>((v, o) => o.baseURL ?? v, undefined),
+        ).origin
       } catch {
         // No base and no page: every URL is a whole one.
       }

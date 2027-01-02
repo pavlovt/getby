@@ -110,6 +110,9 @@ interface Held {
   drops: number
 }
 
+/** Whether a source asks for nothing, as re-runes has it: `0` and `''` are values for a fetcher. */
+const isOff = (value: unknown) => value === undefined || value === null || value === false
+
 /** How many calls of one resource are known by where they are kept. Past it, any drop makes all old. */
 const PLACES = 200
 
@@ -252,6 +255,8 @@ export function createResource<Bound extends (source: () => any, options: any) =
        * since: re-runes ends the load with what it has collected.
        */
       let load: { signal: AbortSignal; pages: Collected[] } | undefined
+      /** With a fetcher: what its last good answer was made of, by source value. A drop leaves it. */
+      const madeOf = new Map<string, readonly string[]>()
       let seen = api.drops()
       /** Up to where the events of the client were heard, for when nothing listens. */
       let heard = changesOf(api).count
@@ -280,6 +285,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
       let doubt = false
       /** The signals of the requests that run. One that a `load()` waits for goes on while nothing reads. */
       const inFlight = new Set<AbortSignal>()
+      const isAsking = () => [...inFlight].some((signal) => !signal.aborted)
       const hold = (call: ResourceCall, tags?: readonly string[]): Held | undefined => {
         if (!held) return undefined
         const name = nameOf(call)
@@ -329,7 +335,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
        */
       const forget = () => {
         // To forget ends what runs: after it, then.
-        if (!held || followed || [...inFlight].some((signal) => !signal.aborted)) return
+        if (!held || followed || isAsking()) return
         if (!doubt && ![...held.values()].some((one) => one.drops)) return
         const stays = (call: ResourceCall) => held.get(nameOf(call))?.drops === 0
         const kept: [call: ResourceCall, value: unknown][] = []
@@ -507,8 +513,10 @@ export function createResource<Bound extends (source: () => any, options: any) =
           places.clear()
           lost = true
         }
-        const place: Place = { ...where, call }
-        places.set(JSON.stringify(call), place)
+        const name = JSON.stringify(call)
+        // When it was last answered stays known: a poll that failed is followed by another one.
+        const place: Place = { ...where, call, at: places.get(name)?.at }
+        places.set(name, place)
         return place
       }
 
@@ -520,7 +528,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const polled = isPolled(text)
         const heard = new Set(taggedOf(api, names))
         // Until it has ended, also what the answer that is shown depends on. The list grows with each call.
-        const tags = [...new Set([...heard, ...(places.get(text)?.tags ?? [])])]
+        const tags = [...new Set([...heard, ...(places.get(text)?.tags ?? madeOf.get(text) ?? [])])]
         const place = placeOf({ url: '', tags }, value)
         const holds = hold(value, tags)
         const before = holds?.drops
@@ -547,6 +555,8 @@ export function createResource<Bound extends (source: () => any, options: any) =
           const answer = await fetch(value as never, { signal: sending.signal, api: within })
           if (signal.aborted) throw signal.reason
           tags.splice(0, tags.length, ...heard)
+          if (madeOf.size >= PLACES) madeOf.clear()
+          madeOf.set(text, tags)
           if (marks.get(mark) === made) marks.delete(mark)
           place.at = Date.now()
           if (holds && holds.drops === before) holds.drops = 0
@@ -610,14 +620,13 @@ export function createResource<Bound extends (source: () => any, options: any) =
         async send(call, { signal }) {
           if (refetching) anew.add(signal)
           const sent = () => (fetcher ? run(fetcher, call, signal) : ask(call, signal))
-          if (!held) return sent()
           inFlight.add(signal)
           try {
             return await sent()
           } finally {
             inFlight.delete(signal)
             // Once who waits for it has the answer.
-            if (!followed) setTimeout(forget)
+            if (held && !followed) setTimeout(forget)
           }
         },
         isOld(call, at) {
@@ -676,6 +685,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
               !isPatched(where, event.patch)
             for (const where of event.gone ? places.values() : []) {
               if (!dropped(where) || !touches(where.tags, event.gone!)) continue
+              // The answer of a fetcher may have more in it than what was deleted, such as its list.
+              if (fetcher && event.tags.some((tag) => !event.gone!.includes(tag) && where.tags.includes(tag)))
+                continue
               // It was deleted: who shows it is about to go, and who reads it next asks.
               where.dropped = Date.now()
               gone.add(where)
@@ -740,7 +752,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
       if (server && sharedBetweenVisitors(api)) {
         const load = async () => {
           const first = source()
-          if (!first) return undefined
+          if (first === undefined || isOff(first)) return undefined
           const { signal } = new AbortController()
           try {
             if (!next) return await client.send(first, { signal })
@@ -789,14 +801,17 @@ export function createResource<Bound extends (source: () => any, options: any) =
       // Also before its first reader: it may have an answer of the server, or one written by hand.
       if (held) rest()
       /** Notes what a write by hand changed, for the call that it names or the one that is shown. */
-      const note = (call: ResourceCall | undefined, before: unknown, after: unknown) => {
+      const note = (call: ResourceCall | undefined, before: unknown, after: unknown, late = false) => {
         const shown = call === undefined ? made.dehydrate()?.key : undefined
         const first = shown === undefined ? call : (JSON.parse(shown) as ResourceCall)
-        if (!first) return
+        if (first === undefined || isOff(first)) return
+        // An `update()` does not end a request from before the write: its answer comes after it, without
+        // what was written. So the drop of the write asks again.
+        const patch = late ? undefined : patchingOf(api)
         const wrote = (call: ResourceCall, value: Mark['value']) => {
           mark(call, value)
           const one = held?.get(nameOf(call)) ?? hold(call)
-          if (one) patchingOf(api)?.places.add(one)
+          if (one) patch?.places.add(one)
           // `update()` changes a part, and what it changes stays as old as it was.
           if (one && before === undefined) one.drops = 0
         }
@@ -804,7 +819,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
         // A list is patched as a whole: a drop of any of its pages would ask for all of it.
         for (const call of calls) {
           const place = places.get(JSON.stringify(call))
-          if (place) patchingOf(api)?.places.add(place)
+          if (place) patch?.places.add(place)
         }
         if (!next || !Array.isArray(after)) return wrote(first, { is: after })
         for (const [at, page] of calls.entries()) {
@@ -823,7 +838,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
             changed = [value, after]
             return after
           }, given)
-          if (changed) note(given?.for, ...changed)
+          if (changed) note(given?.for, ...changed, isAsking())
         },
         refetch() {
           refetching = true

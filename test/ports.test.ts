@@ -597,4 +597,32 @@ describe('the URL of a call (U-1, U-3)', () => {
     await api.invalidate('http://other/v2/a')
     expect(await api.peek('/a', other)).toBeUndefined()
   })
+
+  it('gives `writeQuery` nothing that `query` leaves out', async () => {
+    const asked: string[] = []
+    const { api } = site({
+      writeQuery: commas,
+      fetch: async (request: Request) =>
+        Response.json(asked.push(request.url.replace('http://test', 'GET '))),
+    })
+    await api('/a', { query: { role: [], none: [null], tag: ['a', undefined] } })
+    await api('/a', { query: { role: [] } })
+    expect(asked).toEqual(['GET /a?tag=a', 'GET /a'])
+  })
+
+  it('does not show what another host gave for the same path', async () => {
+    const make = () =>
+      createClient({
+        baseURL: 'https://a.test',
+        cache: { shared: false, staleTime: 60_000 },
+        fetch: async (request: Request) => Response.json(new URL(request.url).host),
+      })
+    const api = make()
+    const other = { baseURL: 'https://b.test' }
+    await api('/me', other)
+    const page = make()
+    page.hydrate(api.dehydrate())
+    expect([api.known('/me')?.data, page.known('/me')?.data]).toEqual([undefined, undefined])
+    expect([api.known('/me', other)?.data, page.known('/me', other)?.data]).toEqual(['b.test', 'b.test'])
+  })
 })

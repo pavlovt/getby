@@ -35,13 +35,15 @@ const entries = [
  * Then for `api.set` with a drop right after it, which a query on screen has to show first.
  * Then for three features: a `POST` that is cached where there is no SHA-256, lists in `tags`, and
  * `refetchOnReconnect`.
+ * Raised on 2027-01-02 for 0.33.0: writes that wait while offline and go in order, `update` of a write with
+ * the drops it spares, `finish`, `writeQuery`, and the fixes of nine bugs that the ports found.
  */
 const limits = [
   {
     name: 'an app with a client',
     code: `import { createClient } from './src/index.ts'
       export const api = createClient({ baseURL: '/api' })`,
-    limit: 16_650,
+    limit: 19_300,
   },
   {
     name: 'an app with a client, the provider of React and `useQuery`',
@@ -49,7 +51,7 @@ const limits = [
       import { GetbyProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
       export { GetbyProvider, useQuery }`,
-    limit: 22_350,
+    limit: 25_300,
   },
 ]
 

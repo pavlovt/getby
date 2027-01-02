@@ -18,6 +18,7 @@
 - **Changed:** an answer that cannot be parsed is not kept: the next call asks again, and not only when its `staleTime` has passed.
 - **Changed:** a bound `resource` that has shown several calls asks again, after a drop, only for the one that it shows. The others are asked for when they are read.
 - **Changed:** `retry` works for a `POST` whose call asks for the cache (`cache: true`, or cache options), as for a `GET`: it says that it reads. Name `methods` in `retry` to decide it yourself.
+- **Fixed:** with a `baseURL` of the call, what another host gave for a path was shown at first for the same path of the client: by `api.known`, in the first render of a query, and after `hydrate()`. Call and client now have keys of their own there.
 - **Fixed:** a query whose answer is kept and within its `staleTime` no longer says `loading` for a moment when it is shown again. It says so when it asks.
 - **Fixed:** a function as `baseURL` is refused by `requestClient`, `eventClient`, `provideGetby` and `<GetbyProvider>` too, with the message of `createClient`. Its source text became a part of the path.
 - **Fixed:** `api.set` for a page of a bound `pages` is no longer lost when the list is loading again and that page has been answered. The list ended with the answer from before the write.
