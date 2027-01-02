@@ -229,7 +229,8 @@ namespace. A pattern is a path, not a glob: Hino's stores drop by tag without se
 costs the same for one entry as for a million.
 
 `api.invalidate` rejects when the store fails: the old answer may still be there. It sends an
-`invalidate` event with the tags. `api.set` writes with `store.set`, which in Hino means "this value
+`invalidate` event with the tags, also when the store fails (until 0.33.0 it did not): what is shown and
+what the client remembers is as old then, such as that of a visitor who has signed out. `api.set` writes with `store.set`, which in Hino means "this value
 changed", and sends a `set` event. Events stay in the process, among a client and those made with
 `create()`.
 
@@ -385,7 +386,9 @@ Settled with the user on 2026-12-30, after that release, and built as 0.30.0:
   place that gives an entry: the read, `peek`, a caller that joined the request of another,
   `staleIfError`, `staleWhileRevalidate`, `force-cache` and `only-if-cached`. It is not asked about with
   the `ETag` of the other value either. One key has one entry, so the last value wins; `vary` of the
-  options is what keeps an answer for each.
+  options is what keeps an answer for each. What `set` writes takes over the names of the entry that it
+  replaces, with the values of its own request (until 0.33.0 it had none, and was given for every value).
+  Where nothing is kept no names are known, and it is given for every value.
   - Not compared: `accept-encoding` (what is kept is decoded), the names of the `vary` option (in the
     key), and anything with a `key` function, which stands in place of the headers. That is also the
     way out for an app that does not want it.

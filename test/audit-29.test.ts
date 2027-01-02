@@ -231,7 +231,7 @@ describe('the `Vary` of an answer', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('what `api.set` wrote is given for every value', async () => {
+  it('what `api.set` wrote where nothing was kept is given for every value', async () => {
     const fetch = news()
     const api = client(fetch)
     await api.set('/news', { lang: 'by hand' })

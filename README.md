@@ -333,7 +333,7 @@ There are no dependencies.
 | `getby.js/react` | 8.3 kB |
 | `getby.js/vue` | 8.5 kB |
 | `getby.js/angular` | 9.1 kB |
-| `getby.js/next` | 20.3 kB |
+| `getby.js/next` | 20.4 kB |
 | `getby.js/next/client` | 0.7 kB |
 | `getby.js/nuxt/runtime` | 1.7 kB |
 | `getby.js/openapi` | 1.4 kB |

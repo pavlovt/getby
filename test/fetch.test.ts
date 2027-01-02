@@ -1357,14 +1357,15 @@ describe('tags and dropping', () => {
     ])
   })
 
-  it('rejects when the store fails, and sends no event: the old answer may still be there', async () => {
+  it('rejects when the store fails, and sends its event all the same', async () => {
     const { store, fail } = watched()
     const { api } = client({ cache: { store, staleTime: 60_000 } })
     const listener = vi.fn()
     api.subscribe(listener)
     fail()
     await expect(api.invalidate('/users')).rejects.toThrow('the store is down')
-    expect(listener).not.toHaveBeenCalled()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledWith(expect.objectContaining({ type: 'invalidate' }))
   })
 
   it('a stored answer sends a set event with what keyOf gives for the call', async () => {

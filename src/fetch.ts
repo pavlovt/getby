@@ -670,6 +670,8 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
     if (typeof setting === 'object') {
       if (within && setting.mode === 'reload') anew = true
       for (const [name, value] of Object.entries(setting)) {
+        // It says nothing: the `no-store` of a client stays.
+        if (value === undefined) continue
         // A client that stores nothing stores nothing in a fetcher either.
         if (name === 'mode' && within && cache.mode === 'no-store') continue
         if (name === 'mode') cache.mode = value === 'default' ? undefined : (value as RequestCache)
@@ -678,7 +680,7 @@ function resolve(layers: readonly FetchOptions[], init?: FetchOptions, from?: Re
           // Joined with those of the layers before: a call cannot take a header out of the key.
           const names = name === 'tags' ? tagNames(setting.tags) : setting.vary
           cache.options[name] = joinNames(cache.options[name], names)
-        } else if (value !== undefined && !(name === 'shared' && !value)) {
+        } else if (!(name === 'shared' && !value)) {
           ;(cache.options as Record<string, unknown>)[name] = value
         }
       }
@@ -1257,26 +1259,30 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   ): Promise<void> {
     if (said.length === 0) return
     events.begin()
-    if (tags.length > 0) {
-      const old = (of: readonly string[]) => touches(of, tags) && !(except && touches(of, except))
-      const before = [...puts]
-      // What another write is to leave is old now too: it must not come back after this drop.
-      for (const other of open) if (other !== patch) disown(other, (_, of) => old(of))
-      detach((_, flight) => old(flight.tags))
-      await store.deleteTags(tags, except)
-      if (before.length > 0) await dropWritten(before, old, patch)
-      for (const [key, one] of [...(patch?.back ?? [])]) {
-        // Gone from there, when a drop or something newer came while the store was busy.
-        if (old(one.tags) && patch?.back.get(key) === one) await one.store()
+    try {
+      if (tags.length > 0) {
+        const old = (of: readonly string[]) => touches(of, tags) && !(except && touches(of, except))
+        const before = [...puts]
+        // What another write is to leave is old now too: it must not come back after this drop.
+        for (const other of open) if (other !== patch) disown(other, (_, of) => old(of))
+        detach((_, flight) => old(flight.tags))
+        await store.deleteTags(tags, except)
+        if (before.length > 0) await dropWritten(before, old, patch)
+        for (const [key, one] of [...(patch?.back ?? [])]) {
+          // Gone from there, when a drop or something newer came while the store was busy.
+          if (old(one.tags) && patch?.back.get(key) === one) await one.store()
+        }
       }
+    } finally {
+      // Also when the store fails: what is shown and remembered is as old then.
+      events.emit({
+        type: 'invalidate',
+        tags: said,
+        ...(except?.length && { except }),
+        ...(gone && { gone }),
+        ...(patch && { patch }),
+      })
     }
-    events.emit({
-      type: 'invalidate',
-      tags: said,
-      ...(except?.length && { except }),
-      ...(gone && { gone }),
-      ...(patch && { patch }),
-    })
   }
 
   /** A drop or a newer answer came for what the `update` of a write has written: its own drop does not leave it. */
@@ -1971,12 +1977,16 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     // The names of what is kept stay: a drop of one of them finds what is written here too.
     const unread = (error: unknown) =>
       reportTo(found.resolved.hooks.onError, found.request, error, found.resolved.options)
-    const { key, tags, ttl, url, names, scope, apart } = joined(
-      found.located,
-      await read(found.located.key, unread),
-    )
+    const kept = await read(found.located.key, unread)
+    const { key, tags, ttl, url, names, scope, apart } = joined(found.located, kept)
     const headers = new Headers(answer.headers)
     if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8')
+    // The server named these in the `Vary` of what is kept: what is written here is for this request's
+    // values of them, and no other's.
+    const vary = new Headers(headers)
+    for (const [name] of kept?.vary ?? []) vary.append('vary', name)
+    const about = await varied(vary, found.request, found.resolved)
+    if (!about) return undefined
     const entry: Entry = {
       v: 1,
       url,
@@ -1987,6 +1997,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       storedAt: Date.now(),
       ...(names.length > 0 ? { tags: [...names] } : undefined),
       byHand: true,
+      ...(about.length > 0 && { vary: about }),
     }
     const dropped = () => old.some((of) => of(tags))
     if (dropped()) return undefined
