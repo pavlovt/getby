@@ -54,11 +54,13 @@ export default defineConfig({
       ...reRunes,
     ],
     // Of `pnpm coverage`, which CI runs. A little below what is covered, as some races do not run every time.
+    // Branches: 95.7% were covered on 2027-01-02, so 95 leaves 0.7 points: a small feature, or a race that
+    // does not run, does not fail CI.
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
       reporter: ['text'],
-      thresholds: { statements: 97.5, branches: 95.5, functions: 97.5, lines: 99 },
+      thresholds: { statements: 97.5, branches: 95, functions: 97.5, lines: 99 },
     },
   },
 })

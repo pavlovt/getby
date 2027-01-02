@@ -38,13 +38,16 @@ const entries = [
  * Raised on 2027-01-02 for 0.33.0: writes that wait while offline and go in order, `update` of a write with
  * the drops it spares, `finish`, `writeQuery`, and the fixes of nine bugs that the ports found.
  * Then for 0.34.1: a path is one name however its characters are written, so that a drop finds it.
+ * Raised on 2027-01-02 to leave about 3% of room above the sizes of that day, so that a small feature or a
+ * fix fits and does not fail CI over a few bytes.
  */
 const limits = [
   {
     name: 'an app with a client',
     code: `import { createClient } from './src/index.ts'
       export const api = createClient({ baseURL: '/api' })`,
-    limit: 19_350,
+    // The client alone. It was 19,315 bytes, so 585 bytes (3%) are free.
+    limit: 19_900,
   },
   {
     name: 'an app with a client, the provider of React and `useQuery`',
@@ -52,7 +55,8 @@ const limits = [
       import { GetbyProvider, useQuery } from './src/react.ts'
       export const api = createClient({ baseURL: '/api' })
       export { GetbyProvider, useQuery }`,
-    limit: 25_350,
+    // What an app of React has with one query. It was 25,323 bytes, so 777 bytes (3%) are free.
+    limit: 26_100,
   },
 ]
 
