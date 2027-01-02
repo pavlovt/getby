@@ -411,6 +411,17 @@ export function contract(name: string, make: () => Entry): void {
       view.unmount()
     })
 
+    it('asks the server after a drop right after an `api.set` that was not awaited', async () => {
+      const { api, gets } = setup()
+      const view = make().mount<Row>(api, () => '/todos')
+      await idle(view)
+      void api.set('/todos', { at: 'by hand', n: 0 })
+      await api.invalidate('/todos')
+      await vi.waitFor(() => expect(view.last.current).toEqual({ at: '/todos', n: 2 }))
+      expect(gets()).toBe(2)
+      view.unmount()
+    })
+
     it('stops when the last reader goes, and checks again when one comes', async () => {
       const { api, requests, hold } = setup()
       const entry = make()

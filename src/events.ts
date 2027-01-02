@@ -120,3 +120,14 @@ export function createEvents(): Events {
     },
   }
 }
+
+/** What the layers above still do with an entry that was written by hand. */
+const taking = new WeakMap<Entry, Promise<unknown>>()
+
+/** `api.set` of this entry ends after `done`, so that who waits for it then finds it shown. It must not fail. */
+export function taken(entry: Entry, done: Promise<unknown>): void {
+  if (entry.byHand) taking.set(entry, Promise.all([taking.get(entry), done]))
+}
+
+/** Ends when what `taken` was told of an entry has. */
+export const takenIn = (entry: Entry): Promise<unknown> | undefined => taking.get(entry)

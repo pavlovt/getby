@@ -116,6 +116,8 @@ await api.set('/users/7', { id: 7, name: 'Ada' })
 
 Give `peek` and `set` the options that the call has, such as its `query` or `scope`: they are part of the key. The `onRequest` hooks run for both, as for a call. `set` takes the value as a call gives it: no `onResponse` hook runs on what it wrote.
 
+A drop waits for the writes by hand that the same client began before it, so a drop right after `set` has the server asked also where `set` was not awaited. It waits for a second at most: a write that takes longer is not kept.
+
 ## Hearing of changes
 
 ```ts

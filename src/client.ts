@@ -1,7 +1,7 @@
 import { failureOf, ofFailure, type ParseOptions, parseAnswer, type ResponseType } from './body.js'
 import { cacheInfo, type Entry } from './cache.js'
 import { GetbyError } from './errors.js'
-import type { Changes, Listener } from './events.js'
+import { type Changes, type Listener, takenIn } from './events.js'
 import {
   createFetcher,
   type Fetcher,
@@ -284,13 +284,7 @@ export function listenTo(api: Client, listener: Listener): (() => void) | undefi
   return fetchers.get(api)?.subscribe(listener)
 }
 
-/** What the layers above still do with an entry that was written by hand. */
-const taking = new WeakMap<Entry, Promise<unknown>>()
-
-/** `api.set` of this entry ends after `done`, so that who waits for it then finds it shown. It must not fail. */
-export function taken(entry: Entry, done: Promise<unknown>): void {
-  if (entry.byHand) taking.set(entry, Promise.all([taking.get(entry), done]))
-}
+export { taken } from './events.js'
 
 /**
  * For how long `api` keeps the answer of a call with these options, in milliseconds: the larger of
@@ -626,7 +620,7 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
       // The value itself, not a copy: it is what a query that wrote it shows.
       if (!written) return false
       if (saysWho(written, options)) memory?.take(url, options, value, written, before)
-      await taking.get(written.entry)
+      await takenIn(written.entry)
       return true
     },
 

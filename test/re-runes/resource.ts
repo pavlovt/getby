@@ -623,6 +623,19 @@ export function resourceContract(
         stop()
       })
 
+      it('shows it, and has the server asked, also when it was not awaited before the drop', async () => {
+        const { api, resource, state: server, gets } = make()
+        const todos = resource<Todo[]>(() => '/todos')
+        const stop = watch(() => void todos.current)
+        await settle()
+        server.gate = new Promise(() => {})
+        void api.set('/todos', [{ id: 9, title: 'mine', done: false }])
+        await api.invalidate('/todos')
+        await settle()
+        expect([titles(todos.current), todos.loading, gets()]).toEqual([['mine'], true, 2])
+        stop()
+      })
+
       it('gives nothing to a resource that was cleared, when nothing reads it', async () => {
         const { api } = make()
         const who = state('a')

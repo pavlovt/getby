@@ -3,6 +3,7 @@
 ## 0.33.0
 
 - **Fixed:** `api.set` for a page of a bound `pages` is no longer lost when the list is loading again and that page has been answered. The list ended with the answer from before the write.
+- **Fixed:** a drop right after an `api.set` that is not awaited drops what was written too. It came first, so the written value stayed as fresh and the server was not asked.
 
 ## 0.32.0
 
