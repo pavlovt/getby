@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.35.0
+
+After [the audit of 2027-01-02](https://github.com/pavlovt/getby/blob/main/docs/audits/2027-01-02.md).
+
+- **Changed:** the value of a credential header that `vary` names, such as `authorization`, `cookie` or `x-api-key`, is in the key as its hash. It was there as it is, so a store such as Redis had the token in the names of its keys. Such a call gets another key: what an older version kept for it is not found, and stays in the store until its time is over. See [what is in a store after an upgrade](versions.md#what-is-in-a-store-after-an-upgrade). Any other header of `vary` is in the key as before, so a secret that is not in [the list](server.md#the-rule) belongs in `scope`.
+- **Changed:** `staleIfError` gives the kept answer when the server is down too: for a `500`, `502`, `503` or `504`. It did so only for a request that fails. The `onError` hooks get a `GetbyError` with the status, and what is kept stays, also when a `reload` met that status. Any other status is given as it is.
+- **Changed:** the `@re-runes/*` peer dependencies are `>=0.22.0` (they said `>=0.20.0`), the only version that is tested. With an older one, update `@re-runes/*`.
+- **Fixed:** a `POST` that reads and is kept (`cache: true`) drops what the `invalidates` of its call names. It dropped nothing, so `api.post('/search', body, { cache: true, invalidates: ['/reports'] })` left `/reports` as it was. It drops when the server answered, and not when the answer came from the cache.
+- **Changed:** a `POST` that reads does not drop the `invalidates` of its client or of `create()`: that list is for writes. It was dropped when the answer of such a `POST` could not be kept, as with the cache switched off.
+- **Added:** `onRefused` of `followChanges` is called with the error each time the server refuses the feed with an error status, such as a `401` after the session ended, in place of the line in the console. `false` from it ends the feed, and the next try waits for the promise it gives.
+- **Added:** `peek`, `set`, `known` and a query (`query`, `useQuery`, `bind(api).query`) of a client that knows its API take a `POST` that reads: `{ method: 'POST', body, cache: true }`, with the body and the answer typed by the document.
+- **Changed:** on such a client, options with `method: 'POST'` given to `peek`, `set`, `known` or a query are typed as that `POST`, also where the path has a `GET`. They were typed as the `GET`, which such a call never was, so code with `method: 'POST'` and no `cache` or no body there no longer compiles.
+- The lowest version of each peer range (React 18.0, Vue 3.5.0, Svelte 5.7, Next.js 16.0, Nuxt 4.0, Angular 22.0) is tested in CI: `node scripts/floors.mjs`. All of them pass, and no range changed.
+- CI fails when the version on `main` has no tag, the dependency audit checks the package apart from the examples, and the limits of size and coverage have a margin.
+
 ## 0.34.1
 
 - **Fixed:** a drop and a write find what is kept at their path however its characters are written. `api.put('/users/a@b.c')` left the answer of `api('/users/{id}', { params: { id: 'a@b.c' } })`, since `params` writes `%40` for the `@`. It was so for `:`, `,`, `+`, `$`, `&`, `=` and `;` too. An entry that an older version left in a store such as Redis keeps its old name: see [what is in a store after an upgrade](docs/versions.md#what-is-in-a-store-after-an-upgrade).

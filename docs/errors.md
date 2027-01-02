@@ -190,10 +190,10 @@ Calls that share a hook function share its run. On a server, where each visitor 
 
 ## An old answer in place of an error
 
-With `staleIfError`, a call whose request fails gives the answer that is kept, however old:
+With `staleIfError`, a call whose request fails gives the answer that is kept, however old. So does one whose server is down: a `500`, `502`, `503` or `504`. Any other status is an answer of the server, and is given as it is:
 
 ```ts
 await api('/rates', { cache: { staleTime: 60_000, staleIfError: true } })
 ```
 
-It is for a request that fails, not for a status of 500. An abort is never answered this way. The `onError` hooks hear of the failure, though the call gets an answer.
+It is for a request that fails and for a server that is down, not for any other status: a `404` or a `501` is the answer. An abort is never answered this way. The `onError` hooks hear of the failure, though the call gets an answer.

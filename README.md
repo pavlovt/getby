@@ -67,9 +67,9 @@ the network: the cache then shares identical requests that run together and reva
 | `staleTime` | `0` | For how long, in milliseconds, an answer is given without a request. |
 | `gcTime` | `300_000` | For how long an answer is kept after it was stored. |
 | `staleWhileRevalidate` | `false` | Give a stale answer at once, and fetch behind it. |
-| `staleIfError` | `false` | Give a stale answer when the request fails. |
+| `staleIfError` | `false` | Give a stale answer when the request fails, or the server answers `500`, `502`, `503` or `504`. |
 | `tags` | none | Names for `api.invalidate({ tags })`. |
-| `vary` | none | Header names whose values are part of the key, such as `accept-language`. |
+| `vary` | none | Header names whose values are part of the key, such as `accept-language`. The value of a credential header is there as its hash. |
 | `scope` | none | Whose data this is: a string or a function. Part of the key. |
 | `store` | memory | Where answers are kept. |
 
@@ -321,19 +321,19 @@ There are no dependencies.
 <!-- sizes -->
 | Entry | Minified and gzipped |
 |---|---|
-| `getby.js` | 20 kB |
+| `getby.js` | 20.1 kB |
 | `getby.js/reactive` | 7.5 kB |
-| `getby.js/browser` | 4.2 kB |
+| `getby.js/browser` | 4.3 kB |
 | `getby.js/svelte` | 7.1 kB |
 | `getby.js/re-runes` | 0.3 kB |
 | `getby.js/re-runes/react` | 11.2 kB |
 | `getby.js/re-runes/vue` | 11.1 kB |
 | `getby.js/re-runes/angular` | 11.1 kB |
-| `getby.js/sveltekit` | 19.6 kB |
+| `getby.js/sveltekit` | 19.7 kB |
 | `getby.js/react` | 8.3 kB |
 | `getby.js/vue` | 8.5 kB |
 | `getby.js/angular` | 9.1 kB |
-| `getby.js/next` | 20.4 kB |
+| `getby.js/next` | 20.5 kB |
 | `getby.js/next/client` | 0.7 kB |
 | `getby.js/nuxt/runtime` | 1.7 kB |
 | `getby.js/openapi` | 1.4 kB |

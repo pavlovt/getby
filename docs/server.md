@@ -92,7 +92,7 @@ Where the app decides:
 
 **The table is about what is kept.** A client that is not shared also remembers what it has shown, to show it again at once, and it does so by the call as it is written: the token of the moment is not in that. So after a change of the person `api.known()`, and a query at its first read, can still give the answer of the one before, until that call has been made again. Call `api.invalidate()` at every sign-in and every sign-out, also with a client of `create()`, whose key does have a hash.
 
-Whichever it is, a header that is not in [the list](#the-rule) is no credential here: name it in `vary`, or give a `scope`.
+Whichever it is, a header that is not in [the list](#the-rule) is no credential here: give a `scope` that says whose the call is. Naming the header in `vary` keeps the answers apart too, but then its value is in the key as it is, and a store such as Redis shows its keys to whoever can read it. Only the value of a header of the list is in a key as its hash.
 
 ## A URL from a visitor
 

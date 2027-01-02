@@ -43,7 +43,7 @@ With `staleWhileRevalidate` a stale answer is given immediately, and a new one i
 await api('/menu', { cache: { staleTime: 60_000, staleWhileRevalidate: true } })
 ```
 
-With `staleIfError` a stale answer is given when the request fails.
+With `staleIfError` a stale answer is given when the request fails, or when the server is down: a `500`, `502`, `503` or `504`.
 
 ## The options
 
@@ -55,9 +55,9 @@ They go in `cache`, on the client or on a call. The call's option is used in pla
 | `followMaxAge` | `false` | The server's `max-age` says for how long, in place of `staleTime`. See [below](#let-the-server-say-for-how-long). |
 | `gcTime` | `300_000` | For how long an answer is kept after it was stored. |
 | `staleWhileRevalidate` | `false` | Give a stale answer at once, and fetch behind it. |
-| `staleIfError` | `false` | Give a stale answer when the request fails. |
+| `staleIfError` | `false` | Give a stale answer when the request fails, or the server answers `500`, `502`, `503` or `504`. |
 | `tags` | none | Names for [`api.invalidate({ tags })`](invalidation.md#tags), as texts or lists. |
-| `vary` | none | Header names whose values are part of the key, such as `accept-language`. |
+| `vary` | none | Header names whose values are part of the key, such as `accept-language`. The value of a credential header is there as its hash, so on a page that is not served securely, where nothing can be hashed, such a call is not kept. |
 | `mode` | none | One of `fetch`'s strings (`'no-store'`, `'reload'`, `'no-cache'`, `'force-cache'`, `'only-if-cached'`), for a call that needs it together with other options. |
 | `scope` | none | Whose data this is. See [Caching on a server](server.md). |
 | `key` | none | A function `(request) => string` in place of the built-in key. A call for which it gives nothing is not cached. |

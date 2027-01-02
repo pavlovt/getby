@@ -16,7 +16,11 @@ section named below before you change that part, and do not copy it here.
   `vitest.config.ts`, and CI runs it.
 - `pnpm e2e` builds the library and runs every example app in three browsers. One app in one browser:
   `node scripts/e2e.mjs sveltekit --project=chromium`. Playwright's Firefox does not start on this Windows
-  machine, so only CI tests it.
+  machine from a session of the Claude app, so only CI tests it: the browsers are in the app's private copy of
+  `%LOCALAPPDATA%`, where Windows does not find the DLLs beside `firefox.exe` (`spawn UNKNOWN`). It starts with
+  the browsers in a folder outside AppData, named by `PLAYWRIGHT_BROWSERS_PATH`.
+- `node scripts/floors.mjs react --dir=C:/work/ai` runs the tests of an entry with the lowest version of its peer
+  range, in a copy that it deletes. With no name it runs all six, as the `floors` job of CI does.
 - After a change of the size of an entry: `node scripts/size.mjs` writes the table in the README. CI fails when
   a size is off by more than 5%.
 - `docs/llms.txt` is committed, and a test fails when it is not what `pnpm llms` writes.

@@ -1389,7 +1389,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     // A `POST` that asked for the cache reads, also when it could not be kept: it drops only what
     // the `invalidates` of its own call names. The list of a client is for its writes: a search would
     // drop it each time, and its own answer with it. One that asked for no store asked for no cache.
-    if (readsBy(method, resolved)) return resolved.drops ?? false
+    // Nothing inside a fetcher: it would drop what the fetcher has just read, and so ask for it without end.
+    if (readsBy(method, resolved)) return resolved.within.length > 0 ? false : (resolved.drops ?? false)
     return resolved.options.invalidates ?? 'auto'
   }
 
@@ -1504,8 +1505,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
           await end()
           // A `304` here answers a condition of the caller's own, and says nothing of what is kept.
           // A server that is down says nothing of it either, to a caller who takes what is kept then.
-          const stays =
-            response.status === 304 || (previous && resolved.cache.options.staleIfError && isDown(response))
+          // Also after a `reload`, which read nothing of it.
+          const stays = response.status === 304 || (resolved.cache.options.staleIfError && isDown(response))
           if (!stays) await forget()
           // Nobody joins from here on: the request is taken out of the map before anything else runs.
           const wanted = response.status === 401 && resolved.options.onUnauthorized && flight.waiting > 0
@@ -1647,8 +1648,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
         } catch {
           throw request.signal.reason
         }
-        if (ended.type === 'entry' && mode !== 'reload')
-          previous = ended.gone ? undefined : await mine(ended.entry)
+        // What was read before the wait may have been dropped since: it is read again.
+        if (mode !== 'reload') {
+          previous = await mine(
+            ended.type !== 'entry' ? await read(key, unread) : ended.gone ? undefined : ended.entry,
+          )
+        }
         continue
       }
       const flight = running ?? start(located, request, body, resolved, previous, report)
@@ -1657,8 +1662,10 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const instead = async () => {
         if (!previous || !cache.staleIfError) return undefined
         // A drop or a `set` came while the request ran: what was kept before is not what is kept
-        // now. A dropped answer is not given back, and one written by hand is.
-        return flight.old ? mine(await read(key, unread)) : previous
+        // now. A dropped answer is not given back, and one written by hand is. Who waited for the
+        // request of another hears of no drop that came after it, and the other may have removed
+        // what was kept: what is there now is read.
+        return flight.old || running ? mine(await read(key, unread)) : previous
       }
       let outcome: Outcome
       try {
@@ -1684,9 +1691,18 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       }
       if (outcome.type === 'live') {
         // An answer that is not stored has one body, and it is the starter's.
-        const response = running
-          ? (spareOf(flight, outcome) ?? (await network(request, resolved, body)))
-          : outcome.response
+        let response = running ? spareOf(flight, outcome) : outcome.response
+        if (!response) {
+          try {
+            response = await network(request, resolved, body)
+          } catch (error) {
+            if (request.signal.aborted) throw error
+            const kept = await instead()
+            if (!kept) throw error
+            await report(error)
+            return from(kept, true, true)
+          }
+        }
         // A server that is down is answered as a request that fails is: with what is kept.
         const kept = isDown(response) ? await instead() : undefined
         if (!kept) return live(response, true)
@@ -1859,7 +1875,8 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       // Step 8: a write drops what it made old, before its answer is given.
       const drops = dropsOf(request, resolved)
       // Also with the cache stage off: what is kept is as old after the write. Not for an answer
-      // from the cache: nothing was asked of the server, so nothing is older than it was.
+      // from the cache: this call asked nothing of the server. So the request that
+      // `staleWhileRevalidate` sends behind such an answer drops nothing either.
       if (!answer.cached && answer.response.ok && drops !== false) {
         const id = write
         const dropIt = async (patch?: Patch) => {

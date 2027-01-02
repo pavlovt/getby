@@ -44,7 +44,7 @@ const todo = query<Todo>(api, () => ({ url: '/api/todos/{id}', params: { id: rou
 
 Nothing has to be written for it:
 
-- **Each request gets a client of its own**, with the options of yours. A path is resolved against the origin of the request, and the visitor's cookie goes to that origin and nowhere else.
+- **Each request gets a client of its own**, with the options of yours. A path is resolved against the origin of the request, and the visitor's cookie goes to that origin and nowhere else. That origin is what the request says in its `Host`, which `event.fetch` never leaves the process with.
 - **A query of a `setup` is waited for**, and its answer is in the HTML.
 - **The answers go to the browser in the payload** of Nuxt. The browser shows them at its first read and asks for nothing while it takes the page over.
 - **The HTML has only what is in the payload.** A query that failed, or whose answer is [not handed over](server-rendering.md#what-is-not-in-the-html), renders as the browser has it before it has asked: `initial`, no `error`, and `loading` true. A failure with a status that stays, such as a `404`, is [handed over as that status](server-rendering.md#a-failure-is-handed-over-as-its-status): the page above shows "Not found" for a todo that is not there, in the HTML and in the browser, which does not ask again.
@@ -62,6 +62,8 @@ export const serverFetch = import.meta.server ? (request: Request) => hinoApp.fe
 ```
 
 A client with a `fetch` of its own keeps it for other origins.
+
+A `serverFetch` that goes over the network, such as `(request) => fetch(request)`, must put the origin of the API into the URL itself. The URL it gets has the `Host` that the visitor sent, and a visitor can send any: the server would call that host, and put its answer into the page.
 
 An answer of a call with headers other than `accept`, a `scope` or a `key` of its own is [not handed over](server-rendering.md#what-is-handed-over-and-what-is-not), so it is not in the HTML, and the browser asks for it.
 

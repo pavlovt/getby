@@ -1,6 +1,7 @@
 // What the audit of 2027-01-02 found (`docs/audits/2027-01-02.md`), each with the call that showed it.
 import { describe, expect, it, vi } from 'vitest'
 import { cacheInfo } from '../src/cache.js'
+import { clientWithin, createClient } from '../src/client.js'
 import { GetbyError } from '../src/errors.js'
 import type { ClientEvent } from '../src/events.js'
 import { createFetcher, type FetchOptions } from '../src/fetch.js'
@@ -196,16 +197,80 @@ describe('A-28: `staleIfError` answers a server that is down with what is kept',
     expect((await api.fetch('/a')).status).toBe(503)
   })
 
-  it('a caller who waited for the request of another is answered by their own `staleIfError`', async () => {
-    const { api, asked } = down(503, { staleIfError: false })
+  it('a caller who waited for a request that removed what is kept gets the answer of the server', async () => {
+    // The one who started has no `staleIfError`, so its `503` removed the entry: nothing is kept to give.
+    const { api } = down(503, { staleIfError: false })
     await api.fetch('/a')
-    const [plain, kept] = await Promise.all([
+    const [plain, waited] = await Promise.all([
       api.fetch('/a'),
       api.fetch('/a', { cache: { staleIfError: true } }),
     ])
     expect(plain.status).toBe(503)
-    expect(kept.status).toBe(200)
-    expect(await kept.json()).toEqual({ n: 1 })
-    expect(asked().length).toBeLessThanOrEqual(3)
+    expect(waited.status).toBe(503)
+  })
+})
+
+describe('found by the read of 0.35.0', () => {
+  /** Answers the first request, and each later one as `later` says: a status, or what it throws. */
+  const gated = (later: (n: number) => Promise<Response> | Response) =>
+    client({ cache: { staleTime: 0, staleIfError: true } }, (_, n) => (n === 1 ? json({ n }) : later(n)))
+  const unavailable = () => json({}, {}, 503)
+
+  it('a dropped answer is not given to a caller who waited and then asked by itself', async () => {
+    let release = () => {}
+    const gate = new Promise<void>((done) => {
+      release = done
+    })
+    const { api } = gated(async (n) => {
+      if (n >= 3) await gate
+      return unavailable()
+    })
+    await api.fetch('/me')
+    const first = api.fetch('/me')
+    const second = api.fetch('/me')
+    expect((await first).status).toBe(200)
+    await api.invalidate()
+    release()
+    expect((await second).status).toBe(503)
+    expect(await api.peek('/me')).toBeUndefined()
+  })
+
+  it('a caller who waited is given what is kept when its own request fails', async () => {
+    const { api } = gated((n) => {
+      if (n >= 3) throw new TypeError('refused')
+      return unavailable()
+    })
+    await api.fetch('/me')
+    const [first, second] = await Promise.all([api.fetch('/me'), api.fetch('/me')])
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(cacheInfo(second)).toMatchObject({ stale: true })
+  })
+
+  it('a `reload` that meets a server that is down leaves what is kept', async () => {
+    const { api } = gated(unavailable)
+    await api.fetch('/me')
+    expect((await api.fetch('/me', { cache: 'reload' })).status).toBe(503)
+    const after = await api.fetch('/me')
+    expect(after.status).toBe(200)
+    expect(await after.json()).toEqual({ n: 1 })
+  })
+
+  it('a read inside a fetcher drops nothing, whatever its call names', async () => {
+    const server = serve()
+    const api = createClient({ baseURL: 'http://test', fetch: server.fetch })
+    const heard: string[] = []
+    const inside = clientWithin(api, {
+      signal: new AbortController().signal,
+      tags: [],
+      reload: false,
+      hear: (tags) => void heard.push(...tags),
+    })
+    const drops: ClientEvent[] = []
+    api.subscribe((event) => {
+      if (event.type === 'invalidate') drops.push(event)
+    })
+    await inside.post('/search', { q: 1 }, { cache: true, invalidates: ['/todos'] })
+    expect(drops).toEqual([])
   })
 })

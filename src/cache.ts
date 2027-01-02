@@ -27,7 +27,7 @@ export interface CacheOptions {
   gcTime?: number
   /** Give a stale answer at once and fetch behind it. */
   staleWhileRevalidate?: boolean
-  /** Give a stale answer when the request fails. */
+  /** Give a stale answer when the request fails, or the server is down: a 500, 502, 503 or 504. */
   staleIfError?: boolean
   /** Names for `invalidate({ tags })`: `['todos']`, or lists such as `[['todos', 7]]`. */
   tags?: readonly Tag[]

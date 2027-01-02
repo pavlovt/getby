@@ -115,7 +115,7 @@ Cache options:
 | `staleTime` | `0` | For how long an answer is given without a request, in milliseconds. |
 | `gcTime` | `300_000` | For how long an answer is kept after it was stored. The store's lifetime is the larger of this and `staleTime`, at most 24 days. |
 | `staleWhileRevalidate` | `false` | Give a stale answer at once and fetch behind it. |
-| `staleIfError` | `false` | Give a stale answer when the request fails. |
+| `staleIfError` | `false` | Give a stale answer when the request fails, or the server is down (500, 502, 503, 504). |
 | `tags` | none | Names for `api.invalidate({ tags })`. Joined with the client's. |
 | `vary` | none | Header names whose values are part of the key, such as `accept-language`. Not for credentials. Joined with the client's. |
 | `scope` | none | A string, or a function that gives one: whose data this is (a user id, a tenant). Part of the key. |
@@ -270,6 +270,7 @@ Where the text above was silent. Each takes the side that cannot give a wrong or
 - When the caller who started a request aborts, those who waited make it themselves. A caller who
   waits and aborts gets its own reason. An abort is never answered with `staleIfError`.
 - `staleIfError` is each caller's own, and is for a request that fails, not for a status of 500.
+  (Since 0.35.0 it is for a 500, 502, 503 and 504 too: see "Choices made after the audit of 0.34.1".)
 - A request behind a stale answer does not have the caller's signal.
 - `peek`, `set`, `keyOf` and `where` run `onRequest`, as a call does (since step 36: before it they ran
   none, and a hook that changed the URL or a `vary` header made them miss). They do not run `onError`,
@@ -406,6 +407,30 @@ Settled with the user on 2026-12-30, after that release, and built as 0.30.0:
   `serverWithPage()` in `src/cache.ts`. Node, both globals, not Electron, not a test (`NODE_ENV` of
   `test`, `VITEST`, `JEST_WORKER_ID`), and `shared` not said. Treating it as shared was not chosen: the
   guess could be wrong, and a warning breaks nothing.
+
+### Choices made after the audit of 0.34.1
+
+The audit: `docs/audits/2027-01-02.md`, and its plan beside it. Decided by the user on 2027-01-02.
+
+- **A `POST` that reads drops the `invalidates` of its own call**, when the server answered it, kept or
+  not. An answer from the cache drops nothing: nothing was done on the server. The list of a client or
+  of `create()` is for writes: a search would drop it each time it asks, and its own answer with it.
+- **A credential is in a key as its hash.** The value of a `vary` header of the `CREDENTIALS` list is
+  hashed as it is in the `vary` of an entry. Where nothing can be hashed such a call is not kept. Any
+  other header is in the key as it is: the list cannot be complete, so a secret belongs in `scope`.
+- **`staleIfError` is for a server that is down too**: a 500, 502, 503 or 504, as RFC 5861 has it. The
+  kept answer is given, marked stale, the `onError` hooks get a `GetbyError` of the status, and the
+  entry stays, also after a `reload`. Any other status is an answer, and is given. A request that is
+  started without `staleIfError` still removes what is kept on such a status. Who waited for the
+  request of another reads the store again before it is given anything: it hears of no drop that
+  came after that request, and a dropped answer is never given back.
+- **A `POST` that reads drops nothing inside the fetcher of a `resource`**, whatever its call names: it
+  would drop what the fetcher has just read. Nor does the request that `staleWhileRevalidate` sends
+  behind an answer from the cache.
+- **`onRefused` of `followChanges`**: each refusal by a status, and `false` ends the feed for that
+  follower. Without it nothing changed.
+- **The peer range of `@re-runes/*` is `>=0.22.0`**, the version that is tested. The lowest version of
+  every other peer range is tested in CI (`scripts/floors.mjs`).
 
 ## The store
 
