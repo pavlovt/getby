@@ -2472,7 +2472,7 @@ rare case. The model is followed by the effort.
 **Done in 0.33.0 (2027-01-02):** G-1, G-2, G-3, C-6, C-7 with U-14 and U-15 (the option `update` of a write), C-19,
 D-26, D-66 (`clear()` of a query) and U-31. Not reproduced: part 2 of U-31, one empty render after the next answer.
 
-## Features that the ports asked for (2027-01-01, in work)
+## Features that the ports asked for (2027-01-01, done in 0.33.0)
 
 From the same ports, in order of worth. Already built, and left out: `pages`, `run(input, { throw: true })`,
 `refetchOnReconnect`, a cached `POST` over plain http, `forgetDropped` and tags that are lists. What belongs to
@@ -2529,6 +2529,20 @@ re-runes is in its `ROADMAP.md`, Phase 13. The user decides on each before it is
    - How a query is written (U-3), for an API that wants `a=1,2` and not `a=1&a=2` (`src/fetch.ts:662`). **Risk:** the
      key of a call is made of it, so a server and a browser have to write it the same way.
    - An empty body that is refused is C-19 above.
+
+**Done in 0.33.0 (2027-01-02):**
+
+1. `offline: 'wait'`, `order` and `api.cancelWaiting()`, which drops what waits, as at sign-out. A failed call does
+   not stop its line.
+2. `finish: true` of a query, and of `bind` for a bound `resource`. The keep time from the last reader is part of it,
+   in the memory of the page and not in the store.
+3. `update` of a write, and `reset()` of an action.
+4. **Not built, not needed:** `keyed`, `pages` and `useKeepPrevious` of re-runes 0.22 do it. `docs/re-runes.md` has the
+   recipe and `test/re-runes/react/feed.ts` the test.
+5. A fetcher of the bound `resource`, with `tags`. It hears also what the calls inside have read.
+6. `refetchInterval` is that of re-runes 0.22. getby sees to it that it asks the server.
+7. `baseURL` was an option of a call already: now in the docs, with a test. The mode of the browser's cache is in
+   `docs/cache.md`. `writeQuery` is new.
 
 **Not to add:**
 

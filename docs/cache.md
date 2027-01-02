@@ -132,6 +132,15 @@ const plain = createClient({ cache: false }) // for a client
 
 A client made with `cache: false` stays off, whatever a call says.
 
+**The browser has a cache of its own**, under this one, which goes by the `Cache-Control` of the answer. These strings go to both. So `cache: 'no-cache'` of a client is not the way to keep the browser's cache out: it has each call ask, whatever its `staleTime`. To have getby alone say how long an answer is fresh, give the mode to `fetch` itself:
+
+```ts
+const mine = createClient({
+  cache: { staleTime: 60_000 },
+  fetch: (input, init) => fetch(input, { ...init, cache: 'no-cache' }),
+})
+```
+
 ## What is kept
 
 All of these have to hold:

@@ -549,3 +549,52 @@ describe('`finish`: the keep time counts from the last reader (U-33)', () => {
     api.hold(new Request('http://test/a'))()
   })
 })
+
+describe('the URL of a call (U-1, U-3)', () => {
+  const commas = (query: Record<string, unknown>) =>
+    Object.entries(query)
+      .map(([name, value]) => `${name}=${[value].flat().join(',')}`)
+      .join('&')
+
+  it('is written by `writeQuery`, and the key is made of it', async () => {
+    const asked: string[] = []
+    const { api } = site({
+      writeQuery: commas,
+      fetch: async (request: Request) =>
+        Response.json({ n: asked.push(request.url.replace('http://test', 'GET ')) }),
+    })
+    const query = { a: [1, 2], b: undefined, c: null, d: 'x' }
+    await api('/a', { query })
+    await api('/a?z=1', { query })
+    await api('/a?a=1,2&d=x')
+    await api('/a', { query: { b: undefined } })
+    await api('/a', {
+      query: { q: 'x y' },
+      writeQuery: (one) => new URLSearchParams(one as Record<string, string>),
+    })
+    await api('/a', { query, writeQuery: () => '' })
+    expect(asked).toEqual(['GET /a?a=1,2&d=x', 'GET /a?z=1&a=1,2&d=x', 'GET /a', 'GET /a?q=x+y'])
+    expect(api.known('/a', { query })?.data).toEqual({ n: 1 })
+    expect((await api.where('/a', { query })).url).toBe('http://test/a?a=1,2&d=x')
+  })
+
+  it('has the `baseURL` of the call in its key and in its tags', async () => {
+    const urls: string[] = []
+    const { api } = site({
+      fetch: async (request: Request) => {
+        urls.push(request.url)
+        return Response.json(urls.length)
+      },
+    })
+    const other = { baseURL: 'http://other/v2' }
+    expect([await api('/a'), await api('/a', other), await api('/a', other), await api('/a')]).toEqual([
+      1, 2, 2, 1,
+    ])
+    expect(urls).toEqual(['http://test/a', 'http://other/v2/a'])
+    expect([api.known('/a')?.data, api.known('/a', other)?.data]).toEqual([1, 2])
+    await api.invalidate('/a')
+    expect([await api.peek('/a'), (await api.peek('/a', other))?.data]).toEqual([undefined, 2])
+    await api.invalidate('http://other/v2/a')
+    expect(await api.peek('/a', other)).toBeUndefined()
+  })
+})

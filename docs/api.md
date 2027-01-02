@@ -55,6 +55,7 @@ Of a client and of a call.
 | `baseURL` | none | Relative URLs are joined to it. In a browser, the page's origin otherwise. |
 | `headers` | none | An object, a `Headers`, pairs, or a function that gives one. |
 | `query` | none | Added to the URL. |
+| `writeQuery` | `a=1&a=2` | Writes the `query` of a call as text, for an API that reads it in another way. See [the URL](calls.md#the-url). |
 | `params` | none | The values of `{id}` and the like in the URL. See [path parameters](calls.md#path-parameters). |
 | `body` | none | A plain object or an array is sent as JSON. |
 | `fetch` | the global one | The function that makes the request. |

@@ -3,6 +3,7 @@
 ## 0.33.0
 
 - **Added:** `update` of a write: `api.post('/todos', todo, { update: (made) => list.update((all) => [...all, made]) })`. It runs with the parsed answer before the write drops what it made old, and what it writes by hand, with `api.set` or a bound resource, is not dropped and not asked for again. See [writing the answer of a write](docs/invalidation.md#writing-the-answer-of-a-write).
+- **Added:** `writeQuery` of a client or a call writes the `query` as the API reads it, such as `role=admin,editor`. See [the URL](docs/calls.md#the-url).
 - **Added:** `reset()` of an action puts its `error` away.
 - **Added:** `offline: 'wait'` for a call or a client: a call that is made while the browser is offline waits until it is online. The body is the one that was given, and the headers are made when it is sent. `api.cancelWaiting()` ends what waits, such as when the visitor signs out. See [offline](docs/errors.md#calls-that-wait-while-offline).
 - **Added:** `order` for a call: calls with the same one are sent one after another. See [order](docs/errors.md#calls-one-after-another).

@@ -136,6 +136,13 @@ export interface FetchOptions extends Omit<RequestInit, 'headers' | 'body' | 'ca
   /** Added to the URL: `query: { page: 2 }`. */
   query?: Query
   /**
+   * Writes the query, for an API that reads it in its own way, such as `role=admin,editor`. It gets what
+   * is given of `query`, without `undefined` and `null`, and gives the text after the `?`, or
+   * `URLSearchParams`. What a text has in its names and values it encodes itself. The key of a call is made of
+   * the URL, so a server and a browser that share answers write it in the same way.
+   */
+  writeQuery?: (query: Query) => string | URLSearchParams
+  /**
    * The values of `{id}` and the like in a URL that is a string: `/todos/{id}` with `{ id: 7 }` is
    * `/todos/7`. An option of a call: it is not merged with the client's.
    */
@@ -390,6 +397,7 @@ const OWN = [
   'baseURL',
   'headers',
   'query',
+  'writeQuery',
   'params',
   'body',
   'fetch',
@@ -765,7 +773,14 @@ const queryText = (value: unknown): string =>
       ? JSON.stringify(value)
       : String(value)
 
-function addQuery(url: URL, query: Query | undefined): void {
+function addQuery(url: URL, { query, writeQuery }: FetchOptions): void {
+  if (writeQuery) {
+    const given = Object.entries(query ?? {}).filter(([, value]) => value !== undefined && value !== null)
+    if (!given.length) return
+    const text = String(writeQuery(Object.fromEntries(given))).replace(/^[?&]/, '')
+    if (text) url.search += `${url.search ? '&' : '?'}${text}`
+    return
+  }
   for (const [name, value] of Object.entries(query ?? {})) {
     for (const one of Array.isArray(value) ? value : [value]) {
       if (one !== undefined && one !== null) url.searchParams.append(name, queryText(one))
@@ -854,7 +869,7 @@ async function build(input: FetchInput, resolved: Resolved, own: number): Promis
   const from = at instanceof Request ? at : undefined
   const url = from ? new URL(from.url) : resolveUrl(at as string | URL, options.baseURL)
   const before = url.href
-  addQuery(url, options.query)
+  addQuery(url, options)
 
   const headers = new Headers()
   let as = 0
@@ -2039,7 +2054,7 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     address(input, init) {
       const { options } = resolve(layers, init)
       const url = resolveUrl(placed(input, options.params), options.baseURL)
-      addQuery(url, options.query)
+      addQuery(url, options)
       let home: string | undefined
       try {
         home = resolveUrl('', options.baseURL).origin

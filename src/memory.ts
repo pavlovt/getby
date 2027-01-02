@@ -118,6 +118,7 @@ function personal(options: FetchOptions): boolean {
 /** The options of a call that cannot say whose the answer is, or that are in the URL. */
 const APART = new Set([
   'query',
+  'writeQuery',
   'params',
   'method',
   'baseURL',
@@ -135,6 +136,8 @@ const APART = new Set([
   'onUnauthorized',
   'parseJson',
   'update',
+  'offline',
+  'order',
   'keepalive',
   'priority',
 ])
