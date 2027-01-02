@@ -384,6 +384,15 @@ export const JOINS = Symbol('getby.joins')
 export const LATER = Symbol('getby.later')
 
 /**
+ * In the options of a call with `order`, for the client alone: resolves when the call has ended, with
+ * its body read and its `update` run. The next one of the line waits for that.
+ */
+export const UNTIL = Symbol('getby.until')
+interface Until {
+  [UNTIL]?: Promise<void>
+}
+
+/**
  * In the defaults of a client that is given to a fetcher: hears the tags of each read that is made with
  * it. Its `cache` does not turn on a cache that is off, as that of a call does not.
  */
@@ -851,9 +860,22 @@ function formOf(body: object): FormData | undefined {
 
 /** A body as it is now, for a call that is sent later: an object that becomes JSON or a form is copied. */
 function taken(body: FetchOptions['body']): FetchOptions['body'] {
-  if (typeof body !== 'object' || body === null || body instanceof URLSearchParams) return body
-  const form = formOf(body)
-  if (form) return form
+  if (typeof body !== 'object' || body === null) return body
+  if (body instanceof URLSearchParams) return new URLSearchParams(body)
+  if (formOf(body)) {
+    // Not the form itself: who makes it of an object also leaves the `content-type` to `fetch`.
+    const one = (value: unknown) =>
+      typeof value !== 'object' || value === null || isBlob(value)
+        ? value
+        : value instanceof Date
+          ? new Date(value)
+          : JSON.parse(JSON.stringify(value) ?? 'null')
+    const fields = Object.entries(body).map(([name, value]) => [
+      name,
+      Array.isArray(value) ? value.map(one) : one(value),
+    ])
+    return Object.fromEntries(fields)
+  }
   if (!isJson(body) && typeof (body as { toJSON?: unknown }).toJSON !== 'function') return body
   const copy: unknown = JSON.parse(JSON.stringify(body) ?? 'null')
   return typeof copy === 'object' && copy !== null ? copy : { toJSON: () => copy }
@@ -1069,16 +1091,24 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
   const readsBy = (method: string, { cache }: Resolved) =>
     method.toUpperCase() === 'POST' && cache.explicit && cache.mode !== 'no-store'
 
-  const network = (request: Request, resolved: Resolved, body: Body, waits = true) =>
-    send(request, {
+  /** Whoever is there after a wait: a call that was made as one visitor is not sent as another. */
+  const sameScope = (resolved: Resolved, before: ReturnType<typeof scopeOf>) => {
+    if (before !== false && scopeOf(resolved) !== before) throw new Unsent('the `scope` changed')
+  }
+
+  const network = (request: Request, resolved: Resolved, body: Body, waits = true) => {
+    const before = scopeOf(resolved)
+    const ready = () => turns.online(request.signal)?.then(() => sameScope(resolved, before))
+    return send(request, {
       fetch: resolved.options.fetch,
       timeout: resolved.options.timeout,
       retry: resolved.options.retry,
       replayable: body.replayable,
       reads: readsBy(request.method, resolved),
-      ready: waits && resolved.options.offline === 'wait' ? () => turns.online(request.signal) : undefined,
+      ready: waits && resolved.options.offline === 'wait' ? ready : undefined,
       extras: extrasOf(resolved.options),
     })
+  }
 
   /** Steps 3 and 4: the key of a request, or nothing when it is not one that is cached. */
   async function locate({ request, body, as }: Built, resolved: Resolved): Promise<Located | undefined> {
@@ -1727,12 +1757,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
     const user = scopeOf(resolved)
     const go = async () => {
       if (holds) await turns.online(signal ?? undefined)
-      if (typeof user === 'string' && scopeOf(resolved) !== user) {
-        throw new Unsent('the `scope` changed')
-      }
+      sameScope(resolved, user)
       return sendIt(at, resolved)
     }
-    return order === undefined ? go() : turns.inTurn(order, signal ?? undefined, go)
+    return order === undefined
+      ? go()
+      : turns.inTurn(order, signal ?? undefined, go, (init as Until | undefined)?.[UNTIL])
   }
 
   async function sendIt(input: FetchInput, resolved: Resolved): Promise<Response> {
@@ -2005,10 +2035,12 @@ function make(family: Family, layers: readonly FetchOptions[]): Fetcher {
       const shared = family.shared || options.shared === true
       const stale = !isFresh(entry, freshTime(entry, options, shared)) || !hasTags(entry, located.names)
       const { storedAt } = entry
-      const info: CacheInfo = { cached: true, stale, storedAt, url: request.url, request, entry }
+      const { key, tags, scope, apart } = joined(located, entry)
+      const place = { key, tags, scope, apart }
+      const info: CacheInfo = { cached: true, stale, storedAt, url: request.url, request, entry, place }
       const given = answered(entryResponse(entry, request.method.toUpperCase()), info, resolved)
       const response = await heard(given, request, resolved)
-      return { entry, response, stale, storedAt, key: located.key, tags: located.tags }
+      return { entry, response, stale, storedAt, key, tags: located.tags }
     },
 
     set: async (input, answer, init) => (await put(input, answer, init)) !== undefined,

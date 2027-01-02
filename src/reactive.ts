@@ -460,6 +460,16 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
     let value = hook ? source() : undefined
     const from = hook ? () => value : source
 
+    /** With `finish`: the answer of the load that runs is kept somewhere, so it may outlive its readers. */
+    let keeps = false
+    /** With `finish`: the loads that were left and go on, by source. */
+    const leftOver = new Map<AbortController, string>()
+    const endLeft = (name?: string) => {
+      for (const [one, of] of leftOver) if (name === undefined || of === name) one.abort()
+    }
+    /** What the load that runs asks for. */
+    let runsFor = ''
+
     /** With `finish`: ends what has the client keep the answer that is shown. */
     let release: (() => void) | undefined
     /** When the last reader left. */
@@ -476,7 +486,8 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         release?.()
         release = undefined
       }
-      if (!(leaves && finish && place?.key !== undefined)) controller?.abort()
+      if (!(leaves && keeps && place?.key !== undefined)) controller?.abort()
+      else if (controller) leftOver.set(controller, runsFor)
       controller = undefined
       return ++turn
     }
@@ -815,8 +826,11 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       const { url, rest, base } = baseOf(call!)
       const current = () => turn === mine
       if (finish && active) release ??= api.hold(url, base)
+      if (reload && !joins) endLeft(name)
       const abort = new AbortController()
       controller = abort
+      runsFor = name
+      keeps = Boolean(finish) && lifetimeOf(api, base) > 0
       const both = rest.signal ? eitherSignal(rest.signal, abort.signal) : undefined
       const signal = both?.signal ?? abort.signal
       // An answer of the server that came while the source stayed is newer than what is shown.
@@ -971,6 +985,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
           }
         } finally {
           both?.end()
+          leftOver.delete(abort)
           if (current()) {
             busy = false
             latest = undefined
@@ -1358,6 +1373,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
         quit = true
         due = false
         next()
+        endLeft()
         clearTimeout(pause)
         pause = undefined
         // Who waited for the first answer sees that none comes.
@@ -1368,6 +1384,7 @@ function builder(createSubscriber: CreateSubscriber, hook = false, page?: PageOf
       clear() {
         sync()
         next()
+        endLeft()
         remembered.clear()
         has = false
         data = undefined

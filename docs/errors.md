@@ -134,7 +134,7 @@ A call that is made while the browser is offline fails at once. With `offline: '
 await api.post('/todos', { text: 'Buy milk' }, { offline: 'wait' })
 ```
 
-- **The body is the one that was given,** also when the object changes while it waits. The headers are made when it is sent, so that a token is not an old one.
+- **The body is the one that was given,** also when the object changes while it waits. The headers of a write are made when it is sent, so that a token is not an old one. A read, and a later attempt of `retry`, go with the headers from before the wait; one that is refused then can [sign in again](#signing-in-again).
 - **A read gives what is kept.** It waits only when there is nothing fresh, and with [`staleIfError`](#an-old-answer-in-place-of-an-error) only when there is nothing at all.
 - **`timeout` does not count the wait,** since it is for one attempt. To wait for a minute at most: `signal: AbortSignal.timeout(60_000)`.
 - **It goes by what the browser says,** `navigator.onLine`, which can say online where there is no network behind the Wi-Fi. Such a call fails as any other. With `retry`, each attempt waits until the browser is online; for a `POST` see [posts that may be sent twice](#posts-that-may-be-sent-twice). Node does not say, so nothing waits on a server.
@@ -147,11 +147,11 @@ api.cancelWaiting()
 await api.post('/sign-out')
 ```
 
-With a [`scope`](cache.md) that is a text, or a function that gives one at once, a write that waited is not sent when the scope has changed meanwhile.
+With a [`scope`](cache.md) that is a text, or a function that gives one at once, a call that waited is not sent when the scope has changed meanwhile, also when there was none before: it rejects with an `AbortError`. On a server, where one client is for all visitors, `cancelWaiting()` ends the calls of all of them.
 
 ## Calls one after another
 
-Two writes that save the same thing may arrive in the other order, and the older one wins. `order` is the name of a line: calls with the same one are sent one after another, each when the one before it has ended.
+Two writes that save the same thing may arrive in the other order, and the older one wins. `order` is the name of a line: calls with the same one are sent one after another, each when the one before it has ended: when its answer was read and its `update` has run. With `api.fetch` that is when its `Response` is there.
 
 ```ts
 await api.put(`/notes/${id}`, { text: 'Buy milk' }, { order: `note ${id}`, offline: 'wait' })

@@ -2,8 +2,16 @@
 export interface Turns {
   /** Nothing when the page is online. Otherwise it resolves when it is, and rejects when `signal` aborts. */
   online(signal: AbortSignal | undefined): Promise<void> | undefined
-  /** Runs `call` when the calls with the same `line` before it have ended, however they did. */
-  inTurn<T>(line: string, signal: AbortSignal | undefined, call: () => Promise<T>): Promise<T>
+  /**
+   * Runs `call` when the calls with the same `line` before it have ended, however they did. `until`:
+   * the line waits for it too, for what is done with what `call` gave.
+   */
+  inTurn<T>(
+    line: string,
+    signal: AbortSignal | undefined,
+    call: () => Promise<T>,
+    until?: Promise<void>,
+  ): Promise<T>
   /** Rejects all that waits. Nothing of it was sent. */
   cancel(): void
 }
@@ -54,7 +62,7 @@ export function createTurns(): Turns {
       })
     },
 
-    inTurn(line, signal, call) {
+    inTurn(line, signal, call, until) {
       const ahead = lines.get(line)
       const mine = ahead
         ? held(signal, (done) => {
@@ -63,7 +71,7 @@ export function createTurns(): Turns {
           }).then(call)
         : call()
       // Who is behind one that gave up still waits for those before it.
-      const end = Promise.allSettled([ahead, mine]).then(() => {
+      const end = Promise.allSettled([ahead, mine, until]).then(() => {
         if (lines.get(line) === end) lines.delete(line)
       })
       lines.set(line, end)

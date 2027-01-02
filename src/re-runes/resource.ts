@@ -8,6 +8,7 @@ import {
   type Client,
   changesOf,
   clientWithin,
+  lifetimeOf,
   listenTo,
   patchingOf,
   sharedBetweenVisitors,
@@ -272,6 +273,11 @@ export function createResource<Bound extends (source: () => any, options: any) =
       let outside = true
       /** `refetch()` is called now: the request that it sends asks the server. */
       let refetching = false
+      /** With `finish`: the requests that were left and go on, by call. */
+      const leftOver = new Map<AbortController, string>()
+      const endLeft = (name?: string) => {
+        for (const [one, of] of leftOver) if (name === undefined || of === name) one.abort()
+      }
       /** The signals of such requests: a list sends a call for each of its pages with the same one. */
       const anew = new WeakSet<AbortSignal>()
 
@@ -536,7 +542,8 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const made = marks.get(mark)
         const sending = new AbortController()
         const abort = () => {
-          if (!(finish && !refetching && outside)) sending.abort(signal.reason)
+          if (!finish || refetching || !outside) return sending.abort(signal.reason)
+          leftOver.set(sending, text)
         }
         if (signal.aborted) abort()
         signal.addEventListener('abort', abort)
@@ -563,6 +570,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
           return answer
         } finally {
           signal.removeEventListener('abort', abort)
+          leftOver.delete(sending)
         }
       }
 
@@ -582,8 +590,9 @@ export function createResource<Bound extends (source: () => any, options: any) =
         const sending = new AbortController()
         const abort = () => {
           // Who asks anew, and a drop, do not wait for the one before.
-          const ends = finish && key !== undefined && !refetching && outside
-          if (!own.newest && !ends) sending.abort(signal.reason)
+          const ends = finish && key !== undefined && lifetimeOf(api, rest) > 0 && !refetching && outside
+          if (ends) leftOver.set(sending, JSON.stringify(call))
+          else if (!own.newest) sending.abort(signal.reason)
         }
         if (signal.aborted) abort()
         signal.addEventListener('abort', abort)
@@ -608,6 +617,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
           return is
         } finally {
           signal.removeEventListener('abort', abort)
+          leftOver.delete(sending)
           if (key !== undefined) {
             const running = asking.get(key)!
             running.delete(own)
@@ -619,6 +629,7 @@ export function createResource<Bound extends (source: () => any, options: any) =
       const client: ResourceClient = {
         async send(call, { signal }) {
           if (refetching) anew.add(signal)
+          if (anew.has(signal) || !outside) endLeft(JSON.stringify(call))
           const sent = () => (fetcher ? run(fetcher, call, signal) : ask(call, signal))
           inFlight.add(signal)
           try {
@@ -826,7 +837,19 @@ export function createResource<Bound extends (source: () => any, options: any) =
           if (!Array.isArray(before) || before[at] !== after[at]) wrote(page, { is: after[at] })
         }
       }
-      const own: Pick<Bindable, 'set' | 'update' | 'refetch' | 'invalidate'> = {
+      const { clear } = made
+      const own: Pick<Bindable, 'set' | 'update' | 'refetch' | 'invalidate' | 'clear'> = {
+        clear() {
+          const was = outside
+          // What runs ends, also with `finish`.
+          outside = false
+          try {
+            endLeft()
+            return clear.call(made)
+          } finally {
+            outside = was
+          }
+        },
         set(value, given) {
           put.set(value, given)
           note(given?.for, undefined, value)

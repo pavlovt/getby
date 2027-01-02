@@ -11,6 +11,7 @@ import {
   joinHeaders,
   LATER,
   type Place,
+  UNTIL,
   WITHIN,
   type Within,
 } from './fetch.js'
@@ -575,10 +576,24 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
   }
 
   async function raw<T>(url: FetchInput, call: ClientOptions = {}): Promise<RawResponse<T>> {
+    if (call.order === undefined) return sendRaw(url, call)
+    let end = () => {}
+    const until = new Promise<void>((resolve) => {
+      end = resolve
+    })
+    return sendRaw<T>(url, call, { [UNTIL]: until }).finally(end)
+  }
+
+  async function sendRaw<T>(url: FetchInput, call: ClientOptions, more?: object): Promise<RawResponse<T>> {
     const before = memory ? fetcher.changes().count : 0
     const map = mapping(call)
     const { update, ...sent } = call
-    const response = await fetcher.fetch(url, { ...sent, mapError: map, ...(update && { [LATER]: true }) })
+    const response = await fetcher.fetch(url, {
+      ...sent,
+      ...more,
+      mapError: map,
+      ...(update && { [LATER]: true }),
+    })
     // Every response of the caching fetch has these.
     const {
       cached,
@@ -685,11 +700,16 @@ function wrap(fetcher: Fetcher, layers: readonly ClientOptions[]): Client {
 
     async peek<T>(input: FetchInput | ReadyCall, given?: ClientOptions): Promise<Kept<T> | undefined> {
       const [url, options = {}] = split(input, given)
+      const before = memory ? fetcher.changes().count : 0
       const found = await fetcher.peek(url, options)
       if (!found) return undefined
-      const { request } = cacheInfo(found.response)!
+      const { request, entry, place } = cacheInfo(found.response)!
       try {
         const data = (await parseAnswer(found.response, request, parsing(options))) as T
+        // As of a call that the cache answers: a query shows it, and comes back to it.
+        if (memory && entry && place && carried(data) && saysWho(place, options)) {
+          memory.take(url, options, data, { ...place, entry }, before)
+        }
         return { data, stale: found.stale, storedAt: found.storedAt }
       } catch {
         // An answer that cannot be parsed is as good as none.
